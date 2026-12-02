@@ -37,7 +37,7 @@ namespace AirBridge.Net
         {
             var c = new List<string> { "clip", "xfer", "ctl_source", "ctl_target", "drag_files" };
             if (Input.PhoneMirrorHub.Available) c.Add("mirror_sink");
-            c.AddRange(new[] { "notif_sink", "call_sink", "call_ring", "battery_sink", "clip_media" });
+            c.AddRange(new[] { "notif_sink", "call_sink", "call_ring", Phone.PhoneCaps.RingPick, "battery_sink", "clip_media" });
             // §15: shows every device's screen time (the Screen Time page), and answers screen_time_request at once.
             c.Add(ScreenTimeWire.Cap);
             c.Add(ScreenTimeWire.SourceCap);
