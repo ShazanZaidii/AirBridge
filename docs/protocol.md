@@ -820,8 +820,8 @@ phone→computer {"t":"adb_wifi_state","dev":true,"wifi":false,"sdk":35,"opened"
 ### 8.10 Mirror without asking
 
 Android asks before every screen share (§8.7) unless the app holds the `PROJECT_MEDIA` app-op, which only a shell
-(adb) can grant. A computer that can run adb on the phone (one set up for Pro mirroring, §8.9) advertises
-`mirror_trust` and grants it when the phone asks:
+(adb) can grant. A computer that can run adb on the phone advertises `mirror_trust` and grants it when the phone asks:
+a Mac over its Pro mirroring link (§8.9), a Windows PC with platform-tools installed over USB debugging.
 
 ```json
 {"t":"mirror_trust","op":"grant","pkg":"com.shazan.airbridge"}      // phone → computer ("revoke" undoes it)
@@ -829,7 +829,8 @@ Android asks before every screen share (§8.7) unless the app holds the `PROJECT
 {"t":"mirror_trust_result","op":"grant","ok":false,"why":"setup","msg":"Finish setting up Pro mirroring…"}
 ```
 
-- `why`: `setup` = not set up for Pro mirroring yet (the computer opens its setup and grants by itself once paired),
+- `why`: `setup` = not set up yet (a Mac opens its Pro mirroring setup; a Windows PC asks for the phone on USB and
+  keeps watching for two minutes; either grants by itself once it can reach the phone),
   `unreachable` = adb couldn't reach the phone (Wireless debugging off, other network), `failed` = the command ran
   but the app-op isn't allowed. `msg` is a sentence the phone may show.
 - The computer runs `appops set <pkg> PROJECT_MEDIA allow` (`default` for revoke) and only for AirBridge's own
@@ -1210,7 +1211,24 @@ is a weak sign and loses to any input on the computer within the last 60 s. Whil
 second and on every `call_presence`: "at the computer" and "near" only ever switch on for that call, "using the phone"
 can take over at any time (picking the phone up quiets the computer). The sink **starts** ringing only within the
 first 3 s of the call; after that it can only stop (a ring that starts 8 s in feels broken).
-The ringing sink can be silenced for that call with a volume key (the call keeps showing). The
+The ringing sink can be silenced for that call with a volume key (the call keeps showing).
+
+**One computer rings** (cap `call_ring_pick` on both sides). With several computers connected, each still decides by the
+rules above whether it *would* ring, but rings only when the phone picks it, so exactly one rings:
+
+```json
+K→S {"t":"call_ring_claim","id":"c4-mxk2b0","wants":true,"input_ms":1200,"near":false}
+S→K {"t":"call_ring_pick","id":"c4-mxk2b0","ring":true}
+```
+
+- A sink sends `call_ring_claim` when the call starts ringing and again whenever `wants`, `near` or "input within
+  10 s" changes. `wants` = it would ring (Smart / Always / Never; false during its Focus / DND), `input_ms` = ms since the
+  last keyboard/mouse input (absent while locked or unknown), `near` = the phone's beacon reads near.
+- The source answers every claimant with `call_ring_pick` (`ring:true` to one, `false` to the rest) at the first claim
+  and whenever the pick changes. It picks among `wants:true`: input within 10 s first, then the most recent input, then
+  `near`, then the lowest peer id. The pick may move only in the first 3 s of the call; after that the one ringing keeps
+  it until it withdraws (then nobody starts). The phone in use makes every sink withdraw by the rules above.
+- Only the picked sink rings and sends `call_ring` `phone:"silent"`. A sink whose source lacks the cap decides alone. The
 call shows on every device and can be answered anywhere in every case. `call_ring` with `phone:"silent"` asks the
 source to keep its ringer quiet for that call. Android, with notification access: the listener requests
 `HINT_HOST_DISABLE_CALL_EFFECTS`, which stops both the ringtone and the vibration (as a watch does), and clears it when
@@ -1264,8 +1282,8 @@ battery list, so it shows in the Batteries widget (a phone with the phone pictur
 
 ## 15. Screen time
 
-A device that wants its screen time shown on a computer (the AirBridge widget on a Mac) sends it to every ready peer that
-advertised the `screentime_sink` cap. Any platform can send it: a phone, a Windows or Linux PC, another Mac.
+A device that wants its screen time shown on a computer (the AirBridge widget and Screen Time page on a Mac, the Screen
+Time window on Windows) sends it to every ready peer that advertised the `screentime_sink` cap. Any platform can send it: a phone, a Windows or Linux PC, another Mac.
 
 ```json
 {"t":"screen_time","days":[

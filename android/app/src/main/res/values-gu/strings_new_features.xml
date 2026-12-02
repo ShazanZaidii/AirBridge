@@ -28,7 +28,7 @@
     <string name="mt_title">પૂછ્યા વિના મિરર કરો</string>
     <string name="mt_sub_on">તમારા કમ્પ્યુટર Android ના પ્રશ્ન વિના તરત જ આ ફોનની સ્ક્રીન બતાવે છે. ચાલુ હોય ત્યાં સુધી સૂચના દેખાય છે.</string>
     <string name="mt_sub_off">દરેક સ્ક્રીન શેર પહેલાં Android પૂછે છે. તમારા કમ્પ્યુટર માટે તે છોડવા આ ચાલુ કરો.</string>
-    <string name="mt_needs_computer">ચાલુ કરવા એક વાર તમારું Mac જોઈએ: તેને કનેક્ટ કરો, પછી ફરી પ્રયાસ કરો. અથવા adb વાળા કોઈપણ કમ્પ્યુટરથી આ ચલાવો:</string>
+    <string name="mt_needs_computer">ચાલુ કરવા એક વાર તમારું Mac અથવા adb વાળું PC જોઈએ: તેને કનેક્ટ કરો, પછી ફરી પ્રયાસ કરો. અથવા adb વાળા કોઈપણ કમ્પ્યુટરથી આ ચલાવો:</string>
     <string name="mt_asking">%1$s ને પૂછી રહ્યા છીએ…</string>
     <string name="mt_setup">%1$s પર Pro મિરરિંગ સેટઅપ પૂર્ણ કરો. તે પછી તરત મિરરિંગ વિશ્વસનીય બનશે.</string>
     <string name="mt_failed">ચાલુ કરી શકાયું નહીં.</string>

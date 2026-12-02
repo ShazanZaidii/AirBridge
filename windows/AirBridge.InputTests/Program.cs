@@ -28,6 +28,8 @@ internal static class Program
         CarryGhost();
         CarryParse();
         PhoneMirror();
+        MirrorSizes();
+        EdgePushes();
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }
@@ -309,6 +311,62 @@ internal static class Program
     }
 
     // §8.7 phone as source, PC as sink: message handling, frame header, acks, geometry.
+    /// <summary>Feeds (seconds, outward px) and returns the time it crossed, or null.</summary>
+    private static double? EdgeRun(IEnumerable<(double t, double v)> events, double threshold = 100, double scale = 1)
+    {
+        var p = new EdgePush();
+        foreach (var (t, v) in events) if (p.Feed(t, v, threshold, scale, out _) == EdgePush.Kind.Cross) return t;
+        return null;
+    }
+
+    /// <summary>A push of <paramref name="speed"/> px per second for <paramref name="seconds"/>, as 120 Hz events.</summary>
+    private static List<(double t, double v)> Steady(double speed, double seconds, double t0 = 0)
+    {
+        var l = new List<(double, double)>();
+        for (int i = 0; i * (1.0 / 120) < seconds - 1e-9; i++) l.Add((t0 + i / 120.0, speed / 120));
+        return l;
+    }
+
+    private static void EdgePushes()
+    {
+        Check(EdgeRun(Steady(700, 0.15)) != null, "edge: a flick into the edge crosses");
+        var slow = EdgeRun(Steady(80, 2));
+        Check(slow != null && slow <= 0.4, $"edge: a slow steady push crosses in about a third of a second ({slow})");
+        Check(EdgeRun(Steady(45, 2)) != null, "edge: a very slow steady push still crosses");
+        var jitter = Steady(90, 1.5).Select((e, i) => i % 10 == 9 ? (e.t, -1.0) : e).ToList();
+        Check(EdgeRun(jitter) != null, "edge: small jitter backwards doesn't start over");
+        var back = Steady(90, 0.2).Append((0.21, -8.0)).Concat(Steady(90, 0.1, 0.22)).ToList();
+        Check(EdgeRun(back) == null, "edge: pulling back 8 px starts over");
+        Check(EdgeRun(Steady(120, 0.12)) == null, "edge: overshooting the edge stays here");
+        Check(EdgeRun(Enumerable.Range(0, 10).Select(i => (i * 0.3, 1.0))) == null, "edge: drift with pauses stays here");
+        Check(EdgeRun(Steady(60, 0.2).Concat(Steady(60, 0.15, 0.5))) == null, "edge: two short pushes with a pause don't add up");
+        double firm = EdgeRun(Steady(80, 2), 160) ?? 9, easy = EdgeRun(Steady(80, 2), 60) ?? 9;
+        Check(easy < firm, $"edge: Easy crosses sooner than Firm ({easy}, {firm})");
+        var p = new EdgePush();
+        p.Feed(0, 30, 100, 1, out _);
+        Check(!p.Tick(0.1), "edge: still charging right after a push");
+        Check(p.Tick(0.7), "edge: empty after a pause");
+        Check(EdgeRun(Steady(140, 0.12), 100, 2) == null && EdgeRun(Steady(1400, 0.15), 100, 2) != null, "edge: thresholds scale with the monitor");
+    }
+
+    private static void MirrorSizes()
+    {
+        var p = MirrorWindowGeometry.InitialPhone(1080.0 / 2400, 1920, 1032, 46);
+        Check(p.w == 412 && p.h == Math.Round(412 / (1080.0 / 2400)) , "phone opens at Pixel 9 Pro width");
+        var small = MirrorWindowGeometry.InitialPhone(1080.0 / 2400, 1366, 728, 46);
+        Check(small.h == 728 - 46 - 20 && Math.Abs(small.w - small.h * 0.45) < 1, "short screen: fits its height");
+        var land = MirrorWindowGeometry.InitialPhone(2400.0 / 1080, 1920, 1032, 46);
+        Check(land.w > land.h && Math.Abs(land.w / land.h - 2400.0 / 1080) < 0.01, "already landscape keeps its shape");
+        var c = MirrorWindowGeometry.InitialComputer(16.0 / 10, 1920, 1032, 46);
+        Check(c.w == Math.Round(1920 * 0.66) && c.h == Math.Round(c.w / 1.6), "computer opens at two thirds");
+        var m = MirrorWindowGeometry.Maximized(16.0 / 9, 0, 0, 1920, 1032);
+        Check(m.w == 1834 && m.h == 1032 && m.x == 43 && m.y == 0, "16:9 maximised fills the height");
+        var w = MirrorWindowGeometry.Maximized(2400.0 / 1080, 0, 0, 1920, 1032);
+        Check(w.w == 1920 && w.h < 1032 && w.y > 0, "wide picture fills the width");
+        var t = MirrorWindowGeometry.Maximized(1080.0 / 2400, 100, 0, 1920, 1032);
+        Check(t.h == 1032 && t.x > 100, "upright phone fills the height, centred");
+    }
+
     private static void PhoneMirror()
     {
         static System.Text.Json.Nodes.JsonObject J(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();

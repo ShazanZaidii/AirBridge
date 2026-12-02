@@ -21,7 +21,7 @@ nonisolated enum Proto {
     static let clipImageMaxBytes = 25 * 1024 * 1024
     static let clipFilesMaxBytes = 100 * 1024 * 1024
     static let clipFilesMaxCount = 20
-    static let baseCaps = ["clip", "xfer", "ctl_source", "ctl_target", "drag_files", "mirror_sink", "notif_sink", "call_sink", "call_ring", "battery_sink", "clip_media", "screentime_sink"]
+    static let baseCaps = ["clip", "xfer", "ctl_source", "ctl_target", "drag_files", "mirror_sink", "notif_sink", "call_sink", "call_ring", "call_ring_pick", "battery_sink", "clip_media", "screentime_sink"]
 
     /// `hello.caps`: `mirror_source` only while the screen-recording permission is granted (§8.7).
     /// `mirror_trust`: can grant a phone "Mirror without asking" over its Pro mirroring adb link (§8.10).

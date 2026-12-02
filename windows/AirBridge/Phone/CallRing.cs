@@ -52,6 +52,106 @@ namespace AirBridge.Phone
     }
 
     /// <summary>
+    /// Is this PC keeping quiet? Do not disturb / Focus assist, a full-screen game or video, or presentation mode. A call
+    /// still shows then, but doesn't ring here (and the phone isn't asked to keep quiet), like the Mac during a Focus.
+    /// Read at most once a second.
+    /// </summary>
+    internal static class PcQuiet
+    {
+        [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("ntdll.dll")]
+        private static extern int NtQueryWnfStateData(ref ulong stateName, IntPtr typeId, IntPtr explicitScope, out uint changeStamp, byte[] buffer, ref uint bufferSize);
+
+        // QUERY_USER_NOTIFICATION_STATE: busy (full-screen app), Direct3D full screen, presentation mode, quiet time.
+        private const int QunsBusy = 2, QunsD3dFullScreen = 3, QunsPresentation = 4, QunsQuietTime = 6;
+        /// <summary>WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED: 0 = off, 1 = priority only, 2 = alarms only. Not a documented
+        /// API, so any failure just means "not quiet".</summary>
+        private const ulong QuietHoursState = 0x0D83063EA3BF1C75;
+
+        private static bool _last;
+        private static long _readAt = long.MinValue;
+        private static bool _wnfBroken;
+
+        public static bool IsOn
+        {
+            get
+            {
+                long now = Environment.TickCount64;
+                if (now - _readAt < 1000) return _last;
+                _readAt = now;
+                _last = Read();
+                return _last;
+            }
+        }
+
+        private static bool Read()
+        {
+            try
+            {
+                if (SHQueryUserNotificationState(out int st) == 0 && st is QunsBusy or QunsD3dFullScreen or QunsPresentation or QunsQuietTime) return true;
+            }
+            catch { }
+            if (_wnfBroken) return false;
+            try
+            {
+                ulong name = QuietHoursState;
+                var buf = new byte[4];
+                uint size = 4;
+                if (NtQueryWnfStateData(ref name, IntPtr.Zero, IntPtr.Zero, out _, buf, ref size) == 0 && size >= 4)
+                    return BitConverter.ToInt32(buf, 0) != 0;
+            }
+            catch { _wnfBroken = true; }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Watches the volume keys (up, down, mute) while a call rings here, so a press silences the ringtone, as the side
+    /// buttons do on a phone. A low-level keyboard hook on the UI thread, only while ringing; the key still does its job.
+    /// </summary>
+    internal static class VolumeKeys
+    {
+        private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, HookProc fn, IntPtr hMod, uint threadId);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? name);
+        private const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x0100, WM_SYSKEYDOWN = 0x0104;
+        private const int VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF;
+
+        private static readonly HookProc Proc = OnKey;
+        private static IntPtr _hook;
+        private static Action? _onPress;
+
+        public static void Watch(Action onPress)
+        {
+            _onPress = onPress;
+            if (_hook != IntPtr.Zero) return;
+            try { _hook = SetWindowsHookEx(WH_KEYBOARD_LL, Proc, GetModuleHandle(null), 0); }
+            catch (Exception ex) { Log.Warn($"Volume keys: {ex.Message}"); }
+        }
+
+        public static void Stop()
+        {
+            _onPress = null;
+            if (_hook == IntPtr.Zero) return;
+            try { UnhookWindowsHookEx(_hook); } catch { }
+            _hook = IntPtr.Zero;
+        }
+
+        private static IntPtr OnKey(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0 && ((int)wParam == WM_KEYDOWN || (int)wParam == WM_SYSKEYDOWN))
+            {
+                int vk = Marshal.ReadInt32(lParam);
+                if (vk is VK_VOLUME_MUTE or VK_VOLUME_DOWN or VK_VOLUME_UP && _onPress is Action a)
+                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(a);
+            }
+            return CallNextHookEx(_hook, nCode, wParam, lParam);
+        }
+    }
+
+    /// <summary>
     /// Listens for the phones' proximity beacons (BLE advertisement with our service UUID and a rotating id in the scan
     /// response) and keeps a distance estimate per phone. Runs only in Smart mode while a phone shares its key. Best
     /// effort: any Bluetooth error just leaves proximity "unknown".
@@ -215,7 +315,27 @@ namespace AirBridge.Phone
     /// </summary>
     internal static class CallRinger
     {
-        private sealed class State { public string CallId = ""; public RingSession? Session; public bool SilenceSent; public bool Dismissed; }
+        private sealed class State
+        {
+            public string CallId = ""; public RingSession? Session; public bool SilenceSent; public bool Dismissed; public bool Silenced;
+            /// <summary>§13.5 One computer rings: the phone's answer to our claim (null = not heard yet), and the last claim sent.</summary>
+            public bool? Picked; public string? LastClaim;
+        }
+
+        private static bool PhonePicks(string phone) => PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.RingPick));
+
+        /// <summary>Whether this PC would ring, by its own rules (Smart / Always / Never, and DND).</summary>
+        private static bool Wants(State s) => s.Session?.Decision.ComputerRings == true && !PcQuiet.IsOn;
+
+        /// <summary>The phone picked (or didn't pick) this PC for call <paramref name="id"/>.</summary>
+        public static void OnPick(string phone, string id, bool ring)
+        {
+            if (!Ringing.TryGetValue(phone, out var s) || s.CallId != id) return;
+            s.Picked = ring;
+            Log.Info($"call ring: {(ring ? "this PC rings" : "another device rings")}");
+            Apply(phone, s);
+            Refresh();
+        }
         private static readonly Dictionary<string, State> Ringing = new();
         private static readonly Dictionary<string, PhonePresenceReport> Presence = new();
         private static DispatcherTimer? _tick;
@@ -253,8 +373,10 @@ namespace AirBridge.Phone
             Refresh();
         }
 
+        /// <summary>Rings here when this PC would (not during DND / Focus assist) and, with a phone that picks one computer,
+        /// the phone picked this PC. The call shows everywhere regardless.</summary>
         public static bool RingsHere(string phone) =>
-            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && s.Session?.Decision.ComputerRings == true;
+            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && !s.Silenced && Wants(s) && (!PhonePicks(phone) || s.Picked == true);
 
         private static RingInputs Inputs(string phone) =>
             new(PhoneSettings.RingMode, PcPresence.IdleSeconds(), PcPresence.Available(),
@@ -263,16 +385,48 @@ namespace AirBridge.Phone
         private static void Apply(string phone, State s)
         {
             if (s.Session is not RingSession rs) return;
-            if (rs.Decision.SilencePhone && !s.SilenceSent && PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.CallRing)))
+            // Tell the phone whether this PC would ring, so it can pick one computer across all of them; re-sent only when
+            // the answer would change, not every second.
+            if (PhonePicks(phone))
+            {
+                double? idle = PcPresence.Available() ? PcPresence.IdleSeconds() : null;
+                long? inputMs = idle is double i ? (long)Math.Round(i * 1000) : null;
+                bool near = BeaconWatcher.Proximity(phone) == Proximity.Near, w = Wants(s);
+                string key = $"{w}|{near}|{(inputMs ?? long.MaxValue) < 10_000}";
+                if (key != s.LastClaim) { s.LastClaim = key; PeerBus.Send(phone, PhoneWire.RingClaim(s.CallId, w, inputMs, near)); }
+            }
+            // Only the computer that rings asks the phone to keep quiet (nobody would hear the call otherwise).
+            if (rs.Decision.SilencePhone && !s.SilenceSent && RingsHere(phone) && PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.CallRing)))
             {
                 s.SilenceSent = true;
                 PeerBus.Send(phone, PhoneWire.Ring(s.CallId, true));
             }
         }
 
+        /// <summary>The call went to the background: no ringing here for it.</summary>
+        public static void Silence(string phone)
+        {
+            if (Ringing.TryGetValue(phone, out var s)) s.Silenced = true;
+            Refresh();
+        }
+
+        /// <summary>A volume key while it rings here: quiet, the call stays on screen.</summary>
+        private static void SilenceAll()
+        {
+            foreach (var s in Ringing.Values) s.Silenced = true;
+            Log.Info("call ring: silenced with a volume key");
+            Refresh();
+        }
+
+        private static void Ring()
+        {
+            if (Ringing.Keys.Any(RingsHere)) { Ringtone.Start(); VolumeKeys.Watch(SilenceAll); }
+            else { Ringtone.Stop(); VolumeKeys.Stop(); }
+        }
+
         private static void Refresh()
         {
-            if (Ringing.Keys.Any(RingsHere)) Ringtone.Start(); else Ringtone.Stop();
+            Ring();
             if (Ringing.Count > 0 && _tick == null)
             {
                 _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -280,7 +434,7 @@ namespace AirBridge.Phone
                 {
                     foreach (var (phone, s) in Ringing.ToList())
                         if (!s.Dismissed && s.Session != null) { s.Session.Update(Inputs(phone)); Apply(phone, s); }
-                    if (Ringing.Keys.Any(RingsHere)) Ringtone.Start(); else Ringtone.Stop();
+                    Ring();
                 };
                 _tick.Start();
             }

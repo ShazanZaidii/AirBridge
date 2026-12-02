@@ -22,6 +22,36 @@ namespace AirBridge.Phone
     {
         private static readonly Dictionary<string, CallWindow> Open = new();
         private static readonly Dictionary<string, (string id, BitmapImage img)> Photos = new();
+        /// <summary>Phones whose call was swiped away (or hidden from its menu): off screen, listed in the Notifications
+        /// panel, back with a click there.</summary>
+        private static readonly HashSet<string> InBackground = new();
+
+        /// <summary>Raised (UI thread) when a call goes to or comes back from the background.</summary>
+        public static event Action? BackgroundChanged;
+
+        /// <summary>Calls in the background, for the Notifications panel.</summary>
+        public static IReadOnlyList<PhoneCall> Backgrounded =>
+            Open.Where(kv => InBackground.Contains(kv.Key) && !kv.Value._ended).Select(kv => kv.Value._call).ToList();
+
+        /// <summary>Swiped away: nothing on screen and no ringing here; the call keeps going on the phone.</summary>
+        public static void ToBackground(string phone)
+        {
+            if (!Open.TryGetValue(phone, out var w) || w._ended) return;
+            InBackground.Add(phone);
+            if (w._call.State == PhoneCallState.Ringing) CallRinger.Silence(phone);
+            w.Hide();
+            Net.Log.Info("call: sent to the background");
+            BackgroundChanged?.Invoke();
+        }
+
+        /// <summary>From the Notifications panel: the call window comes back.</summary>
+        public static void ShowCall(string phone)
+        {
+            if (!InBackground.Remove(phone) || !Open.TryGetValue(phone, out var w)) return;
+            w._shift.X = 0; w.Opacity = 1;
+            w.Show();
+            BackgroundChanged?.Invoke();
+        }
 
         private PhoneCall _call;
         private readonly Border _avatar = new() { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), ClipToBounds = true };
@@ -37,7 +67,13 @@ namespace AirBridge.Phone
         /// <summary>UI thread.</summary>
         public static void ShowOrUpdate(PhoneCall c, bool isNew)
         {
-            if (Open.TryGetValue(c.PhoneId, out var w)) { w.Update(c); return; }
+            if (Open.TryGetValue(c.PhoneId, out var w))
+            {
+                // A new call shows again even if the last one was in the background.
+                if (c.Id != w._call.Id && InBackground.Remove(c.PhoneId)) { w.Show(); BackgroundChanged?.Invoke(); }
+                w.Update(c);
+                return;
+            }
             w = new CallWindow(c);
             Open[c.PhoneId] = w;
             w.Closed += (_, _) => { if (Open.TryGetValue(c.PhoneId, out var cur) && cur == w) Open.Remove(c.PhoneId); };
@@ -47,7 +83,11 @@ namespace AirBridge.Phone
         /// <summary>UI thread.</summary>
         public static void End(PhoneCall c)
         {
-            if (Open.TryGetValue(c.PhoneId, out var w)) w.ShowEnded();
+            if (Open.TryGetValue(c.PhoneId, out var w))
+            {
+                if (InBackground.Remove(c.PhoneId)) { BackgroundChanged?.Invoke(); w.Close(); }
+                else w.ShowEnded();
+            }
             if (Photos.TryGetValue(c.PhoneId, out var p) && p.id == c.Id) Photos.Remove(c.PhoneId);
         }
 
@@ -137,7 +177,50 @@ namespace AirBridge.Phone
             root.Children.Add(card);
             root.Children.Add(_close);
             Content = root;
-            card.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { DragMove(); } catch { } };
+            // Drag to move; drag sideways (or a two-finger swipe) to send it to the background; right-click or press and
+            // hold for the call's options.
+            card.RenderTransform = _shift;
+            _card = card;
+            card.MouseLeftButtonDown += (_, e) =>
+            {
+                if (e.ButtonState != MouseButtonState.Pressed) return;
+                _pressAt = e.GetPosition(this);
+                _swiping = false;
+                _hold.Start();
+                card.CaptureMouse();
+            };
+            card.MouseMove += (_, e) =>
+            {
+                if (_pressAt is not Point start || e.LeftButton != MouseButtonState.Pressed) return;
+                var p = e.GetPosition(this);
+                double dx = p.X - start.X, dy = p.Y - start.Y;
+                if (!_swiping)
+                {
+                    if (Math.Abs(dx) < 4 && Math.Abs(dy) < 4) return;
+                    _hold.Stop();
+                    if (!SwipeTracker.IsSideways(dx, dy))
+                    {
+                        _pressAt = null;
+                        card.ReleaseMouseCapture();
+                        try { DragMove(); } catch { }
+                        return;
+                    }
+                    _swiping = true;
+                }
+                Follow(dx);
+            };
+            card.MouseLeftButtonUp += (_, _) =>
+            {
+                _hold.Stop();
+                bool swiped = _swiping;
+                _pressAt = null; _swiping = false;
+                card.ReleaseMouseCapture();
+                if (swiped) Settle(Math.Abs(_shift.X) >= SwipeTracker.Threshold);
+            };
+            card.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(); };
+            _hold.Tick += (_, _) => { _hold.Stop(); if (_pressAt != null && !_swiping) { _pressAt = null; card.ReleaseMouseCapture(); ShowMenu(); } };
+            _wheelTimer.Tick += (_, _) => { var o = _wheel.Tick(DateTime.UtcNow); if (o != SwipeTracker.Outcome.None) { _wheelTimer.Stop(); Settle(o == SwipeTracker.Outcome.Away); } };
+            SourceInitialized += (_, _) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(WheelHook);
 
             _timer.Tick += (_, _) => RenderSub();
             Loaded += (_, _) =>
@@ -151,6 +234,73 @@ namespace AirBridge.Phone
             };
             Closed += (_, _) => _timer.Stop();
             Update(c);
+        }
+
+        private readonly TranslateTransform _shift = new();
+        private Border? _card;
+        private Point? _pressAt;
+        private bool _swiping;
+        private readonly DispatcherTimer _hold = new() { Interval = TimeSpan.FromMilliseconds(550) };
+        private readonly SwipeTracker _wheel = new();
+        private readonly DispatcherTimer _wheelTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+
+        private IntPtr WheelHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg != 0x020E || _ended) return IntPtr.Zero; // WM_MOUSEHWHEEL
+            int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+            Follow(_wheel.Wheel(_call.PhoneId, delta, DateTime.UtcNow));
+            _wheelTimer.Start();
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        private void Follow(double dx)
+        {
+            _shift.BeginAnimation(TranslateTransform.XProperty, null);
+            _shift.X = dx;
+            if (_card != null) _card.Opacity = 1 - Math.Min(Math.Abs(dx) / 300, 0.7);
+        }
+
+        private void Settle(bool away)
+        {
+            if (away && !_ended)
+            {
+                var a = new DoubleAnimation(Math.Sign(_shift.X == 0 ? 1 : _shift.X) * 460, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                a.Completed += (_, _) =>
+                {
+                    ToBackground(_call.PhoneId);
+                    _shift.BeginAnimation(TranslateTransform.XProperty, null);
+                    _shift.X = 0;
+                    if (_card != null) _card.Opacity = 1;
+                };
+                _shift.BeginAnimation(TranslateTransform.XProperty, a);
+                return;
+            }
+            _shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(240)) { EasingFunction = new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut } });
+            if (_card != null) _card.Opacity = 1;
+        }
+
+        /// <summary>The call's options: Answer / Decline while ringing, Mute; Hide; End Call.</summary>
+        private void ShowMenu()
+        {
+            if (_ended) return;
+            var c = _call;
+            var m = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+            void Item(string header, bool enabled, Action a) { var i = new MenuItem { Header = header, IsEnabled = enabled }; i.Click += (_, _) => a(); m.Items.Add(i); }
+            if (c.State == PhoneCallState.Ringing)
+            {
+                Item("Answer", c.Can.Contains("answer"), () => PhoneNotifHub.CallAction(_call, "answer"));
+                Item("Decline", c.Can.Contains("decline"), () => PhoneNotifHub.CallAction(_call, "decline"));
+            }
+            else Item(c.Muted ? "Unmute" : "Mute", c.Can.Contains("mute"), () => PhoneNotifHub.CallAction(_call, _call.Muted ? "unmute" : "mute"));
+            m.Items.Add(new Separator());
+            Item(c.State == PhoneCallState.Ringing ? "Hide and Silence" : "Hide (Keep in Notifications)", true, () => ToBackground(_call.PhoneId));
+            if (c.State != PhoneCallState.Ringing)
+            {
+                m.Items.Add(new Separator());
+                Item("End Call", c.Can.Contains("end"), () => PhoneNotifHub.CallAction(_call, "end"));
+            }
+            m.IsOpen = true;
         }
 
         private void Update(PhoneCall c)
@@ -175,7 +325,9 @@ namespace AirBridge.Phone
             else
             {
                 _buttons.Children.Add(Toggle("", c.Muted ? "Unmute" : "Mute", c.Muted, c.Can.Contains("mute"), () => PhoneNotifHub.CallAction(_call, _call.Muted ? "unmute" : "mute")));
-                _buttons.Children.Add(Toggle("", "Speaker", c.Speaker, c.Can.Contains("speaker"), () => PhoneNotifHub.CallAction(_call, _call.Speaker ? "speaker_off" : "speaker_on")));
+                var routes = RouteText.MenuRoutes(c.Routes);
+                if (routes.Count > 0) _buttons.Children.Add(AudioButton(routes));
+                else _buttons.Children.Add(Toggle("", "Speaker", c.Speaker, c.Can.Contains("speaker"), () => PhoneNotifHub.CallAction(_call, _call.Speaker ? "speaker_off" : "speaker_on")));
                 _buttons.Children.Add(Round("", "End", Red, c.Can.Contains("end"), () => PhoneNotifHub.CallAction(_call, "end")));
             }
         }
@@ -260,6 +412,35 @@ namespace AirBridge.Phone
             });
             var b = Plain(face, label, enabled, onClick);
             System.Windows.Automation.AutomationProperties.SetItemStatus(b, on ? "On" : "Off");
+            return b;
+        }
+
+        /// <summary>
+        /// "Audio": a menu of the phone's routes (earpiece as the phone's name, speaker, wired and Bluetooth headsets by
+        /// name) with a check on the one in use, like the Mac's. The PC itself isn't offered: no hands-free link here.
+        /// </summary>
+        private Button AudioButton(IReadOnlyList<PhoneRoute> routes)
+        {
+            var current = routes.FirstOrDefault(r => r.Id == _call.Route);
+            bool away = current != null && current.Kind != "earpiece"; // filled when the call isn't on the phone's earpiece
+            string glyph = current != null ? RouteText.Glyph(current) : "\uE767";
+            Button? b = null;
+            b = Toggle(glyph, current != null ? $"Audio: {RouteText.Name(current, PhoneNotifHub.PhoneName(_call.PhoneId))}" : "Audio", away, _call.Can.Contains("route"), () =>
+            {
+                var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+                foreach (var r in routes)
+                {
+                    var item = new MenuItem
+                    {
+                        Header = RouteText.Name(r, PhoneNotifHub.PhoneName(_call.PhoneId)), IsCheckable = false, IsChecked = r.Id == _call.Route,
+                        Icon = new TextBlock { Text = RouteText.Glyph(r), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13 },
+                    };
+                    var dev = r.Id;
+                    item.Click += (_, _) => PhoneNotifHub.CallRoute(_call, dev);
+                    menu.Items.Add(item);
+                }
+                menu.IsOpen = true;
+            });
             return b;
         }
 

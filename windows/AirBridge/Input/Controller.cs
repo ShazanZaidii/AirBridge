@@ -26,13 +26,14 @@ namespace AirBridge.Input
     /// monitor (<see cref="CaptureHud"/>) says how to get back. Loops (§8.6): see <see cref="ControlGate"/>.
     ///
     /// Capture intent (§8.2): touching an edge never crosses. The cursor must be pinned at an outer edge inside a
-    /// peer's span and the user must keep pushing outward: the outward delta accumulated over a sliding 500 ms
-    /// window must reach the threshold (Easy 60 / Normal 100 / Firm 160 logical px × the edge monitor's scale).
+    /// peer's span and the user must keep pushing outward: either the outward delta over a sliding 500 ms window reaches
+    /// the threshold (Easy 60 / Normal 100 / Firm 160 logical px × the edge monitor's scale), or a steady push goes on
+    /// for a moment (<see cref="EdgePush"/>, the same rule as the Mac's, issue #6).
     /// Delta source: raw input (WM_INPUT, relative mouse counts) on a message-only window owned by the hook thread,
     /// because whether WH_MOUSE_LL reports a pre-clamp <c>pt</c> at a screen edge is undocumented. When no fresh
     /// relative raw input exists (absolute devices, registration failure) the hook's overshoot beyond the edge
     /// (<c>pt</c> minus the clamped position) is used instead. Inward motion, a pause, leaving the span or a button
-    /// press resets; 700 ms cooldown after returning through an edge; nothing during or 1 s after a drag; nothing
+    /// press resets (a few pixels of touchpad jitter don't); 700 ms cooldown after returning through an edge; nothing during or 1 s after a drag; nothing
     /// while a remote peer holds this PC's lease.
     /// </summary>
     internal sealed class Controller
@@ -78,12 +79,10 @@ namespace AirBridge.Input
         private volatile int _hookEvents;           // every mouse hook call; read by the idle watchdog
 
         // ---------- capture intent (hook thread) ----------
-        private const long CaptureWindowMs = 500;
         private const long ReturnCooldownMs = 700;
         private const long BusyCooldownMs = 2000;
         private const long DragQuietMs = 1000;
         private const long RawFreshMs = 250;
-        private const int PushRing = 1024;
         private const int RawBufSize = 128;
 
         private Portal? _pinPortal;
@@ -93,10 +92,8 @@ namespace AirBridge.Input
         private readonly long[] _noCaptureUntil = new long[4];
         private long _dragQuietUntil;
         private bool _movedWhileDown;
-        private readonly long[] _pushT = new long[PushRing];
-        private readonly double[] _pushV = new double[PushRing];
-        private int _pushHead, _pushCount;
-        private double _pushSum;
+        /// <summary>Fast flick or steady push, small jitter tolerated (Input/EdgePush.cs, issue #6).</summary>
+        private readonly EdgePush _push = new();
         private int _lastChargeStep = -1;
         private long _lastRawMs = long.MinValue / 2;
         private IntPtr _rawHwnd, _rawBuf;
@@ -650,36 +647,22 @@ namespace AirBridge.Input
             };
         }
 
-        /// <summary>Adds an outward sample; captures when the 500 ms window reaches the threshold.</summary>
+        /// <summary>Adds an outward sample; captures on a flick or a steady push (<see cref="EdgePush"/>).</summary>
         private bool Push(double outward, long now)
         {
             if (_pinPortal == null) return false;
             if (_pinDrag && _armedFiles == null) return false; // §8.8: no file drag confirmed, no crossing
-            if (outward < 0) { ResetPush(); return false; } // any inward motion resets
-            if (outward == 0) return false;
-
-            while (_pushCount > 0)
+            switch (_push.Feed(now / 1000.0, outward, Math.Max(1, _map.Threshold), _pinScale, out double level))
             {
-                int tail = (_pushHead - _pushCount + PushRing) % PushRing;
-                if (now - _pushT[tail] <= CaptureWindowMs && _pushCount < PushRing) break;
-                _pushSum -= _pushV[tail];
-                _pushCount--;
+                case EdgePush.Kind.Cross:
+                    Capture();
+                    return true;
+                case EdgePush.Kind.Reset:
+                    ResetPush();
+                    return false;
             }
-            if (_pushCount == 0) _pushSum = 0;
-            _pushT[_pushHead] = now;
-            _pushV[_pushHead] = outward;
-            _pushHead = (_pushHead + 1) % PushRing;
-            _pushCount++;
-            _pushSum += outward;
-
-            double threshold = Math.Max(1, _map.Threshold * _pinScale);
-            if (_pushSum >= threshold)
-            {
-                Capture();
-                return true;
-            }
-            int step = (int)(_pushSum * 20 / threshold); // indicator in 5 % steps
-            if (step != _lastChargeStep)
+            int step = (int)(level * 20); // indicator in 5 % steps
+            if (step != _lastChargeStep && (step > 0 || _lastChargeStep >= 0))
             {
                 _lastChargeStep = step;
                 EdgeIndicator.Charge(BarRect(), step / 20.0);
@@ -689,8 +672,7 @@ namespace AirBridge.Input
 
         private void ResetPush()
         {
-            _pushCount = 0;
-            _pushSum = 0;
+            _push.Clear();
             if (_lastChargeStep >= 0)
             {
                 _lastChargeStep = -1;
@@ -737,8 +719,7 @@ namespace AirBridge.Input
             var files = _pinDrag ? _armedFiles : null;
             _pinPortal = null;
             _pinDrag = false;
-            _pushCount = 0;
-            _pushSum = 0;
+            _push.Clear();
             _lastChargeStep = -1;
             if (!ControlGate.Shared.MayCapture) { EdgeIndicator.Hide(); Unpin(); return; } // no chaining (§8.6)
             EdgeIndicator.Flash(bar);

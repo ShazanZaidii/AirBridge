@@ -28,7 +28,7 @@
     <string name="mt_title">Ohne Nachfrage spiegeln</string>
     <string name="mt_sub_on">Deine Computer zeigen den Bildschirm dieses Telefons sofort, ohne die Android-Abfrage. Die Benachrichtigung bleibt sichtbar, solange es läuft.</string>
     <string name="mt_sub_off">Android fragt vor jeder Bildschirmfreigabe. Schalte dies ein, um das für deine Computer zu überspringen.</string>
-    <string name="mt_needs_computer">Zum Einschalten wird einmal dein Mac gebraucht: verbinde ihn und versuche es erneut. Oder führe dies auf einem Computer mit adb aus:</string>
+    <string name="mt_needs_computer">Zum Einschalten wird einmal dein Mac oder ein PC mit adb gebraucht: verbinde ihn und versuche es erneut. Oder führe dies auf einem Computer mit adb aus:</string>
     <string name="mt_asking">Frage %1$s…</string>
     <string name="mt_setup">Schließe die Einrichtung von Pro-Spiegelung auf %1$s ab. Danach ist die Spiegelung vertraut.</string>
     <string name="mt_failed">Konnte nicht eingeschaltet werden.</string>

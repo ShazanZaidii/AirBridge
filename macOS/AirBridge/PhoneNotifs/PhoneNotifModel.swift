@@ -10,6 +10,8 @@ nonisolated enum PhoneNotifCaps {
     static let callSink = "call_sink"
     /// §13.4: presence, beacon and ring decisions.
     static let callRing = "call_ring"
+    /// §13.5 One computer rings: this computer claims, the phone picks one across all of them.
+    static let ringPick = "call_ring_pick"
 }
 
 nonisolated struct PhoneMsg: Equatable, Sendable {
@@ -188,6 +190,13 @@ nonisolated enum PhoneNotifWire {
     }
 
     /// K→S `call_ring` (§13.4): where call `id` rings.
+    /// §13.5: whether this computer would ring for call [id], how recently it was used, and whether the phone is near.
+    static func ringClaim(_ id: String, wants: Bool, inputMs: Int?, near: Bool) -> [String: Any] {
+        var m: [String: Any] = ["t": "call_ring_claim", "id": id, "wants": wants, "near": near]
+        if let inputMs { m["input_ms"] = inputMs }
+        return m
+    }
+
     static func ring(_ id: String, silencePhone: Bool) -> [String: Any] {
         ["t": "call_ring", "id": id, "phone": silencePhone ? "silent" : "ring"]
     }

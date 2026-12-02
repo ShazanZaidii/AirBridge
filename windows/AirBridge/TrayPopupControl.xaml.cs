@@ -351,6 +351,13 @@ namespace AirBridge
             Grid.SetColumn(pct, 2);
             grid.Children.Add(pct);
             AutomationProperties.SetName(row, $"{(t.Incoming ? "Receiving" : "Sending")} {t.Label}, {right}");
+            // Its card was swiped to the background: a click brings it back on screen.
+            if (AirBridge.Drop.TransferHud.Backgrounded.Any(c => c.TransferKey == t.Key))
+            {
+                row.Cursor = System.Windows.Input.Cursors.Hand;
+                row.ToolTip = "Show the card again";
+                row.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (AirBridge.Drop.TransferHud.BringBackTransfer(t.Key)) ClosePopup(); };
+            }
             return row;
         }
 
@@ -495,7 +502,9 @@ namespace AirBridge
             Refresh();
         }
 
-        private void OpenPhoneNotifs_Click(object sender, RoutedEventArgs e) => Phone.PhoneNotifsWindow.ShowWindow();
+        private void OpenScreenTime_Click(object sender, RoutedEventArgs e) { RequestClose?.Invoke(); ScreenTimeWindow.ShowWindow(); }
+
+        private void OpenPhoneNotifs_Click(object sender, RoutedEventArgs e) { RequestClose?.Invoke(); Phone.PhoneNotifsWindow.ShowWindow(); }
 
         private void TogglePhoneNotifs_Click(object sender, RoutedEventArgs e)
         {

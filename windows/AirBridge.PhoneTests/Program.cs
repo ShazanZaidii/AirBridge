@@ -20,6 +20,12 @@ internal static class Program
     {
         Parsing();
         Store();
+        Order();
+        Blocks();
+        Swipe();
+        Routes();
+        Trust();
+        Pick();
         Calls();
         Commands();
         Vectors();
@@ -77,6 +83,115 @@ internal static class Program
         var small = new PhoneNotifStore { MaxPerPhone = 3 };
         for (int i = 0; i < 5; i++) small.Apply(J($$"""{"t":"notif_post","key":"k{{i}}","pkg":"p","ts":{{i * 1000}}}"""), "P");
         Check(small.Count == 3 && !small.Items.ContainsKey("P|k0") && small.Items.ContainsKey("P|k4"), "oldest dropped beyond the limit");
+    }
+
+    private static void Order()
+    {
+        var s = new PhoneNotifStore();
+        var vpn = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"v","pkg":"vpn","title":"VPN is active","kind":"ongoing","alert":true}"""), "P")!;
+        Check(vpn.Kind == "ongoing" && vpn.IsStatus && !vpn.CanClear && !vpn.Alert, "ongoing: status, can't clear, never a toast");
+        var odd = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"o","pkg":"x","kind":"something_new"}"""), "P")!;
+        Check(odd.Kind == "silent" && odd.CanClear && !odd.Alert, "unknown kind = silent");
+        var plain = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"p","pkg":"x"}"""), "P")!;
+        Check(plain.Kind == null && plain.Alert && plain.CanClear, "no kind = ordinary");
+
+        s.Apply(J("""{"t":"notif_post","key":"a","pkg":"wa","app":"WhatsApp","ts":1000}"""), "P");
+        s.Apply(J("""{"t":"notif_post","key":"b","pkg":"gm","app":"Gmail","ts":3000}"""), "P");
+        s.Apply(J("""{"t":"notif_post","key":"v","pkg":"vpn","app":"VPN","kind":"ongoing","ts":4000}"""), "P");
+        Check(s.Groups().Select(g => g.App).SequenceEqual(new[] { "Gmail", "WhatsApp" }), "no order yet: newest first, status kept out");
+        Check(s.Groups(silent: true).Single().App == "VPN", "no order yet: status entries are Silent");
+        Check(s.NewsCount == 2, "status entries are not news");
+
+        Check(s.Apply(J("""{"t":"notif_order","keys":["v","a","b"],"silent":["b"]}"""), "P") is PhoneNotifStore.Change.Reordered, "order applied");
+        Check(s.Groups().Select(g => g.App).SequenceEqual(new[] { "VPN", "WhatsApp" }), "the phone's order and sections win");
+        Check(s.Groups(silent: true).Single().App == "Gmail", "the phone's Silent section");
+        s.Apply(J("""{"t":"notif_post","key":"n","pkg":"tg","app":"Telegram","ts":500}"""), "P");
+        Check(s.Groups()[0].App == "Telegram", "not placed yet = on top");
+
+        s.Apply(J("""{"t":"notif_post","key":"q","pkg":"sl","app":"Slack","ts":9000}"""), "Q");
+        Check(s.Devices.SequenceEqual(new[] { "P", "Q" }), "devices");
+        Check(s.Groups(device: "Q").Single().App == "Slack", "one device picked");
+        Check(s.Groups()[0].App == "Slack", "all devices: newest group first");
+
+        var before = s.Items["P|a"];
+        Check(s.Remove("P|a") && !s.Items.ContainsKey("P|a"), "cleared ahead of the phone");
+        s.Restore(before);
+        Check(s.Items.ContainsKey("P|a"), "a refused clear comes back");
+
+        s.Apply(J("""{"t":"notif_reset"}"""), "P");
+        s.Apply(J("""{"t":"notif_post","key":"v","pkg":"vpn","kind":"ongoing","ts":1}"""), "P");
+        Check(s.Groups(silent: true, device: "P").Count == 1, "reset forgets the order too");
+    }
+
+    private static void Blocks()
+    {
+        var n = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k","pkg":"com.x","app":"X","title":"Sale  now","text":"50% off\n today"}"""), "P")!;
+        var b = PhoneNotifBlock.Of(n);
+        Check(b.Title == "Sale now" && b.Text == "50% off today", "block text normalised");
+        var same = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k2","pkg":"com.x","title":" Sale now ","text":"50% off today"}"""), "Q")!;
+        Check(b.Matches(same), "same words match, any key or device");
+        var other = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k3","pkg":"com.x","title":"Sale now","text":"60% off today"}"""), "P")!;
+        Check(!b.Matches(other), "other text from the same app still comes");
+        var case_ = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k4","pkg":"com.x","title":"sale now","text":"50% off today"}"""), "P")!;
+        Check(!b.Matches(case_), "case counts");
+        var app = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k5","pkg":"com.y","title":"Sale now","text":"50% off today"}"""), "P")!;
+        Check(!b.Matches(app), "other app not blocked");
+    }
+
+    private static void Swipe()
+    {
+        var t = new SwipeTracker();
+        var now = new DateTime(2026, 1, 1);
+        t.Wheel("a", -120, now);
+        Check(t.Dx == SwipeTracker.PerNotch, "fingers right = row right");
+        Check(t.Tick(now.AddMilliseconds(100)) == SwipeTracker.Outcome.None, "still swiping");
+        t.Wheel("a", -120, now.AddMilliseconds(120));
+        Check(t.Tick(now.AddMilliseconds(300)) == SwipeTracker.Outcome.Away && !t.Active, "far enough + pause = away");
+        t.Wheel("b", 60, now);
+        Check(t.Tick(now.AddSeconds(1)) == SwipeTracker.Outcome.Back, "too short = back");
+        t.Wheel("a", -240, now); t.Wheel("b", -60, now);
+        Check(t.Id == "b" && t.Dx == SwipeTracker.PerNotch / 2, "another row starts over");
+        t.End();
+        t.Drag("c", -90, now);
+        Check(t.End() == SwipeTracker.Outcome.Away, "drag far enough");
+        Check(SwipeTracker.IsSideways(10, 2) && !SwipeTracker.IsSideways(10, 10) && !SwipeTracker.IsSideways(4, 0), "sideways drag");
+    }
+
+    private static void Routes()
+    {
+        var b = new PhoneCallBoard();
+        var (_, c) = b.Apply(J("""{"t":"call_state","id":"c4","state":"active","can":["end","mute","speaker","route"],"routes":[{"id":"phone:earpiece","kind":"earpiece"},{"id":"phone:speaker","kind":"speaker"},{"id":"phone:bt:AA","kind":"bt","name":"Galaxy Buds2"},{"id":"phone:bt:BB","kind":"bt","name":"A PC","computer":true},{"id":"","kind":"bt"}],"route":"phone:earpiece"}"""), "P");
+        Check(c!.Routes.Count == 4 && c.Route == "phone:earpiece", "routes parsed, bad one skipped");
+        var menu = RouteText.MenuRoutes(c.Routes);
+        Check(menu.Count == 3 && menu.All(r => !r.Computer), "a computer's own link isn't a phone route");
+        Check(RouteText.Name(menu[0], "V2404") == "V2404" && RouteText.Name(menu[1], "V2404") == "Speaker" && RouteText.Name(menu[2], "V2404") == "Galaxy Buds2", "route names");
+        var (k, _) = b.Apply(J("""{"t":"call_state","id":"c4","state":"active","can":["end","mute","speaker","route"],"routes":[{"id":"phone:earpiece","kind":"earpiece"},{"id":"phone:speaker","kind":"speaker"},{"id":"phone:bt:AA","kind":"bt","name":"Galaxy Buds2"},{"id":"phone:bt:BB","kind":"bt","name":"A PC","computer":true}],"route":"phone:bt:AA"}"""), "P");
+        Check(k == PhoneCallBoard.Kind.Updated, "a route change updates the call");
+        Check(PhoneWire.CallRoute("c4", "phone:speaker").ToJsonString() == """{"t":"call_action","id":"c4","op":"route","dev":"phone:speaker"}""", "route command");
+    }
+
+    private static void Trust()
+    {
+        Check(MirrorTrust.ValidPackage("com.shazan.airbridge") && MirrorTrust.ValidPackage("com.shazan.airbridge.debug"), "AirBridge's own packages");
+        Check(!MirrorTrust.ValidPackage("com.evil") && !MirrorTrust.ValidPackage("com.shazan.airbridgex") && !MirrorTrust.ValidPackage("com.shazan.airbridge;rm -rf /"), "nothing else, no shell tricks");
+        Check(MirrorTrust.Command("grant", "com.shazan.airbridge") == "appops set com.shazan.airbridge PROJECT_MEDIA allow && appops get com.shazan.airbridge PROJECT_MEDIA", "grant command");
+        Check(MirrorTrust.Command("revoke", "com.shazan.airbridge").Contains("PROJECT_MEDIA default"), "revoke command");
+        Check(MirrorTrust.Succeeded("grant", "PROJECT_MEDIA: allow; time=+1s") && !MirrorTrust.Succeeded("grant", "PROJECT_MEDIA: default"), "grant checked");
+        Check(MirrorTrust.Succeeded("revoke", "PROJECT_MEDIA: default") && !MirrorTrust.Succeeded("revoke", "PROJECT_MEDIA: allow"), "revoke checked");
+        var devs = MirrorTrust.ParseDevices("List of devices attached\r\n* daemon started successfully\r\n10AD5F0123  device usb:1-1 product:PD2404 model:V2404 device:PD2404 transport_id:1\r\nZY22  unauthorized usb:1-2 transport_id:2\r\n\r\n");
+        Check(devs.Count == 2 && devs[0].Serial == "10AD5F0123" && devs[0].Model == "V2404" && devs[1].State == "unauthorized", "adb devices parsed");
+        Check(MirrorTrust.Pick(devs, "Anything") == "10AD5F0123", "the only ready phone");
+        var two = MirrorTrust.ParseDevices("List of devices attached\nA device model:Pixel_9_Pro\nB device model:V2404\n");
+        Check(MirrorTrust.Pick(two, "V2404") == "B" && MirrorTrust.Pick(two, "Pixel 9 Pro") == "A" && MirrorTrust.Pick(two, "Galaxy") == null, "several: by model");
+        Check(MirrorTrust.Pick(MirrorTrust.ParseDevices("List of devices attached\n"), "V2404") == null, "none attached");
+    }
+
+    private static void Pick()
+    {
+        Check(PhoneWire.RingClaim("c1", true, 1200, false).ToJsonString() == """{"t":"call_ring_claim","id":"c1","wants":true,"near":false,"input_ms":1200}""", "claim");
+        Check(PhoneWire.RingClaim("c1", false, null, true)["input_ms"] == null, "claim without input time (locked)");
+        Check(PhoneWire.ParseRingPick(J("""{"t":"call_ring_pick","id":"c1","ring":true}""")) is ("c1", true), "pick parsed");
+        Check(PhoneWire.ParseRingPick(J("""{"t":"call_ring_pick","id":"c1"}""")) == null, "pick without ring ignored");
     }
 
     private static void Calls()

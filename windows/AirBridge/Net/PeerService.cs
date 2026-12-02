@@ -306,7 +306,7 @@ namespace AirBridge.Net
             {
                 Layout.Migrate(e.Id, id);
                 _client.StopLoop(e.Id);
-                Store.Remove(e.Id);
+                RemovePairing(e.Id);
                 Log.Info($"Paired entry {e.Id} is an earlier install of {s.PeerName}: removed");
             }
             if (gone.Count > 0) App.Notify("AirBridge", $"{s.PeerName} was reinstalled: its old entry was replaced.");
@@ -328,7 +328,7 @@ namespace AirBridge.Net
                 {
                     if (current != null) Layout.Migrate(id, current);
                     _client.StopLoop(id);
-                    Store.Remove(id);
+                    RemovePairing(id);
                 }
             }
             else
@@ -377,11 +377,29 @@ namespace AirBridge.Net
             catch (Exception ex) { Log.Error("SessionEndedHandler threw", ex); }
         }
 
+        /// <summary>A pairing goes: its record, and the numbers this PC showed for it (§15: forgotten with the device).</summary>
+        private void RemovePairing(string id)
+        {
+            Store.Remove(id);
+            ScreenTimeShown.Forget(id);
+        }
+
+        /// <summary>Session: a <c>screen_time*</c> message from a ready peer (§15).</summary>
+        internal void OnScreenTime(Session s, string t, System.Text.Json.Nodes.JsonObject o)
+        {
+            if (s.PeerId == null) return;
+            if (t == "screen_time_request") { _screenTime?.Answer(s.PeerId); return; }
+            ScreenTimeShown.OnMessage(s.ToPeerInfo(), o);
+        }
+
+        /// <summary>This PC's own numbers right now, as a <c>screen_time</c> message (for its own Screen Time page).</summary>
+        public System.Text.Json.Nodes.JsonObject? OwnScreenTime() => _screenTime?.CurrentMessage();
+
         internal void OnUnpairReceived(Session s)
         {
             if (s.PeerId == null) return;
             _client.StopLoop(s.PeerId);
-            Store.Remove(s.PeerId);
+            RemovePairing(s.PeerId);
             App.Notify("AirBridge", $"{s.PeerName} removed this PC from its paired devices.");
         }
 
@@ -394,7 +412,7 @@ namespace AirBridge.Net
         internal void ForgetLocally(string peerId, string message)
         {
             _client.StopLoop(peerId);
-            Store.Remove(peerId);
+            RemovePairing(peerId);
             App.Notify("AirBridge", message);
         }
 
@@ -544,7 +562,7 @@ namespace AirBridge.Net
                 s.EnqueueJson(Protocol.Msg("unpair"));
                 s.Close(null, terminal: true); // queued unpair is flushed before the close handshake
             }
-            Store.Remove(peerId);
+            RemovePairing(peerId);
             Layout.Remove(peerId);
             Log.Info($"Forgot peer {peerId}");
         }

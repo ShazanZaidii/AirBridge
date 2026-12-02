@@ -27,6 +27,9 @@ namespace AirBridge.Drop
         public TransferView? Status { get; internal set; }
         public DateTime? FinishedUtc { get; internal set; }
         public bool RetryUnavailable { get; internal set; }
+        /// <summary>Swiped away (or hidden from its menu): off screen, still listed in the tray and the Notifications
+        /// panel, from where it comes back.</summary>
+        public bool Background { get; internal set; }
 
         public bool IsFinished => FinishedUtc != null;
         public bool IsDone => Stage == HudStage.Transfer && Status?.State == TransferState.Done;
@@ -46,6 +49,8 @@ namespace AirBridge.Drop
         public static readonly TimeSpan CancelledHideAfter = TimeSpan.FromSeconds(1.6);
         public static readonly TimeSpan LaunchTimeout = TimeSpan.FromSeconds(30);
         public const int MaxCards = 6;
+        /// <summary>A finished card in the background stays listed this long.</summary>
+        public static readonly TimeSpan BackgroundKeep = TimeSpan.FromMinutes(30);
 
         private readonly List<HudCard> _cards = new();
         private readonly HashSet<string> _dismissedKeys = new();
@@ -154,6 +159,31 @@ namespace AirBridge.Drop
             return c;
         }
 
+        // ------------------------------------------------------------------ background
+
+        /// <summary>The cards on screen (not in the background).</summary>
+        public IReadOnlyList<HudCard> Visible => _cards.Where(c => !c.Background).ToList();
+        /// <summary>The cards in the background.</summary>
+        public IReadOnlyList<HudCard> Backgrounded => _cards.Where(c => c.Background).ToList();
+
+        /// <summary>Swiped away: off screen, the transfer keeps going.</summary>
+        public void SendToBackground(Guid id)
+        {
+            var c = _cards.FirstOrDefault(x => x.Id == id);
+            if (c != null) c.Background = true;
+        }
+
+        /// <summary>Back on screen, on top. A finished card gets its time on screen again (it would otherwise auto-hide at once).</summary>
+        public void BringBack(Guid id, DateTime nowUtc)
+        {
+            var c = _cards.FirstOrDefault(x => x.Id == id);
+            if (c == null) return;
+            _cards.Remove(c);
+            c.Background = false;
+            if (c.FinishedUtc != null) c.FinishedUtc = nowUtc;
+            _cards.Insert(0, c);
+        }
+
         /// <summary>Time-based housekeeping: hides cancelled (and, with <paramref name="autoHide"/>, finished) cards
         /// and fails sends that never started.</summary>
         public void Expire(DateTime nowUtc, bool autoHide)
@@ -164,7 +194,10 @@ namespace AirBridge.Drop
             {
                 if (c.FinishedUtc is not DateTime end) continue;
                 var age = nowUtc - end;
-                if (c.WasCancelledHere ? age >= CancelledHideAfter : autoHide && c.IsDone && age >= AutoHideAfter) Dismiss(c.Id);
+                bool gone = c.WasCancelledHere ? age >= CancelledHideAfter
+                    : c.Background ? age >= BackgroundKeep
+                    : autoHide && c.IsDone && age >= AutoHideAfter;
+                if (gone) Dismiss(c.Id);
             }
         }
 

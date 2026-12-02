@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using AirBridge.Net;
 
 namespace AirBridge.Drop
 {
@@ -141,6 +142,22 @@ namespace AirBridge.Drop
             files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} files";
     }
 
+    /// <summary>Where the transfer cards sit on the screen.</summary>
+    public enum HudCorner { BottomRight, BottomLeft, TopRight, TopLeft }
+
+    public static class HudCorners
+    {
+        public static string Title(this HudCorner c) => c switch
+        {
+            HudCorner.TopRight => "Top right",
+            HudCorner.TopLeft => "Top left",
+            HudCorner.BottomLeft => "Bottom left",
+            _ => "Bottom right",
+        };
+        public static bool IsTop(this HudCorner c) => c is HudCorner.TopRight or HudCorner.TopLeft;
+        public static bool IsLeft(this HudCorner c) => c is HudCorner.TopLeft or HudCorner.BottomLeft;
+    }
+
     public static class TransferText
     {
         private static readonly string[] Units = { "B", "KB", "MB", "GB", "TB" };
@@ -154,6 +171,25 @@ namespace AirBridge.Drop
         }
 
         public static string Speed(double bps) => Bytes((long)bps) + "/s";
+
+        /// <summary>How long a finished transfer took: "0.4 s", "22 s", "1 min 5 s", "1 h 2 min"; null when unknown.</summary>
+        public static string? Took(double secs)
+        {
+            if (!(secs > 0) || double.IsInfinity(secs)) return null;
+            if (secs < 10) return $"{secs:0.0} s";
+            int s = (int)Math.Round(secs);
+            if (s < 60) return $"{s} s";
+            if (s < 3600) return s % 60 == 0 ? $"{s / 60} min" : $"{s / 60} min {s % 60} s";
+            return $"{s / 3600} h {s % 3600 / 60} min";
+        }
+
+        /// <summary>"Sent · 1 GB · 22 s" for a finished card.</summary>
+        public static string Finished(TransferView v)
+        {
+            var parts = new List<string> { v.Incoming ? "Received" : "Sent", Bytes(v.Total) };
+            if (Took(v.Elapsed) is string t) parts.Add(t);
+            return string.Join(" · ", parts);
+        }
 
         /// <summary>"4 s left", "2 min left", "1 h 5 min left"; null when unknown or under a second.</summary>
         public static string? TimeLeft(long total, long done, double bytesPerSec)

@@ -20,6 +20,8 @@ namespace AirBridge
     {
         private static readonly Dictionary<string, PhoneMirrorWindow> Open = new();
 
+        public static bool IsOpen(string peerId) => Open.ContainsKey(peerId);
+
         /// <summary>UI thread.</summary>
         public static void Show(PeerInfo peer)
         {
@@ -59,6 +61,16 @@ namespace AirBridge
         private long _lastAbs;
         private readonly HashSet<int> _heldHids = new();
         private DispatcherTimer? _hintTimer;
+        private readonly Grid _root = new();
+        private Button? _maxButton;
+        /// <summary>The frame before maximising, to go back to; null = not maximised.</summary>
+        private Rect? _restore;
+        /// <summary>Picture edge to edge: no room for the bar, which floats over the top while the pointer is near it.</summary>
+        private bool _edge;
+        private Size _sizeAtStart;
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+        private const int WM_ENTERSIZEMOVE = 0x0231, WM_EXITSIZEMOVE = 0x0232;
+        private double Chrome => _edge ? 0 : BarHeight + Gap;
 
         public PhoneMirrorWindow(PeerInfo peer)
         {
@@ -71,9 +83,12 @@ namespace AirBridge
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.CanResize;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(0), ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
-            double h = Math.Min(SystemParameters.WorkArea.Height * 0.72, 820);
-            Height = h + BarHeight + Gap;
-            Width = Math.Round(h * _aspect);
+            var wa = SystemParameters.WorkArea;
+            var (iw, ih) = PhoneMirrorHub.IsComputer(peer)
+                ? MirrorWindowGeometry.InitialComputer(_aspect, wa.Width, wa.Height, BarHeight + Gap)
+                : MirrorWindowGeometry.InitialPhone(_aspect, wa.Width, wa.Height, BarHeight + Gap);
+            Width = iw;
+            Height = ih + BarHeight + Gap;
             MinWidth = 180;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Content = Build();
@@ -85,6 +100,10 @@ namespace AirBridge
             _session.Frame += (w, hh, stride, px) => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => ShowFrame(w, hh, stride, px));
             PhoneMirrorHub.Register(_session);
             PreviewKeyDown += OnKeyDown;
+            SourceInitialized += (_, _) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(SizeHook);
+            // Maximised, the bar shows only while the pointer is near the top.
+            PreviewMouseMove += (_, e) => { if (_edge) ShowFloatingBar(e.GetPosition(this).Y < 64); };
+            MouseLeave += (_, _) => { if (_edge) ShowFloatingBar(false); };
             PreviewKeyUp += OnKeyUp;
             Opacity = 0;
             Loaded += (_, _) => BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(260))
@@ -100,7 +119,7 @@ namespace AirBridge
 
         private UIElement Build()
         {
-            var root = new Grid();
+            var root = _root;
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(BarHeight) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Gap) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -120,6 +139,8 @@ namespace AirBridge
             var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 0) };
             left.Children.Add(BarButton("", "Close", Close));
             left.Children.Add(BarButton("", "Minimise", () => WindowState = WindowState.Minimized));
+            _maxButton = BarButton("\uE740", "Maximise", ToggleMaximize);
+            left.Children.Add(_maxButton);
             var name = new TextBlock { Text = _peer.Name, Foreground = new SolidColorBrush(Color.FromRgb(0xB0, 0xB0, 0xB5)), FontSize = 12, FontWeight = FontWeights.Medium,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
@@ -267,6 +288,7 @@ namespace AirBridge
 
         private void Reshape(double a)
         {
+            if (_restore != null) { _aspect = a; FitMaximized(); return; } // turned while maximised: fill the screen again
             double phoneW = Width, phoneH = Height - BarHeight - Gap;
             bool rotated = (a > 1) != (_aspect > 1);
             _aspect = a;
@@ -287,11 +309,109 @@ namespace AirBridge
         private void KeepAspect()
         {
             if (_adjusting) return;
-            double want = Math.Round(Width / _aspect + BarHeight + Gap);
+            double want = Math.Round(Width / _aspect + Chrome);
             if (Math.Abs(want - Height) < 1) return;
             _adjusting = true;
             Height = want;
             _adjusting = false;
+        }
+
+        // ---------------------------------------------------------------- maximise
+
+        /// <summary>Maximise: the picture alone fills the screen at its own shape, edge to edge; again = back to before.</summary>
+        public void ToggleMaximize()
+        {
+            if (_restore is Rect r)
+            {
+                _restore = null;
+                SetEdge(false);
+                Place(r);
+            }
+            else
+            {
+                _restore = new Rect(Left, Top, Width, Height);
+                SetEdge(true);
+                FitMaximized();
+            }
+            UpdateMaxButton();
+        }
+
+        private void UpdateMaxButton()
+        {
+            if (_maxButton == null) return;
+            if (_maxButton.Content is TextBlock t) t.Text = _restore == null ? "\uE740" : "\uE73F";
+            string label = _restore == null ? "Maximise" : "Restore";
+            _maxButton.ToolTip = label;
+            AutomationProperties_SetName(_maxButton, label);
+        }
+
+        private void FitMaximized()
+        {
+            var a = WorkAreaHere();
+            var (x, y, w, h) = MirrorWindowGeometry.Maximized(_aspect, a.X, a.Y, a.Width, a.Height);
+            Place(new Rect(x, y, w, h));
+        }
+
+        private void Place(Rect to)
+        {
+            _adjusting = true;
+            Left = to.X; Top = to.Y; Width = to.Width; Height = to.Height;
+            _adjusting = false;
+            _phone.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.6, 1, TimeSpan.FromMilliseconds(160)));
+        }
+
+        private void SetEdge(bool on)
+        {
+            _edge = on;
+            _root.RowDefinitions[0].Height = new GridLength(on ? 0 : BarHeight);
+            _root.RowDefinitions[1].Height = new GridLength(on ? 0 : Gap);
+            Grid.SetRow(_bar, on ? 2 : 0);
+            Panel.SetZIndex(_bar, on ? 10 : 0);
+            _bar.VerticalAlignment = on ? VerticalAlignment.Top : VerticalAlignment.Center;
+            _bar.Margin = new Thickness(0, on ? 6 : 0, 0, 0);
+            ShowFloatingBar(!on);
+        }
+
+        private void ShowFloatingBar(bool show)
+        {
+            var want = show ? Visibility.Visible : Visibility.Collapsed;
+            if (_bar.Visibility != want) _bar.Visibility = want;
+        }
+
+        /// <summary>The work area of the monitor this window is on, in DIPs.</summary>
+        private Rect WorkAreaHere()
+        {
+            try
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                var mi = new NativeMethods.MONITORINFOEX { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFOEX>() };
+                if (hwnd != IntPtr.Zero && NativeMethods.GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* nearest */), ref mi))
+                {
+                    var m = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+                    return new Rect(m.Transform(new Point(mi.rcWork.left, mi.rcWork.top)), m.Transform(new Point(mi.rcWork.right, mi.rcWork.bottom)));
+                }
+            }
+            catch { }
+            return SystemParameters.WorkArea;
+        }
+
+        /// <summary>Resizing by hand ends maximised mode (the bar comes back above the picture).</summary>
+        private IntPtr SizeHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_ENTERSIZEMOVE) _sizeAtStart = new Size(Width, Height);
+            else if (msg == WM_EXITSIZEMOVE && _restore != null
+                     && (Math.Abs(Width - _sizeAtStart.Width) > 1 || Math.Abs(Height - _sizeAtStart.Height) > 1))
+            {
+                _restore = null;
+                SetEdge(false);
+                _adjusting = true;
+                Height = Math.Round(Width / _aspect + Chrome);
+                var a = WorkAreaHere();
+                if (Top + Height > a.Bottom) Top = Math.Max(a.Top, a.Bottom - Height);
+                _adjusting = false;
+                UpdateMaxButton();
+            }
+            return IntPtr.Zero;
         }
 
         private void ShowFrame(int w, int h, int stride, byte[] px)

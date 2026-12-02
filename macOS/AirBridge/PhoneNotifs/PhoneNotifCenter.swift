@@ -153,6 +153,8 @@ enum PhoneNotifSettings {
             if let p = PhoneNotifWire.parseCallPhoto(m) { CallPanels.shared.setPhoto(phone: phone, id: p.id, jpg: p.jpg) }
         case "call_presence":
             if let r = PhonePresenceReport.parse(m, at: Date()) { CallPanels.shared.setPresence(phone: phone, r) }
+        case "call_ring_pick":
+            if let id = m["id"] as? String, let ring = m["ring"] as? Bool { CallPanels.shared.setPick(phone: phone, id: id, ring: ring) }
         case "call_beacon":
             if case .some(let b) = PhoneNotifWire.parseBeacon(m) {
                 BeaconScanner.shared.setBeacon(phone: phone, key: b?.key, uuid: b?.uuid ?? "", period: b?.period ?? 900)

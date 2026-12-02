@@ -12,6 +12,11 @@ object NotifWire {
     const val CAP_CALL_SINK = "call_sink"
     /** §13.4: where a call rings (presence, proximity beacon, ring decision). Both sides advertise it. */
     const val CAP_CALL_RING = "call_ring"
+    /** §13.5 One computer rings: computers send `call_ring_claim`, the phone answers each with `call_ring_pick`. */
+    const val CAP_RING_PICK = "call_ring_pick"
+
+    /** Tells a computer whether it is the one that rings for call [id]. */
+    fun ringPick(id: String, ring: Boolean): Map<String, Any?> = mapOf("t" to "call_ring_pick", "id" to id, "ring" to ring)
 
     const val MAX_TITLE = 200
     const val MAX_TEXT = 2000
@@ -212,6 +217,8 @@ object NotifWire {
         data class CallAction(val id: String, val op: String, val dev: String? = null) : Command()
         /** §13.4: the computer decided where call [id] rings; [silencePhone] = it rings there instead. */
         data class Ring(val id: String, val silencePhone: Boolean) : Command()
+        /** §13.5: whether this computer would ring for call [id] by its own rules, how recently it was used, and if the phone is near it. */
+        data class RingClaim(val id: String, val wants: Boolean, val inputMs: Long?, val near: Boolean) : Command()
     }
 
     val CALL_OPS = setOf("answer", "decline", "end", "mute", "unmute", "speaker_on", "speaker_off", "route")
@@ -244,6 +251,11 @@ object NotifWire {
                 op == "route" -> dev?.let { Command.CallAction(id, op!!, it) }
                 else -> Command.CallAction(id, op!!)
             }
+        }
+        "call_ring_claim" -> {
+            val id = m.s("id")?.takeIf { it.length <= MAX_KEY }
+            val input = (m["input_ms"] as? Number)?.toLong()?.takeIf { it >= 0 }
+            if (id == null || m["wants"] !is Boolean) null else Command.RingClaim(id, m["wants"] == true, input, m["near"] == true)
         }
         "call_ring" -> {
             val id = m.s("id")?.takeIf { it.length <= MAX_KEY }
