@@ -151,6 +151,7 @@ object PhoneRelay {
     }
 
     fun onPeerGone(peerId: String) = worker.post {
+        CallWatcher.onPeerGone(peerId)
         sentIcons.remove(peerId)
         subs.remove(peerId)
         BeaconAdvertiser.refresh()
@@ -488,6 +489,7 @@ object PhoneRelay {
             }
             is NotifWire.Command.CallAction -> if (NotifWire.CAP_CALL_SINK in peer.caps) CallWatcher.act(peerId, cmd.id, cmd.op, cmd.dev)
             is NotifWire.Command.Ring -> if (NotifWire.CAP_CALL_RING in peer.caps) CallWatcher.onRing(cmd.id, cmd.silencePhone)
+            is NotifWire.Command.RingClaim -> if (NotifWire.CAP_RING_PICK in peer.caps) CallWatcher.onRingClaim(peerId, cmd)
             is NotifWire.Command.Dismiss -> dismiss(peerId, peer, cmd.key)
             is NotifWire.Command.Reply -> withEntry(peerId, peer, cmd.key, "reply") { e -> reply(e, cmd.text) }
             is NotifWire.Command.Act -> withEntry(peerId, peer, cmd.key, "action") { e -> action(e, cmd.index) }

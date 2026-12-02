@@ -65,7 +65,7 @@ object Protocol {
         listOf("clip", "clip_media", "xfer", "trackpad", CAP_DRAG) +
             // §13: this app can forward notifications and calls; the user still turns each on (notif_state).
             listOf(com.shazan.airbridge.phone.notifications.NotifWire.CAP_NOTIF_SOURCE, com.shazan.airbridge.phone.notifications.NotifWire.CAP_CALL_SOURCE,
-                com.shazan.airbridge.phone.notifications.NotifWire.CAP_CALL_RING) +
+                com.shazan.airbridge.phone.notifications.NotifWire.CAP_CALL_RING, com.shazan.airbridge.phone.notifications.NotifWire.CAP_RING_PICK) +
             (if (hasH264Decoder()) listOf("mirror_sink") else emptyList()) +
             (if (canMirrorSource()) listOf("mirror_source") else emptyList()) +
             (if (canJoinWfd()) listOf(com.shazan.airbridge.connection.transport.link.LinkPolicy.CAP_JOIN) else emptyList()) +

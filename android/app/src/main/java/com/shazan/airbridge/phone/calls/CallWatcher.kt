@@ -266,6 +266,7 @@ object CallWatcher {
             PhonePresence.onRingStart()
         }
         if (c.state != NotifWire.CallState.RINGING) {
+            picker.reset()
             PhonePresence.onRingEnd()
             RingSilencer.restore(app)
         }
@@ -291,6 +292,29 @@ object CallWatcher {
 
     /** For a computer that connects during a call: the caller's photo, if any (sent before the call). */
     fun currentPhoto(): Map<String, Any?>? = current()?.let { photoMessage(it.id) }
+
+    private val picker = RingPicker()
+
+    /** §13.5 One computer rings: a computer says whether it would ring; the phone tells each one if it is the one. */
+    fun onRingClaim(peerId: String, cmd: NotifWire.Command.RingClaim) = worker.post {
+        val c = machine.current ?: return@post
+        if (c.id != cmd.id || c.state != NotifWire.CallState.RINGING) return@post
+        val first = !picker.isCall(cmd.id) || peerId !in picker.claimants()
+        val changed = picker.claim(cmd.id, peerId, RingPicker.Claim(cmd.wants, cmd.inputMs, cmd.near), android.os.SystemClock.elapsedRealtime())
+        if (changed) {
+            Log.i(TAG, "ring pick: ${picker.winner?.let { ConnectionHub.peers().firstOrNull { p -> p.id == it }?.name } ?: "none"}")
+            picker.claimants().forEach { tellPick(it, cmd.id) }
+        } else if (first) tellPick(peerId, cmd.id) // every claimant hears where it stands at once
+    }
+
+    private fun tellPick(peerId: String, id: String) =
+        PhoneRelay.sendRaw(peerId, com.shazan.airbridge.phone.JsonMaps.toJson(NotifWire.ringPick(id, picker.winner == peerId)))
+
+    fun onPeerGone(peerId: String) = worker.post {
+        val c = machine.current ?: return@post
+        if (c.state != NotifWire.CallState.RINGING || !picker.isCall(c.id)) return@post
+        if (picker.gone(peerId, android.os.SystemClock.elapsedRealtime())) picker.claimants().forEach { tellPick(it, c.id) }
+    }
 
     /** §13.4: a computer rings for call [id] instead of the phone. */
     fun onRing(id: String, silencePhone: Boolean) {
