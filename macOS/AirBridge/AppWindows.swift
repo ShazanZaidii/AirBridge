@@ -110,6 +110,11 @@ import SwiftUI
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         main.addItem(submenu: edit, title: "Edit")
 
+        // View: macOS adds Enter Full Screen; a computer's screen in front adds its keyboard choices.
+        let view = NSMenu(title: "View")
+        view.delegate = CastViewMenu.shared
+        main.addItem(submenu: view, title: "View")
+
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
@@ -118,6 +123,22 @@ import SwiftUI
         main.addItem(submenu: window, title: "Window")
         NSApp.windowsMenu = window
         return main
+    }
+}
+
+/// Fills the View menu with the keyboard choices of the cast window in front (they stay reachable in full screen).
+@MainActor final class CastViewMenu: NSObject, NSMenuDelegate {
+    static let shared = CastViewMenu()
+    private static let tag = 4711
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        for item in menu.items where item.tag == Self.tag { menu.removeItem(item) }
+        let items = PhoneMirrorWindows.shared.keyboardItemsForKeyWindow()
+        guard !items.isEmpty else { return }
+        let sep = NSMenuItem.separator()
+        sep.tag = Self.tag
+        menu.addItem(sep)
+        for item in items { item.tag = Self.tag; menu.addItem(item) }
     }
 }
 

@@ -99,10 +99,37 @@ namespace AirBridge.Input
             return f;
         }
 
+        /// <summary>When set, the pointer is left out of the picture and its shape is reported on every change (§8.7 mirror_cursor).</summary>
+        public Action<string>? OnCursorShape { get; init; }
+        private string _shape = "";
+
+        [DllImport("user32.dll")] private static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr name);
+        /// <summary>The system cursors (shared handles), by shape name.</summary>
+        private static readonly (IntPtr Handle, string Shape)[] SystemCursors = new (int Id, string Shape)[]
+        {
+            (32513, "text"), (32649, "pointer"), (32514, "wait"), (32650, "progress"), (32515, "crosshair"), (32646, "move"),
+            (32648, "not-allowed"), (32644, "ew-resize"), (32645, "ns-resize"), (32642, "nwse-resize"), (32643, "nesw-resize"),
+        }.Select(c => (LoadCursor(IntPtr.Zero, (IntPtr)c.Id), c.Shape)).ToArray();
+
+        /// <summary>The shape of a cursor handle: one of the system cursors, else an arrow.</summary>
+        public static string ShapeOf(IntPtr hCursor)
+        {
+            foreach (var (h, s) in SystemCursors) if (h == hCursor) return s;
+            return "arrow";
+        }
+
         private void DrawCursor()
         {
             var ci = new Gdi.CURSORINFO { cbSize = Marshal.SizeOf<Gdi.CURSORINFO>() };
-            if (!Gdi.GetCursorInfo(ref ci) || (ci.flags & Gdi.CURSOR_SHOWING) == 0 || ci.hCursor == IntPtr.Zero) return;
+            bool showing = Gdi.GetCursorInfo(ref ci) && (ci.flags & Gdi.CURSOR_SHOWING) != 0 && ci.hCursor != IntPtr.Zero;
+            if (OnCursorShape is { } report)
+            {
+                // The real cursor changed shape (a window edge, a text field, a link): the viewer shows it on its pointer.
+                string shape = showing ? ShapeOf(ci.hCursor) : "arrow";
+                if (shape != _shape) { _shape = shape; report(shape); }
+                return;
+            }
+            if (!showing) return;
             int hx = 0, hy = 0;
             if (Gdi.GetIconInfo(ci.hCursor, out var ii))
             {
@@ -135,8 +162,10 @@ namespace AirBridge.Input
         private Thread? _thread;
         private volatile bool _stop;
 
-        public GdiCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped)
-        { _d = d; _w = w; _h = h; _fps = Math.Max(1, fps); _onFrame = onFrame; _onStopped = onStopped; }
+        private readonly Action<string>? _onCursorShape;
+
+        public GdiCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
+        { _d = d; _w = w; _h = h; _fps = Math.Max(1, fps); _onFrame = onFrame; _onStopped = onStopped; _onCursorShape = onCursorShape; }
 
         public void Start()
         {
@@ -150,7 +179,7 @@ namespace AirBridge.Input
             try
             {
                 DpiBootstrap.EnterThread(); // physical pixels, like the monitor list
-                using var g = new GdiGrabber(_d, _w, _h);
+                using var g = new GdiGrabber(_d, _w, _h) { OnCursorShape = _onCursorShape };
                 var sw = Stopwatch.StartNew();
                 long interval = Stopwatch.Frequency / _fps, next = 0;
                 bool first = true;
@@ -383,7 +412,7 @@ namespace AirBridge.Input
             return e;
         }
 
-        public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped)
+        public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
             => new GdiCapture(display, w, h, fps, onFrame, onStopped);
     }
 

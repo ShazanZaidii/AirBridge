@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -13,6 +14,33 @@ namespace AirBridge
             public bool Glass { get; set; } = true;
             /// <summary>The first-run setup (SetupWindow) has been shown once.</summary>
             public bool SetupShown { get; set; }
+            /// <summary>Full screen on another computer's screen takes the whole keyboard (Windows key, Alt+Tab).</summary>
+            public bool CaptureKeyboard { get; set; } = true;
+            /// <summary>Shortcuts keep this PC's meaning there (Ctrl+C is ⌘C on a Mac); off: keys as printed.</summary>
+            public bool ShortcutsLikeThisPc { get; set; } = true;
+            /// <summary>The keyboard guide has been shown for these systems ("macos", "linux").</summary>
+            public List<string> KeyGuides { get; set; } = new();
+        }
+
+        /// <summary>The keyboard settings changed (open cast windows follow).</summary>
+        public static event Action? KeyboardChanged;
+
+        public static bool CaptureKeyboard
+        {
+            get { lock (Gate) return Load().CaptureKeyboard; }
+            set { lock (Gate) { Load().CaptureKeyboard = value; Save(); } KeyboardChanged?.Invoke(); }
+        }
+
+        public static bool ShortcutsLikeThisPc
+        {
+            get { lock (Gate) return Load().ShortcutsLikeThisPc; }
+            set { lock (Gate) { Load().ShortcutsLikeThisPc = value; Save(); } KeyboardChanged?.Invoke(); }
+        }
+
+        public static bool KeyGuideShown(string platform) { lock (Gate) return Load().KeyGuides.Contains(platform); }
+        public static void SetKeyGuideShown(string platform)
+        {
+            lock (Gate) { var g = Load().KeyGuides; if (!g.Contains(platform)) { g.Add(platform); Save(); } }
         }
 
         private static readonly string FilePath = Path.Combine(Log.Dir, "ui.json");

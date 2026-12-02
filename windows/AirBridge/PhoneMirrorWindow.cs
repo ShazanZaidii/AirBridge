@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -100,6 +101,14 @@ namespace AirBridge
             _session.Frame += (w, hh, stride, px) => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => ShowFrame(w, hh, stride, px));
             PhoneMirrorHub.Register(_session);
             PreviewKeyDown += OnKeyDown;
+            if (PhoneMirrorHub.IsComputer(_peer))
+            {
+                _chords = NewChords();
+                UiSettings.KeyboardChanged += OnKeyboardSettings;
+                Closed += (_, _) => { UiSettings.KeyboardChanged -= OnKeyboardSettings; StopCapture(); };
+                Activated += (_, _) => { if (_full) Topmost = true; UpdateCapture(); };
+                Deactivated += (_, _) => { if (_full) Topmost = false; UpdateCapture(); };
+            }
             SourceInitialized += (_, _) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(SizeHook);
             // Maximised, the bar shows only while the pointer is near the top.
             PreviewMouseMove += (_, e) => { if (_edge) ShowFloatingBar(e.GetPosition(this).Y < 64); };
@@ -145,7 +154,9 @@ namespace AirBridge
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 6, 0) };
-            if (!PhoneMirrorHub.IsComputer(_peer)) // a computer has its own; these are the phone's
+            if (PhoneMirrorHub.IsComputer(_peer))
+                right.Children.Add(BarButton("\uE765", "Keyboard", ShowKeyboardMenu));
+            else // a computer has its own; these are the phone's
             {
                 right.Children.Add(BarButton("", "Back", () => SendAction("back")));
                 right.Children.Add(BarButton("", "Home", () => SendAction("home")));
@@ -195,7 +206,34 @@ namespace AirBridge
             _picture.MouseLeftButtonDown += OnDown;
             _picture.MouseMove += OnMove;
             _picture.MouseLeftButtonUp += OnUp;
-            _picture.MouseRightButtonDown += (_, e) => { SendAction("back"); e.Handled = true; };
+            // A computer gets real right and middle clicks; a phone gets Back.
+            _picture.MouseRightButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (!PhoneMirrorHub.IsComputer(_peer)) { SendAction("back"); return; }
+                if (!CanControl) { ViewOnlyHint(); return; }
+                SendAbs(Point(e));
+                Send(new JsonObject { ["t"] = "ptr_btn", ["b"] = 1, ["down"] = true });
+            };
+            _picture.MouseRightButtonUp += (_, e) =>
+            {
+                if (!PhoneMirrorHub.IsComputer(_peer) || !CanControl) return;
+                e.Handled = true;
+                Send(new JsonObject { ["t"] = "ptr_btn", ["b"] = 1, ["down"] = false });
+            };
+            _picture.MouseDown += (_, e) =>
+            {
+                if (e.ChangedButton != MouseButton.Middle || !PhoneMirrorHub.IsComputer(_peer) || !CanControl) return;
+                e.Handled = true;
+                SendAbs(Point(e));
+                Send(new JsonObject { ["t"] = "ptr_btn", ["b"] = 2, ["down"] = true });
+            };
+            _picture.MouseUp += (_, e) =>
+            {
+                if (e.ChangedButton != MouseButton.Middle || !PhoneMirrorHub.IsComputer(_peer) || !CanControl) return;
+                e.Handled = true;
+                Send(new JsonObject { ["t"] = "ptr_btn", ["b"] = 2, ["down"] = false });
+            };
             _picture.MouseWheel += OnWheel;
             _picture.MouseLeave += (_, _) => _pointer.Visibility = Visibility.Collapsed;
             Apply(_state);
@@ -227,7 +265,11 @@ namespace AirBridge
 
         private void Apply(PhoneMirrorState s)
         {
+            bool controlWas = CanControl;
+            // A computer's screen: its own name where the messages say "the phone".
+            if (PhoneMirrorHub.IsComputer(_peer) && s.StopText is string st) s = s with { StopText = PhoneMirrorReducer.Wording(st, _peer.Name) };
             _state = s;
+            if (CanControl != controlWas && PhoneMirrorHub.IsComputer(_peer)) UpdateCapture();
             if (s.DisplayW > 0 && s.DisplayH > 0)
             {
                 double a = (double)s.DisplayW / s.DisplayH;
@@ -281,7 +323,7 @@ namespace AirBridge
             if (w <= 0 || h <= 0) return;
             double shortSide = Math.Min(w, h), dispShort = Math.Min(_state.DisplayW, _state.DisplayH);
             // A computer's screen is square: only a slight window rounding, so nothing of it is cut off.
-            double r = PhoneMirrorHub.IsComputer(_peer) ? 6
+            double r = _full ? 0 : PhoneMirrorHub.IsComputer(_peer) ? 6
                 : _state.Corner > 0 && dispShort > 0 ? _state.Corner * shortSide / dispShort : shortSide * 0.1;
             r = Math.Min(r, shortSide / 4);
             _phone.CornerRadius = new CornerRadius(r);
@@ -290,6 +332,7 @@ namespace AirBridge
 
         private void Reshape(double a)
         {
+            if (_full) { _aspect = a; FitPictureFull(); return; }
             if (_restore != null) { _aspect = a; FitMaximized(); return; } // turned while maximised: fill the screen again
             double phoneW = Width, phoneH = Height - BarHeight - Gap;
             bool rotated = (a > 1) != (_aspect > 1);
@@ -310,7 +353,7 @@ namespace AirBridge
 
         private void KeepAspect()
         {
-            if (_adjusting) return;
+            if (_adjusting || _full) return;
             double want = Math.Round(Width / _aspect + Chrome);
             if (Math.Abs(want - Height) < 1) return;
             _adjusting = true;
@@ -323,6 +366,7 @@ namespace AirBridge
         /// <summary>Maximise: the picture alone fills the screen at its own shape, edge to edge; again = back to before.</summary>
         public void ToggleMaximize()
         {
+            if (PhoneMirrorHub.IsComputer(_peer)) { ToggleFull(); return; }
             if (_restore is Rect r)
             {
                 _restore = null;
@@ -336,6 +380,170 @@ namespace AirBridge
                 FitMaximized();
             }
             UpdateMaxButton();
+        }
+
+        // ---------------------------------------------------------------- full screen (a computer's screen)
+
+        private bool _full;
+
+        /// <summary>A computer's screen goes truly full screen: the whole monitor, over the taskbar, the picture fitted on black.</summary>
+        private void ToggleFull()
+        {
+            if (_full)
+            {
+                _full = false;
+                Topmost = false;
+                Background = Brushes.Transparent;
+                _phone.Width = double.NaN; _phone.Height = double.NaN;
+                _phone.HorizontalAlignment = HorizontalAlignment.Stretch; _phone.VerticalAlignment = VerticalAlignment.Stretch;
+                SetEdge(false);
+                if (_restore is Rect r) { _restore = null; Place(r); }
+            }
+            else
+            {
+                _restore = new Rect(Left, Top, Width, Height);
+                _full = true;
+                SetEdge(true);
+                Background = Brushes.Black;
+                Topmost = true;
+                Place(MonitorHere());
+                FitPictureFull();
+                _keysSuspended = false;
+                if (!UiSettings.KeyGuideShown(_peer.Platform)) ShowKeyboardGuide();
+            }
+            UpdateCorner();
+            UpdateMaxButton();
+            UpdateCapture();
+        }
+
+        /// <summary>The picture at its own shape, as large as the screen allows, centred: a click lands where it shows.</summary>
+        private void FitPictureFull()
+        {
+            double w = Width, h = Height, pw = w, ph = w / _aspect;
+            if (ph > h) { ph = h; pw = h * _aspect; }
+            _phone.Width = Math.Round(pw); _phone.Height = Math.Round(ph);
+            _phone.HorizontalAlignment = HorizontalAlignment.Center; _phone.VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        private Rect MonitorHere()
+        {
+            try
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                var mi = new NativeMethods.MONITORINFOEX { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFOEX>() };
+                if (hwnd != IntPtr.Zero && NativeMethods.GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* nearest */), ref mi))
+                {
+                    var m = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+                    return new Rect(m.Transform(new Point(mi.rcMonitor.left, mi.rcMonitor.top)), m.Transform(new Point(mi.rcMonitor.right, mi.rcMonitor.bottom)));
+                }
+            }
+            catch { }
+            return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        }
+
+        // ---------------------------------------------------------------- keyboard (a computer's screen)
+
+        private KeyChords? _chords;
+        private KeyboardCapture? _capture;
+        /// <summary>Ctrl+Alt gave the keyboard back: not captured again until the picture is clicked or full screen is entered again.</summary>
+        private bool _keysSuspended;
+        private readonly HashSet<int> _compHeld = new();
+
+        private KeyChords? NewChords() =>
+            KeyChords.For("windows", _peer.Platform, UiSettings.ShortcutsLikeThisPc ? KeyStyle.Home : KeyStyle.Printed);
+
+        private void OnKeyboardSettings() => Dispatcher.BeginInvoke(() =>
+        {
+            ReleaseComputerKeys();
+            _chords = NewChords();
+            UpdateCapture();
+        });
+
+        /// <summary>Capture while: full screen, this window in front, it takes input, switched on, not given back.</summary>
+        private void UpdateCapture()
+        {
+            bool want = PhoneMirrorHub.IsComputer(_peer) && _full && IsActive && UiSettings.CaptureKeyboard && !_keysSuspended && CanControl
+                && !OwnedWindows.OfType<KeyboardGuideWindow>().Any();
+            if (want && _capture == null)
+            {
+                var c = new KeyboardCapture(() => IsActive, (vk, scan, ext, down) => ComputerKey(KeyMap.ToHid(vk, scan, ext), down, false), () =>
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        StopCapture();
+                        _keysSuspended = true;
+                        Flash("Keyboard given back to this PC. Click the screen to capture it again.");
+                    }));
+                if (c.Ok) { _capture = c; Flash($"Keyboard captured: shortcuts go to {_peer.Name}. Press Ctrl+Alt to give it back."); }
+                else { c.Dispose(); Flash("Couldn't capture the keyboard; shortcuts stay on this PC."); }
+            }
+            else if (!want && _capture != null) StopCapture();
+        }
+
+        private void StopCapture()
+        {
+            _capture?.Dispose();
+            _capture = null;
+            ReleaseComputerKeys();
+        }
+
+        /// <summary>One key going up or down for a computer, through the mapping.</summary>
+        private void ComputerKey(int hid, bool down, bool repeat)
+        {
+            if (hid == 0 || !CanControl) return;
+            if (down) _compHeld.Add(hid); else if (!_compHeld.Remove(hid)) return;
+            if (_chords == null)
+            {
+                var m = new JsonObject { ["t"] = "key", ["hid"] = hid, ["down"] = down, ["mods"] = Mods() };
+                if (repeat) m["rep"] = true;
+                Send(m);
+                return;
+            }
+            foreach (var k in _chords.Key(hid, down))
+            {
+                var m = new JsonObject { ["t"] = "key", ["hid"] = k.Hid, ["down"] = k.Down, ["mods"] = _chords.Mods };
+                if (repeat && k.Hid == hid) m["rep"] = true;
+                Send(m);
+            }
+        }
+
+        private void ReleaseComputerKeys()
+        {
+            if (_chords != null) foreach (var k in _chords.ReleaseAll()) Send(new JsonObject { ["t"] = "key", ["hid"] = k.Hid, ["down"] = false, ["mods"] = 0 });
+            else foreach (int hid in _compHeld) Send(new JsonObject { ["t"] = "key", ["hid"] = hid, ["down"] = false, ["mods"] = 0 });
+            _compHeld.Clear();
+        }
+
+        private void ShowKeyboardGuide()
+        {
+            var g = new KeyboardGuideWindow(_peer.Name, _peer.Platform) { Owner = this };
+            g.Closed += (_, _) => { Activate(); UpdateCapture(); };
+            g.Show();
+        }
+
+        private void ShowKeyboardMenu()
+        {
+            var menu = new ContextMenu { PlacementTarget = this };
+            var capture = new MenuItem { Header = "Capture keyboard in full screen", IsCheckable = true, IsChecked = UiSettings.CaptureKeyboard };
+            capture.Click += (_, _) => UiSettings.CaptureKeyboard = capture.IsChecked;
+            var home = new MenuItem { Header = "Shortcuts like this PC", IsCheckable = true, IsChecked = UiSettings.ShortcutsLikeThisPc };
+            home.Click += (_, _) => UiSettings.ShortcutsLikeThisPc = true;
+            var printed = new MenuItem { Header = "Keys as printed", IsCheckable = true, IsChecked = !UiSettings.ShortcutsLikeThisPc };
+            printed.Click += (_, _) => UiSettings.ShortcutsLikeThisPc = false;
+            var cad = new MenuItem { Header = "Send Ctrl+Alt+Del" };
+            cad.Click += (_, _) =>
+            {
+                if (!CanControl) return;
+                // To a Mac this is Force Quit (⌥⌘Esc); a PC gets the real thing.
+                int[] keys = _peer.Platform == "macos" ? new[] { KeyChords.LAlt, KeyChords.LGui, 0x29 } : new[] { KeyChords.LCtrl, KeyChords.LAlt, 0x4C };
+                foreach (int k in keys) Send(new JsonObject { ["t"] = "key", ["hid"] = k, ["down"] = true, ["mods"] = 0 });
+                for (int i = keys.Length - 1; i >= 0; i--) Send(new JsonObject { ["t"] = "key", ["hid"] = keys[i], ["down"] = false, ["mods"] = 0 });
+            };
+            if (_peer.Platform == "macos") cad.Header = "Send Force Quit (⌥⌘Esc)";
+            var guide = new MenuItem { Header = "Keyboard guide…" };
+            guide.Click += (_, _) => ShowKeyboardGuide();
+            menu.Items.Add(capture); menu.Items.Add(new Separator()); menu.Items.Add(home); menu.Items.Add(printed);
+            menu.Items.Add(new Separator()); menu.Items.Add(cad); menu.Items.Add(guide);
+            menu.IsOpen = true;
         }
 
         private void UpdateMaxButton()
@@ -459,6 +667,7 @@ namespace AirBridge
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
             Focus();
+            if (_keysSuspended) { _keysSuspended = false; UpdateCapture(); } // a click takes the keyboard again
             if (!CanControl) { ViewOnlyHint(); return; }
             _picture.CaptureMouse();
             SendAbs(Point(e));
@@ -470,7 +679,13 @@ namespace AirBridge
         private void OnMove(object sender, MouseEventArgs e)
         {
             var pos = e.GetPosition(_picture);
-            if (CanControl)
+            if (CanControl && _state.CursorShape is string shape)
+            {
+                // A computer says which cursor it shows right now: this PC's own pointer takes that shape.
+                _picture.Cursor = CursorFor(shape);
+                _pointer.Visibility = Visibility.Collapsed;
+            }
+            else if (CanControl)
             {
                 _picture.Cursor = Cursors.None;
                 _pointer.Visibility = Visibility.Visible;
@@ -481,6 +696,23 @@ namespace AirBridge
             // ≤ 120 moves/s (§8.2).
             if (_buttonDown && Environment.TickCount64 - _lastAbs >= 8) SendAbs(Point(e));
         }
+
+        /// <summary>§8.7 <c>mirror_cursor</c> shapes as Windows cursors.</summary>
+        private static Cursor CursorFor(string shape) => shape switch
+        {
+            "text" => Cursors.IBeam,
+            "pointer" => Cursors.Hand,
+            "wait" => Cursors.Wait,
+            "progress" => Cursors.AppStarting,
+            "crosshair" => Cursors.Cross,
+            "move" or "grab" or "grabbing" => Cursors.SizeAll,
+            "not-allowed" => Cursors.No,
+            "ew-resize" => Cursors.SizeWE,
+            "ns-resize" => Cursors.SizeNS,
+            "nwse-resize" => Cursors.SizeNWSE,
+            "nesw-resize" => Cursors.SizeNESW,
+            _ => Cursors.Arrow,
+        };
 
         private void OnUp(object sender, MouseButtonEventArgs e)
         {
@@ -516,6 +748,14 @@ namespace AirBridge
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (PhoneMirrorHub.IsComputer(_peer))
+            {
+                e.Handled = true;
+                if (!CanControl) { ViewOnlyHint(); return; }
+                int cvk = KeyInterop.VirtualKeyFromKey(key);
+                ComputerKey(KeyMap.ToHid((uint)cvk, 0, KeyMap.IsExtendedVk(cvk)), true, e.IsRepeat);
+                return;
+            }
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
             if (ctrl && key == Key.W) { Close(); e.Handled = true; return; }
             if (ctrl && key == Key.D1) { SendAction("home"); e.Handled = true; return; }
@@ -544,6 +784,7 @@ namespace AirBridge
             int vk = KeyInterop.VirtualKeyFromKey(key);
             int hid = KeyMap.ToHid((uint)vk, 0, KeyMap.IsExtendedVk(vk));
             e.Handled = true;
+            if (PhoneMirrorHub.IsComputer(_peer)) { ComputerKey(hid, false, false); return; }
             if (hid == 0 || !_heldHids.Remove(hid)) return;
             Send(new JsonObject { ["t"] = "key", ["hid"] = hid, ["down"] = false, ["mods"] = Mods() });
         }
@@ -580,6 +821,7 @@ namespace AirBridge
             }
             foreach (int hid in _heldHids) Send(new JsonObject { ["t"] = "key", ["hid"] = hid, ["down"] = false, ["mods"] = 0 });
             _heldHids.Clear();
+            if (PhoneMirrorHub.IsComputer(_peer)) ReleaseComputerKeys();
         }
     }
 }

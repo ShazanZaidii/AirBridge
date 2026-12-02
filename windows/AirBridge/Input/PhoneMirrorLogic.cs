@@ -24,6 +24,9 @@ namespace AirBridge.Input
         public bool Typing { get; init; }
         public bool Locked { get; init; }
         public bool HasPicture { get; init; }
+        /// <summary>§8.7 <c>mirror_cursor</c>: the shape of a computer's own cursor right now, shown as this PC's pointer
+        /// over the picture; null = none sent (phones), the round touch pointer.</summary>
+        public string? CursorShape { get; init; }
     }
 
     /// <summary>
@@ -68,6 +71,10 @@ namespace AirBridge.Input
     /// <summary>Pure message handling for the sink side of phone mirroring. Platform-free (AirBridge.InputTests).</summary>
     public static class PhoneMirrorReducer
     {
+        /// <summary>A mirror message written for a phone ("The phone disconnected"), with <paramref name="device"/> (a computer's name) in its place.</summary>
+        public static string Wording(string text, string device) =>
+            text.Replace("The phone", device).Replace("the phone", device).Replace("this phone", device).Replace("Phone is", device + " is");
+
         public static string StopText(string? reason) => reason switch
         {
             "user" => "Stopped on the phone",
@@ -106,6 +113,8 @@ namespace AirBridge.Input
                         Corner = d != null ? (int)(Msg.Num(d, "corner") ?? 0) : 0,
                     };
                 }
+                case "mirror_cursor":
+                    return Msg.Str(m, "shape") is string shape && shape.Length <= 32 ? s with { CursorShape = shape } : s;
                 case "mirror_state":
                     return s with
                     {

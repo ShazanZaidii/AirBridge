@@ -43,6 +43,8 @@ internal object Tp {
     val SwipeMargin = 16.dp
     /** Full screen: kept free below the top edge, where a touch can start the notification shade. */
     val TopMargin = 10.dp
+    /** Full screen with a trackpad: the pad beside the picture is never narrower than this. */
+    val HybridPadMin = 160.dp
     val Radius = 12.dp
 }
 

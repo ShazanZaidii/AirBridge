@@ -40,7 +40,9 @@ namespace AirBridge.Input
         MirrorDisplay PickDisplay();
         IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output);
         /// <summary>Starts nothing yet. <paramref name="onFrame"/> gets one reference per picture; <paramref name="onStopped"/> says why capture ended.</summary>
-        IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped);
+        /// <paramref name="onCursorShape"/>: when set, the pointer is left out of the frames and its shape (§8.7
+        /// <c>mirror_cursor</c>) is reported whenever the real cursor changes.
+        IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null);
     }
 
     /// <summary>What the core needs from the network side.</summary>
@@ -50,6 +52,8 @@ namespace AirBridge.Input
         bool SendBinary(string peer, byte[] frame);
         /// <summary>True when <paramref name="peer"/> is ready and advertised <c>mirror_sink</c>.</summary>
         bool IsSink(string peer, out string name);
+        /// <summary>True when <paramref name="peer"/> shows the cursor shape with its own pointer (cap <c>mirror_cursor</c>).</summary>
+        bool WantsCursorShape(string peer) => false;
         /// <summary>Seconds on a steady clock.</summary>
         double Now();
         void Log(string text);
@@ -183,7 +187,11 @@ namespace AirBridge.Input
 
             try
             {
-                a.Capture = _platform.CreateCapture(d, w, h, fps, f => OnFrame(f, gen), reason => OnCaptureStopped(reason, gen));
+                // A sink that shows the cursor shape itself gets the shape, not a pointer drawn into the picture.
+                Action<string>? onShape = _host.WantsCursorShape(peer)
+                    ? shape => _host.Send(peer, new JsonObject { ["t"] = "mirror_cursor", ["shape"] = shape })
+                    : null;
+                a.Capture = _platform.CreateCapture(d, w, h, fps, f => OnFrame(f, gen), reason => OnCaptureStopped(reason, gen), onShape);
                 if (a.Capture == null) { StopLocked(true, "capture setup"); return; }
                 // The sink must know the stream before the first frame can reach it, so the info goes out before capture starts.
                 _host.Send(peer, new JsonObject

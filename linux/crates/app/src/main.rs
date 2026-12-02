@@ -6,6 +6,8 @@
 //! - `--addr <ip>`, `--link-port <port>`: the address and port to put in the pairing link, when other devices reach
 //!   this computer through forwarding (a VM, a router); by default the link names the port this computer listens on.
 
+#[cfg(target_os = "linux")]
+mod tray;
 mod clip;
 mod control;
 mod mirror;

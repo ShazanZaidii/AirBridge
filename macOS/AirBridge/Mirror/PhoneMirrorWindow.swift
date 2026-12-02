@@ -96,6 +96,11 @@ nonisolated final class MirrorRenderer: @unchecked Sendable {
 
     func isOpen(_ peerId: String) -> Bool { open[peerId] != nil }
 
+    /// The keyboard items for the cast window in front (a computer's screen), for the View menu.
+    func keyboardItemsForKeyWindow() -> [NSMenuItem] {
+        open.values.first { $0.isKey }?.keyboardItems() ?? []
+    }
+
     #if DEBUG
     func debugClose(_ peerId: String) { open[peerId]?.closeWindow() }
     func debugMaximize(_ peerId: String) { open[peerId]?.debugToggleMaximize() }
@@ -153,7 +158,8 @@ final class MirrorWindow: NSWindow {
         window.backgroundColor = .clear
         window.hasShadow = true
         window.title = "\(peer.name)"
-        window.collectionBehavior = [.fullScreenNone, .managed]
+        // A computer's screen goes truly full screen, like any Mac app; a phone's maximises to its own shape.
+        window.collectionBehavior = computer ? [.fullScreenPrimary, .managed] : [.fullScreenNone, .managed]
         window.contentView = root
         window.delegate = self
         window.minSize = NSSize(width: 200, height: 260) // the bar's seven buttons fit down to here
@@ -161,6 +167,24 @@ final class MirrorWindow: NSWindow {
 
         root.bar.showPhoneButtons = !computer
         root.screen.peer = peer.id
+        if computer {
+            root.screen.computerPlatform = peer.platform
+            root.screen.chords = KeyChords(from: Proto.platform, to: peer.platform, style: CastKeyboardPrefs.style)
+            // Changed in Settings while this window is open: follow it.
+            keyPrefs = (CastKeyboardPrefs.capture, CastKeyboardPrefs.style)
+            defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.keyPrefs != (CastKeyboardPrefs.capture, CastKeyboardPrefs.style) else { return }
+                    self.keyPrefs = (CastKeyboardPrefs.capture, CastKeyboardPrefs.style)
+                    self.keyboardChanged()
+                }
+            }
+            root.screen.onPictureClick = { [weak self] in
+                guard let self, self.keysSuspended else { return }
+                self.keysSuspended = false
+                self.updateCapture()
+            }
+        }
         root.screen.model = model
         root.bar.onClose = { [weak self] in self?.window.performClose(nil) }
         root.bar.onMinimize = { [weak self] in self?.window.miniaturize(nil) }
@@ -293,6 +317,11 @@ final class MirrorWindow: NSWindow {
 
     private func optionsMenu() -> NSMenu {
         let m = NSMenu()
+        // A computer's screen: no phone mirroring options, only how the keyboard works there.
+        if root.computer {
+            for item in keyboardItems() { m.addItem(item) }
+            return m
+        }
         let setUp = ProMirrorHub.isSetUp(peer.id)
         if usingPro {
             let off = ProMirrorStore.record(peer.id)?.screenOff ?? false
@@ -330,6 +359,9 @@ final class MirrorWindow: NSWindow {
     }
 
     private func apply(_ s: PhoneMirrorState) {
+        var s = s
+        // A computer's screen: its own name where the messages say "the phone".
+        if root.computer, case .stopped(let t) = s.phase { s.phase = .stopped(MirrorGeometry.wording(t, device: peer.name)) }
         let old = model.state
         model.state = s
         root.stateChanged()
@@ -339,6 +371,7 @@ final class MirrorWindow: NSWindow {
         }
         if s.corner != old.corner || s.displayW != old.displayW { root.layoutScreen() }
         if s.locked && !old.locked { root.screen.releaseAll() }
+        if s.control != old.control || s.phase != old.phase { updateCapture() }
     }
 
     /// New aspect (first `mirror_info`, rotation): keep the picture about as large, keep the centre, stay on screen.
@@ -388,6 +421,7 @@ final class MirrorWindow: NSWindow {
 
     /// Maximise: as large as the screen allows at the phone's (or computer's) proportions, centred. Again: back to before.
     private func toggleMaximize() {
+        if root.computer { window.toggleFullScreen(nil); return }
         if let back = restoreFrame {
             restoreFrame = nil
             root.bar.setMaximized(false)
@@ -435,7 +469,90 @@ final class MirrorWindow: NSWindow {
 
     // MARK: NSWindowDelegate
 
+    // MARK: full screen (a computer's screen)
+
+    private var inFullScreen = false
+
+    // MARK: keyboard (a computer's screen)
+
+    var isKey: Bool { window.isKeyWindow }
+    /// ⌃⌥ gave the keyboard back: not captured again until the picture is clicked or full screen is entered again.
+    private var keysSuspended = false
+    private var keyPrefs: (Bool, KeyStyle) = (true, .home)
+    private var defaultsObserver: NSObjectProtocol?
+
+    /// Capture the keyboard while: a computer's screen, full screen, this window in front, it takes input, switched on.
+    private func updateCapture() {
+        let want = root.computer && inFullScreen && window.isKeyWindow && CastKeyboardPrefs.capture && !keysSuspended
+            && !KeyboardGuideWindow.shared.isOpen // the guide gets its own keys; capture starts when it closes
+            && model.state.control && model.state.phase == .streaming
+        let cap = KeyboardCapture.shared
+        if want, !cap.active {
+            let started = cap.start(for: root.screen) { [weak self] in
+                guard let self else { return }
+                self.root.screen.releaseComputerKeys()
+                self.keysSuspended = true
+                self.model.flash("Keyboard given back to this Mac. Click the screen to capture it again.")
+            }
+            if started { model.flash("Keyboard captured: shortcuts go to \(peer.name). Press ⌃⌥ to give it back.") }
+            else { model.flash("Allow AirBridge in System Settings › Privacy & Security › Accessibility to capture the keyboard.", seconds: 6) }
+        } else if !want, cap.active {
+            cap.stop()
+            root.screen.releaseComputerKeys()
+        }
+    }
+
+    /// The keyboard settings changed (menu or guide): new mapping, capture on or off.
+    private func keyboardChanged() {
+        root.screen.releaseComputerKeys()
+        root.screen.chords = KeyChords(from: Proto.platform, to: peer.platform, style: CastKeyboardPrefs.style)
+        updateCapture()
+    }
+
+    func keyboardItems() -> [NSMenuItem] {
+        guard root.computer else { return [] }
+        let capture = MenuAction("Capture Keyboard in Full Screen") { [weak self] in
+            CastKeyboardPrefs.capture.toggle()
+            self?.keyboardChanged()
+        }
+        capture.state = CastKeyboardPrefs.capture ? .on : .off
+        let home = MenuAction("Shortcuts Like This Mac") { [weak self] in CastKeyboardPrefs.style = .home; self?.keyboardChanged() }
+        home.state = CastKeyboardPrefs.style == .home ? .on : .off
+        let printed = MenuAction("Keys as Printed") { [weak self] in CastKeyboardPrefs.style = .printed; self?.keyboardChanged() }
+        printed.state = CastKeyboardPrefs.style == .printed ? .on : .off
+        let guide = MenuAction("Keyboard Guide…") { [weak self] in self?.showKeyboardGuide() }
+        return [capture, .separator(), home, printed, .separator(), guide]
+    }
+
+    private func showKeyboardGuide() {
+        KeyboardGuideWindow.shared.show(name: peer.name, platform: peer.platform) { [weak self] in self?.keyboardChanged() }
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        keysSuspended = false
+        if root.computer, !CastKeyboardPrefs.guideShown(peer.platform) { showKeyboardGuide() }
+        updateCapture()
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        inFullScreen = true
+        root.bar.setMaximized(true)
+        root.fullScreen = true
+        root.edgeToEdge = true
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        inFullScreen = false
+        updateCapture()
+        root.bar.setMaximized(false)
+        root.fullScreen = false
+        root.edgeToEdge = false
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification)) }
+
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        if inFullScreen || sender.styleMask.contains(.fullScreen) { return frameSize }
         // Resized by hand while maximised: that size is the new normal.
         if sender.inLiveResize, restoreFrame != nil { restoreFrame = nil; root.bar.setMaximized(false); root.edgeToEdge = false }
         // Keep the phone's aspect: the bar strip above it has a fixed height (none while edge to edge).
@@ -450,11 +567,13 @@ final class MirrorWindow: NSWindow {
         // While this window has focus it is the phone's controller: the edge crossing must not grab the cursor.
         ControlGate.shared.mirrorFocus = peer.id
         root.screen.window?.makeFirstResponder(root.screen)
+        updateCapture()
     }
 
     func windowDidResignKey(_ notification: Notification) {
         if ControlGate.shared.mirrorFocus == peer.id { ControlGate.shared.mirrorFocus = nil }
         root.screen.releaseAll()
+        updateCapture()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -473,6 +592,8 @@ final class MirrorWindow: NSWindow {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if let o = defaultsObserver { NotificationCenter.default.removeObserver(o) }
+        if KeyboardCapture.shared.active { KeyboardCapture.shared.stop() }
         if ControlGate.shared.mirrorFocus == peer.id { ControlGate.shared.mirrorFocus = nil }
         session.stop()
         pro?.end()
@@ -497,6 +618,10 @@ final class MirrorRootView: NSView {
     private var hideWork: DispatchWorkItem?
     /// Maximised: the picture takes the whole window and the bar floats over its top, showing only near the top edge.
     var edgeToEdge = false { didSet { layoutScreen(); updateBar(animated: true) } }
+    /// macOS full screen (a computer's screen): the picture at its own shape, centred on black, square corners.
+    var fullScreen = false {
+        didSet { layer?.backgroundColor = fullScreen ? NSColor.black.cgColor : .clear; layoutScreen(); updateBar(animated: false) }
+    }
     /// How close to the top (points) the pointer has to be for the bar while edge to edge.
     private static let barZone: CGFloat = 64
 
@@ -527,10 +652,20 @@ final class MirrorRootView: NSView {
 
     func layoutScreen() {
         let top = edgeToEdge ? 0 : PhoneMirrorWindowController.barHeight + PhoneMirrorWindowController.gap
-        bar.frame = NSRect(x: 0, y: edgeToEdge ? 6 : 0, width: bounds.width, height: PhoneMirrorWindowController.barHeight)
+        // Full screen: the menu bar slides down over the top edge, so the bar shows just below it.
+        let barY: CGFloat = fullScreen ? (NSApp.mainMenu?.menuBarHeight ?? 24) + 6 : edgeToEdge ? 6 : 0
+        bar.frame = NSRect(x: 0, y: barY, width: bounds.width, height: PhoneMirrorWindowController.barHeight)
         screen.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
-        overlay.frame = screen.bounds
         let s = model.state
+        if fullScreen, s.streamW > 0, s.streamH > 0 {
+            // The screen's shape rarely matches the other computer's: fit the picture, so a touch maps where it lands.
+            let a = CGFloat(s.streamW) / CGFloat(s.streamH)
+            var w = bounds.width, h = w / a
+            if h > bounds.height { h = bounds.height; w = h * a }
+            screen.frame = NSRect(x: ((bounds.width - w) / 2).rounded(), y: ((bounds.height - h) / 2).rounded(), width: w.rounded(), height: h.rounded())
+        }
+        overlay.frame = screen.bounds
+        if fullScreen { screen.setCorner(0); window?.invalidateShadow(); return }
         let short = min(screen.bounds.width, screen.bounds.height)
         let dispShort = CGFloat(min(s.displayW, s.displayH))
         let r = computer ? MirrorGeometry.computerCorner
@@ -560,11 +695,15 @@ final class MirrorRootView: NSView {
         if near != hovering { hovering = near; updateBar(animated: true) }
     }
 
-    private func nearTop(_ e: NSEvent) -> Bool { convert(e.locationInWindow, from: nil).y < Self.barZone }
+    private func nearTop(_ e: NSEvent) -> Bool {
+        convert(e.locationInWindow, from: nil).y < Self.barZone + (fullScreen ? (NSApp.mainMenu?.menuBarHeight ?? 24) : 0)
+    }
     override func mouseExited(with event: NSEvent) { hovering = false; updateBar(animated: true) }
 
     /// The bar shows while the pointer is over the window, and always while there is no picture.
     private func updateBar(animated: Bool) {
+        // Full screen keeps only macOS's own menu bar at the top edge.
+        bar.isHidden = fullScreen
         let show = hovering || model.state.phase != .streaming
         hideWork?.cancel()
         let apply = { [weak self] in

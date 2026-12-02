@@ -366,7 +366,7 @@ sealed class FakePlatform : IMirrorPlatform
         if (EncoderFails) return null;
         EncoderArgs = (w, h, fps, bitrate); Output = output; return Encoder = new FakeEncoder();
     }
-    public IMirrorCapture? CreateCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped)
+    public IMirrorCapture? CreateCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
     {
         if (CaptureFails) return null;
         OnFrame = onFrame; OnStopped = onStopped; return Capture = CaptureThrows ? new ThrowingCapture() : new FakeCapture();

@@ -78,6 +78,8 @@ data class Shortcut(val action: String, val label: String, val icon: ImageVector
 const val KEYBOARD_TOGGLE = "@keyboard"
 /** Full-screen Screen mode's tile that leaves full screen (handled on the phone, never sent). */
 const val EXIT_FULL = "@exit_full"
+/** Full screen: the picture on the left with a trackpad beside it. */
+const val HYBRID = "@hybrid"
 
 /**
  * The two shortcut groups shown in the empty bands beside the mirrored screen: the keyboard toggle

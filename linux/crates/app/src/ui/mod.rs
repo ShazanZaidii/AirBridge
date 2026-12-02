@@ -65,10 +65,18 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
     }
     guide.watch(&window);
 
-    // Closing the window keeps AirBridge running (devices stay connected): it minimises instead.
+    // Closing the window keeps AirBridge running (devices stay connected): with a tray icon the window goes away (the
+    // tray opens it again, or quits); without one it minimises.
+    #[cfg(target_os = "linux")]
+    let tray = crate::tray::start(window.as_weak());
+    #[cfg(not(target_os = "linux"))]
+    let tray = false;
     {
         let weak = window.as_weak();
         window.window().on_close_requested(move || {
+            if tray {
+                return slint::CloseRequestResponse::HideWindow;
+            }
             if let Some(w) = weak.upgrade() {
                 w.window().set_minimized(true);
             }

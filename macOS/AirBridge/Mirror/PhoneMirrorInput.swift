@@ -77,7 +77,29 @@ final class MirrorScreenView: NSView {
         if !canControl { releaseAll() }
     }
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: canControl ? Self.pointer : .arrow) }
+    override func resetCursorRects() {
+        guard canControl else { return addCursorRect(bounds, cursor: .arrow) }
+        // A computer says which cursor it shows right now: this Mac's pointer takes that shape over the picture.
+        addCursorRect(bounds, cursor: model?.state.cursorShape.map(Self.cursor(for:)) ?? Self.pointer)
+    }
+
+    /// §8.7 `mirror_cursor` shapes as macOS cursors (the diagonal resizes use the frame-resize cursors of macOS 15+).
+    static func cursor(for shape: String) -> NSCursor {
+        switch shape {
+        case "text": return .iBeam
+        case "pointer": return .pointingHand
+        case "crosshair": return .crosshair
+        case "move", "grab": return .openHand
+        case "grabbing": return .closedHand
+        case "not-allowed": return .operationNotAllowed
+        case "ew-resize": return .columnResize
+        case "ns-resize": return .rowResize
+        case "nwse-resize": return .frameResize(position: .topLeft, directions: .all)
+        case "nesw-resize": return .frameResize(position: .topRight, directions: .all)
+        case "wait", "progress": return .arrow // macOS has no public busy cursor; the picture shows the spinner
+        default: return .arrow
+        }
+    }
 
     private var canControl: Bool {
         guard let s = model?.state, s.phase == .streaming, s.hasPicture else { return false }
@@ -132,6 +154,7 @@ final class MirrorScreenView: NSView {
     }
 
     override func mouseDown(with e: NSEvent) {
+        onPictureClick?()
         window?.makeFirstResponder(self)
         guard canControl else { viewOnlyHint(); return }
         let p = point(e)
@@ -152,14 +175,41 @@ final class MirrorScreenView: NSView {
         buttonDown = false
     }
 
+    // A computer gets real right and middle clicks (a two-finger click on the trackpad is a right click, as on this
+    // Mac); a phone gets Back and Home.
     override func rightMouseDown(with e: NSEvent) {
         guard canControl else { viewOnlyHint(); return }
+        if computerPlatform != nil {
+            sendAbs(point(e))
+            send(["t": "ptr_btn", "b": 1, "down": true])
+            return
+        }
         send(["t": "action", "name": "back"])
+    }
+
+    override func rightMouseUp(with e: NSEvent) {
+        guard canControl, computerPlatform != nil else { return }
+        send(["t": "ptr_btn", "b": 1, "down": false])
+    }
+
+    override func rightMouseDragged(with e: NSEvent) {
+        guard canControl, computerPlatform != nil else { return }
+        queueAbs(point(e))
     }
 
     override func otherMouseDown(with e: NSEvent) {
         guard canControl, e.buttonNumber == 2 else { return }
+        if computerPlatform != nil {
+            sendAbs(point(e))
+            send(["t": "ptr_btn", "b": 2, "down": true])
+            return
+        }
         send(["t": "action", "name": "home"])
+    }
+
+    override func otherMouseUp(with e: NSEvent) {
+        guard canControl, e.buttonNumber == 2, computerPlatform != nil else { return }
+        send(["t": "ptr_btn", "b": 2, "down": false])
     }
 
     override func scrollWheel(with e: NSEvent) {
@@ -195,10 +245,81 @@ final class MirrorScreenView: NSView {
 
     // MARK: keyboard
 
+    // A computer's screen: keys go through `chords` (shortcuts keep their meaning there) and none are phone actions.
+
+    /// Set for a computer's screen: its platform ("windows", "linux", "macos").
+    var computerPlatform: String?
+    /// The key mapping to that computer (nil: every key as it is).
+    var chords: KeyChords?
+    /// A click on the picture (the window captures the keyboard again after ⌃⌥ gave it back).
+    var onPictureClick: (() -> Void)?
+    /// Physical keys held for a computer, by Mac key code.
+    private var computerHeld: Set<UInt16> = []
+
+    /// One key going up or down for a computer, through the mapping.
+    private func computerKey(_ kc: UInt16, down: Bool, rep: Bool = false, chars: String? = nil) {
+        guard let hid = KeyMap.hid(forMac: kc) else { return }
+        if down { computerHeld.insert(kc) } else if computerHeld.remove(kc) == nil { return }
+        guard var c = chords else {
+            var m: [String: Any] = ["t": "key", "hid": hid, "down": down, "mods": MirrorGeometry.mods(NSEvent.modifierFlags)]
+            if rep { m["rep"] = true }
+            send(m)
+            return
+        }
+        let out = c.key(hid, down: down)
+        chords = c
+        for k in out {
+            var m: [String: Any] = ["t": "key", "hid": k.hid, "down": k.down, "mods": c.mods]
+            if rep, k.hid == hid { m["rep"] = true }
+            send(m)
+        }
+    }
+
+    /// A key from the keyboard capture (every key, ⌘Tab included, while full screen has the keyboard).
+    func capturedKey(_ e: NSEvent) {
+        guard canControl else { return }
+        switch e.type {
+        case .keyDown: computerKey(e.keyCode, down: true, rep: e.isARepeat)
+        case .keyUp: computerKey(e.keyCode, down: false)
+        case .flagsChanged: computerFlags(e)
+        default: break
+        }
+    }
+
+    private func computerFlags(_ e: NSEvent) {
+        let kc = e.keyCode
+        if kc == 0x39 { computerKey(kc, down: true); computerKey(kc, down: false); return }
+        guard let f = KeyMap.modifierFlags(forMac: kc) else { return }
+        computerKey(kc, down: UInt64(e.modifierFlags.rawValue) & f.device != 0)
+    }
+
+    /// Everything a computer has down comes back up.
+    func releaseComputerKeys() {
+        if var c = chords {
+            for k in c.releaseAll() { send(["t": "key", "hid": k.hid, "down": false, "mods": 0]) }
+            chords = c
+        } else {
+            for kc in computerHeld { if let hid = KeyMap.hid(forMac: kc) { send(["t": "key", "hid": hid, "down": false, "mods": 0]) } }
+        }
+        computerHeld.removeAll()
+    }
+
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         guard e.type == .keyDown, window?.firstResponder === self else { return super.performKeyEquivalent(with: e) }
         let f = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard f.contains(.command) else { return super.performKeyEquivalent(with: e) }
+        if computerPlatform != nil {
+            // This Mac keeps its window shortcuts (when the keyboard isn't captured); the rest go to the computer.
+            if ["q", "w", "m", "h"].contains(e.charactersIgnoringModifiers?.lowercased() ?? "") || (f.contains(.control) && e.charactersIgnoringModifiers?.lowercased() == "f") {
+                chords?.consumeModifiers()
+                return super.performKeyEquivalent(with: e)
+            }
+            guard canControl else { return true }
+            // macOS sends no key-up for a ⌘ combo: press and release.
+            computerKey(e.keyCode, down: true)
+            computerKey(e.keyCode, down: false)
+            return true
+        }
         switch e.charactersIgnoringModifiers?.lowercased() {
         case "w": onWindowCommand?("close"); return true
         case "m": onWindowCommand?("minimize"); return true
@@ -220,6 +341,7 @@ final class MirrorScreenView: NSView {
 
     override func keyDown(with e: NSEvent) {
         guard canControl else { viewOnlyHint(); return }
+        if computerPlatform != nil { computerKey(e.keyCode, down: true, rep: e.isARepeat); return }
         if let name = KeyMap.action(forMac: e.keyCode) {
             if !e.isARepeat { send(["t": "action", "name": name]) }
             return
@@ -243,12 +365,14 @@ final class MirrorScreenView: NSView {
     }
 
     override func keyUp(with e: NSEvent) {
+        if computerPlatform != nil { computerKey(e.keyCode, down: false); return }
         guard heldKeys.remove(e.keyCode) != nil, let hid = KeyMap.hid(forMac: e.keyCode) else { return }
         send(["t": "key", "mirror": true, "hid": hid, "down": false, "mods": MirrorGeometry.mods(e.modifierFlags)])
     }
 
     override func flagsChanged(with e: NSEvent) {
         guard canControl else { return }
+        if computerPlatform != nil { computerFlags(e); return }
         let kc = e.keyCode
         if kc == 0x39 { // Caps Lock: one event per toggle, sent as a full press
             send(["t": "key", "mirror": true, "hid": 0x39, "down": true, "mods": MirrorGeometry.mods(e.modifierFlags)])
@@ -264,6 +388,7 @@ final class MirrorScreenView: NSView {
 
     /// Focus lost, window closing, control gone: every key and the button come back up on the phone.
     func releaseAll() {
+        if computerPlatform != nil { releaseComputerKeys() }
         if buttonDown {
             buttonDown = false
             if let p = pendingAbs { sendAbs(p) }

@@ -28,6 +28,7 @@ internal static class Program
         CarryGhost();
         CarryParse();
         PhoneMirror();
+        Chords();
         MirrorSizes();
         EdgePushes();
         Console.WriteLine($"{_passed} passed, {_failed} failed");
@@ -377,6 +378,9 @@ internal static class Program
         Check(s.Phase == PhoneMirrorPhase.Streaming && s.StreamW == 864 && s.DisplayH == 2400 && s.Corner == 110, "mirror_info sizes");
         s = PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_state\",\"control\":true,\"typing\":false,\"locked\":true}"));
         Check(s.Control && !s.Typing && s.Locked, "mirror_state flags");
+        var cur = PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_cursor\",\"shape\":\"text\"}"));
+        Check(cur.CursorShape == "text", "mirror_cursor: the shape is kept");
+        Check(PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_cursor\"}")).CursorShape == s.CursorShape, "mirror_cursor without a shape: nothing");
         var e = PhoneMirrorReducer.Apply(s, J("{\"t\":\"error\",\"code\":\"mirror_permission\",\"reason\":\"timeout\"}"));
         e = PhoneMirrorReducer.Apply(e, J("{\"t\":\"mirror_stop\",\"reason\":\"timeout\"}"));
         Check(e.Phase == PhoneMirrorPhase.Stopped && e.StopText == "Nobody allowed it on the phone", "error then stop keeps the reason");
@@ -412,6 +416,34 @@ internal static class Program
         session.Handle(J("{\"t\":\"mirror_info\",\"codec\":\"h264\",\"w\":864,\"h\":1920}"));
         Check(session.State.Phase == PhoneMirrorPhase.Stopped && fake.Types().LastOrDefault() == "mirror_stop", "no decoder: stopped + mirror_stop");
         AirBridge.PeerBus.Transport = null;
+    }
+    private static string Seq(KeyChords m, params (int hid, bool down)[] steps) =>
+        string.Join(" ", steps.SelectMany(s => m.Key(s.hid, s.down)).Select(k => k.ToString()));
+
+    private static void Chords()
+    {
+        const int C = 0x06;
+        int lc = KeyChords.LCtrl, la = KeyChords.LAlt, lg = KeyChords.LGui, tab = KeyChords.Tab;
+        var m = KeyChords.For("windows", "macos", KeyStyle.Home)!;
+        Check(Seq(m, (lc, true), (C, true), (C, false), (lc, false)) == "E3↓ 06↓ 06↑ E3↑", "chords: Ctrl+C is ⌘C on a Mac");
+        Check(Seq(m, (lc, true), (tab, true), (tab, false), (lc, false)) == "E0↓ 2B↓ 2B↑ E0↑", "chords: Ctrl+Tab stays (browser tabs)");
+        Check(Seq(m, (la, true), (tab, true), (tab, false), (tab, true), (tab, false), (la, false)) == "E3↓ 2B↓ 2B↑ 2B↓ 2B↑ E3↑", "chords: Alt+Tab holds ⌘ (the switcher stays open)");
+        Check(Seq(m, (la, true), (KeyChords.F4, true), (KeyChords.F4, false), (la, false)) == "E3↓ 14↓ 14↑ E3↑", "chords: Alt+F4 is ⌘Q");
+        Check(Seq(m, (lg, true), (lg, false)) == "E3↓ 2C↓ 2C↑ E3↑", "chords: the Windows key alone opens Spotlight");
+        Check(Seq(m, (la, true), (C, true), (C, false), (la, false)) == "E2↓ 06↓ 06↑ E2↑", "chords: Alt+key is ⌥+key");
+        Check(Seq(m, (lc, true), (KeyChords.LShift, true), (C, true), (C, false), (KeyChords.LShift, false), (lc, false)) == "E1↓ E3↓ 06↓ 06↑ E1↑ E3↑", "chords: Shift passes through");
+        Check(Seq(m, (C, true), (C, true), (C, false)) == "06↓ 06↓ 06↑", "chords: auto-repeat");
+        m.Key(lc, true); m.ConsumeModifiers();
+        Check(Seq(m, (lc, false)) == "", "chords: a modifier this PC used itself does nothing alone");
+        m.Key(lc, true); m.Key(C, true);
+        Check(string.Join(" ", m.ReleaseAll()) == "06↑ E3↑" && m.Mods == 0, "chords: release all");
+        Check(KeyChords.For("windows", "linux", KeyStyle.Home) == null && KeyChords.For("windows", "macos", KeyStyle.Printed) == null, "chords: no mapping between PCs or as printed");
+        var mac = KeyChords.For("macos", "windows", KeyStyle.Home)!;
+        Check(Seq(mac, (lg, true), (tab, true), (tab, false), (lg, false)) == "E2↓ 2B↓ 2B↑ E2↑", "chords: a Mac's ⌘Tab is Alt+Tab (same rules as the Mac app)");
+        Check(KeyChords.GuideRows("macos", KeyStyle.Home).Any(r => r.There.Contains("Spotlight")), "chords: the guide names Spotlight");
+        Check(PhoneMirrorReducer.Wording("The phone disconnected", "airbridge-linux") == "airbridge-linux disconnected"
+              && PhoneMirrorReducer.Wording("Phone is locked", "Office PC") == "Office PC is locked"
+              && PhoneMirrorReducer.Wording("Stopped on the phone", "Mac") == "Stopped on Mac", "mirror: a computer's own name in its messages");
     }
 }
 

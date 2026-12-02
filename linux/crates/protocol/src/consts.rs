@@ -37,6 +37,8 @@ pub mod caps {
     pub const CTL_TARGET: &str = "ctl_target";
     pub const MIRROR_SOURCE: &str = "mirror_source";
     pub const MIRROR_SINK: &str = "mirror_sink";
+    /// A mirror sink that shows the source's cursor shape with its own pointer (`mirror_cursor` messages, §8.7).
+    pub const MIRROR_CURSOR: &str = "mirror_cursor";
     pub const NOTIF_SINK: &str = "notif_sink";
     pub const CALL_SINK: &str = "call_sink";
     pub const CALL_RING: &str = "call_ring";
