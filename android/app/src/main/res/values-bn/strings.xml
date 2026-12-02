@@ -398,6 +398,8 @@
     <string name="tp_full_screen">পূর্ণ স্ক্রিন</string>
     <string name="tp_exit_full_screen">পূর্ণ স্ক্রিন থেকে বেরোন</string>
     <string name="tp_exit_full_short">বেরোন</string>
+    <string name="tp_layout_hybrid">ছবির সাথে ট্র্যাকপ্যাড</string>
+    <string name="tp_layout_rails">ছবির সাথে শর্টকাট</string>
     <string name="tp_close">বন্ধ করুন</string>
     <string name="tp_chip_desc">%1$s। ডিভাইস বেছে নিতে ট্যাপ করুন</string>
     <string name="tp_controlling">%1$s নিয়ন্ত্রণ করা হচ্ছে</string>

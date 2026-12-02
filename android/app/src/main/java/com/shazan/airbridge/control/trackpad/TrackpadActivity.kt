@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -146,6 +147,7 @@ class TrackpadActivity : ComponentActivity() {
         private const val PREF_NATURAL = "TP_NATURAL_SCROLL"
         private const val PREF_MODE = "TP_MODE"
         private const val PREF_FIRM = "TP_FIRM_PRESS"
+        private const val PREF_HYBRID = "TP_SCREEN_HYBRID"
         private const val BUSY_SHOW_MS = 3000L
     }
 
@@ -291,6 +293,12 @@ class TrackpadActivity : ComponentActivity() {
         var screenKeyboard by remember { mutableStateOf(false) }
         /** Screen mode with no bar and no shortcut rails: the picture as large as the screen allows. */
         var screenFull by remember { mutableStateOf(false) }
+        /** Full screen with a trackpad beside the picture (instead of the shortcut rails): touch it or use the pad. */
+        var hybrid by remember { mutableStateOf(prefs.getBoolean(PREF_HYBRID, false)) }
+        fun setHybrid(on: Boolean) {
+            hybrid = on
+            prefs.edit().putBoolean(PREF_HYBRID, on).apply()
+        }
         var showStats by remember { mutableStateOf(false) }
         val gestureLog by com.shazan.airbridge.debug.GestureDebug.enabled.collectAsState()
         LaunchedEffect(Unit) { com.shazan.airbridge.debug.GestureDebug.setEnabled(prefs.getBoolean(com.shazan.airbridge.debug.GestureDebug.PREF_OVERLAY, false)) }
@@ -426,9 +434,15 @@ class TrackpadActivity : ComponentActivity() {
                             val platform = active?.platform ?: "macos"
                             val left = remember(platform) { ScreenShortcuts.left(platform) }
                             val right = remember(platform) { ScreenShortcuts.right(platform) }
-                            val exitFullTile = remember { listOf(com.shazan.airbridge.control.screen.Shortcut(com.shazan.airbridge.control.screen.EXIT_FULL, getString(R.string.tp_exit_full_short), Icons.Default.FullscreenExit, getString(R.string.tp_exit_full_screen))) }
+                            val exitFullTile = remember {
+                                listOf(
+                                    com.shazan.airbridge.control.screen.Shortcut(com.shazan.airbridge.control.screen.HYBRID, getString(R.string.tp_mode_trackpad), Icons.Default.TouchApp, getString(R.string.tp_layout_hybrid)),
+                                    com.shazan.airbridge.control.screen.Shortcut(com.shazan.airbridge.control.screen.EXIT_FULL, getString(R.string.tp_exit_full_short), Icons.Default.FullscreenExit, getString(R.string.tp_exit_full_screen)),
+                                )
+                            }
                             val onShortcut: (String) -> Unit = { a ->
                                 if (a == com.shazan.airbridge.control.screen.EXIT_FULL) screenFull = false
+                                else if (a == com.shazan.airbridge.control.screen.HYBRID) setHybrid(true)
                                 else if (a == com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) {
                                     if (screenKeyboard) keyboard.releaseAll()
                                     screenKeyboard = !screenKeyboard
@@ -453,7 +467,26 @@ class TrackpadActivity : ComponentActivity() {
                                     .then(if (screenKeyboard) Modifier.windowInsetsPadding(safeSides.only(WindowInsetsSides.Horizontal)) else Modifier),
                             ) {
                                 val aspect = mirrorInfo?.let { it.w.toFloat() / it.h } ?: (16f / 10f)
-                                if (full) {
+                                if (full && hybrid) {
+                                    // Full screen with a trackpad: the picture as large as it can be on the left, a
+                                    // vertical trackpad in the rest (never narrower than a thumb's sweep).
+                                    val bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin
+                                    val top = Tp.TopMargin
+                                    val gap = 6.dp
+                                    val pw = minOf(maxWidth - Tp.HybridPadMin - gap, (maxHeight - bottom - top) * aspect)
+                                    Row(Modifier.fillMaxSize().padding(top = top)) {
+                                        picture(Modifier.width(pw).height(pw / aspect))
+                                        Column(Modifier.weight(1f).fillMaxHeight().padding(start = gap, end = gap, bottom = bottom)) {
+                                            HybridBar(
+                                                screenKeyboard = screenKeyboard,
+                                                onRails = { setHybrid(false) },
+                                                onKeyboard = { onShortcut(com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) },
+                                                onExit = { screenFull = false },
+                                            )
+                                            TrackpadSurface(active, wanted, blocker, trackpadPrefs, Modifier.fillMaxWidth().weight(1f).padding(top = gap), compact = true)
+                                        }
+                                    }
+                                } else if (full) {
                                     // Full screen: the picture as large as it can be at its own shape first. Only the room
                                     // left beside it is used: shortcut rails when it is wide enough, else a small pill.
                                     val bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin
@@ -472,6 +505,7 @@ class TrackpadActivity : ComponentActivity() {
                                         screenKeyboard = screenKeyboard,
                                         vertical = side >= 44.dp,
                                         onKeyboard = { onShortcut(com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) },
+                                        onHybrid = { setHybrid(true) },
                                         onExit = { screenFull = false },
                                         modifier = Modifier.align(if (side >= 44.dp) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp),
                                     )
@@ -545,7 +579,7 @@ class TrackpadActivity : ComponentActivity() {
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Composable
-    private fun TrackpadSurface(active: PeerInfo?, wanted: String?, blocker: PeerInfo?, prefs: TrackpadPrefs, modifier: Modifier) {
+    private fun TrackpadSurface(active: PeerInfo?, wanted: String?, blocker: PeerInfo?, prefs: TrackpadPrefs, modifier: Modifier, compact: Boolean = false) {
         val view = LocalView.current
         val current by rememberUpdatedState(prefs)
         val pressure = remember { com.shazan.airbridge.control.trackpad.PressureFeed() }
@@ -579,7 +613,7 @@ class TrackpadActivity : ComponentActivity() {
                 Notice(stringResource(R.string.tp_not_connected_to, wanted), stringResource(R.string.tp_not_connected_body, wanted))
             } else if (active == null) {
                 Notice(stringResource(R.string.tp_no_computer), stringResource(R.string.tp_no_computer_body))
-            } else {
+            } else if (!compact) {
                 Text(
                     if (active.platform == "android") stringResource(R.string.tp_help_phone)
                     else stringResource(R.string.tp_help_computer),
@@ -622,8 +656,12 @@ class TrackpadActivity : ComponentActivity() {
 
     /** Full-screen Screen mode: a small translucent pill to bring the keyboard up or leave full screen. */
     @Composable
-    private fun FullScreenPill(screenKeyboard: Boolean, vertical: Boolean, onKeyboard: () -> Unit, onExit: () -> Unit, modifier: Modifier) {
+    private fun FullScreenPill(screenKeyboard: Boolean, vertical: Boolean, onKeyboard: () -> Unit, onHybrid: () -> Unit, onExit: () -> Unit, modifier: Modifier) {
         val content: @Composable () -> Unit = {
+            IconButton(onClick = onHybrid, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.TouchApp, contentDescription = stringResource(R.string.tp_layout_hybrid),
+                    tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+            }
             IconButton(onClick = onKeyboard, modifier = Modifier.size(40.dp)) {
                 Icon(if (screenKeyboard) Icons.Default.KeyboardHide else Icons.Default.Keyboard,
                     contentDescription = stringResource(if (screenKeyboard) R.string.tp_hide_kb else R.string.tp_show_kb),
@@ -638,6 +676,25 @@ class TrackpadActivity : ComponentActivity() {
         val shape = modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f))
         if (vertical) Column(shape.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
         else Row(shape.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+    }
+
+    /** Above the trackpad in full screen with a trackpad: back to the shortcut rails, the keyboard, leave full screen. */
+    @Composable
+    private fun HybridBar(screenKeyboard: Boolean, onRails: () -> Unit, onKeyboard: () -> Unit, onExit: () -> Unit) {
+        val button: @Composable (androidx.compose.ui.graphics.vector.ImageVector, String, Boolean, () -> Unit) -> Unit = { icon, label, on, click ->
+            IconButton(onClick = click, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Tp.SurfaceHigh else Color.Transparent)) {
+                Icon(icon, contentDescription = label, tint = Tp.Foreground.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Tp.Surface).border(1.dp, Tp.SurfaceHigh, RoundedCornerShape(14.dp)),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            button(Icons.Default.Dashboard, stringResource(R.string.tp_layout_rails), false, onRails)
+            button(if (screenKeyboard) Icons.Default.KeyboardHide else Icons.Default.Keyboard,
+                stringResource(if (screenKeyboard) R.string.tp_hide_kb else R.string.tp_show_kb), screenKeyboard, onKeyboard)
+            button(Icons.Default.FullscreenExit, stringResource(R.string.tp_exit_full_screen), false, onExit)
+        }
     }
 
     /** Non-blocking hint: only its own buttons take touches; the pad around it keeps working. */

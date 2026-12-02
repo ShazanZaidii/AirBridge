@@ -407,6 +407,8 @@
     <string name="tp_full_screen">Plein écran</string>
     <string name="tp_exit_full_screen">Quitter le plein écran</string>
     <string name="tp_exit_full_short">Quitter</string>
+    <string name="tp_layout_hybrid">Image avec trackpad</string>
+    <string name="tp_layout_rails">Image avec raccourcis</string>
     <string name="tp_close">Fermer</string>
     <string name="tp_chip_desc">%1$s. Touchez pour choisir un appareil</string>
     <string name="tp_controlling">Contrôle de %1$s</string>
