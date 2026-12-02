@@ -17,6 +17,7 @@ pub mod window;
 #[cfg(target_os = "linux")]
 pub mod wayland_keys;
 pub mod clipboard;
+pub mod files;
 pub mod firewall;
 pub mod input;
 #[cfg(target_os = "linux")]

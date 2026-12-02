@@ -15,6 +15,20 @@ export struct DeviceRow {
     connected: bool,
     /// It shares its screen (a phone, a Mac, a PC): "Show Screen" opens it here.
     can-show: bool,
+    /// It takes files: "Send Files…".
+    can-send: bool,
+}
+
+/// A file transfer in the Transfers list.
+export struct TransferRow {
+    key: string,
+    incoming: bool,
+    title: string,
+    detail: string,
+    /// 0…1; below 0 while waiting for the other side.
+    progress: float,
+    done: bool,
+    failed: bool,
 }
 
 /// Small grey capitals above a section ("DEVICES"), like the Mac's section headers.
@@ -57,6 +71,26 @@ component MenuRow inherits Rectangle {
     }
 }
 
+/// A row of the device menu, like a macOS menu item: compact, a rounded highlight under the pointer.
+component MenuItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger;
+    callback clicked;
+    height: 26px;
+    border-radius: 5px;
+    background: area.has-hover ? #ffffff24 : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    area := TouchArea { clicked => { root.clicked(); } }
+    Text { x: 10px; text: root.label; color: root.danger ? #ff8a80 : Ink.text; font-size: 13px; vertical-alignment: center; height: 100%; }
+}
+
+component MenuSeparator inherits Rectangle {
+    height: 9px;
+    Rectangle { y: 4px; height: 1px; x: 6px; width: parent.width - 12px; background: #ffffff1a; }
+}
+
 /// One of the big buttons under the devices ("Mirror phone", "Add device"), like the Mac's action tiles.
 component ActionTile inherits Rectangle {
     in property <image> icon;
@@ -85,6 +119,10 @@ component DeviceLine inherits Rectangle {
     callback forget(string);
     callback show-screen(string);
     callback disconnect(string);
+    callback send-files(string);
+    /// The ⋯ was clicked: open the device's menu beside it, at this height in the window.
+    callback menu(DeviceRow, length);
+    in property <bool> menu-open;
     height: 46px;
     HorizontalLayout {
         spacing: 10px;
@@ -118,30 +156,11 @@ component DeviceLine inherits Rectangle {
         Rectangle {
             width: 28px;
             more := TouchArea {
-                clicked => { menu.show(); }
+                clicked => { root.menu(root.device, root.absolute-position.y + root.height / 2); }
             }
-            Image { source: @image-url("../assets/ellipsis.svg"); width: 17px; height: 17px; colorize: more.has-hover ? Ink.text : Ink.secondary; }
+            Image { source: @image-url("../assets/ellipsis.svg"); width: 17px; height: 17px; colorize: more.has-hover || root.menu-open ? Ink.text : Ink.secondary; }
             accessible-role: button;
             accessible-label: "Options for " + device.name;
-        }
-    }
-    menu := PopupWindow {
-        x: root.width - 190px;
-        y: root.height - 4px;
-        width: 190px;
-        Rectangle {
-            background: #232327;
-            border-radius: 10px;
-            border-width: 1px;
-            border-color: Ink.hairline;
-            drop-shadow-blur: 18px;
-            drop-shadow-color: #00000080;
-            VerticalLayout {
-                padding: 5px;
-                if device.can-show && device.connected: MenuRow { label: "Show Screen"; clicked => { root.show-screen(device.id); } }
-                if device.connected: MenuRow { label: "Disconnect"; clicked => { root.disconnect(device.id); } }
-                MenuRow { label: "Forget Device"; danger: true; clicked => { root.forget(device.id); } }
-            }
         }
     }
 }
@@ -229,9 +248,16 @@ export component MainWindow inherits Window {
     in-out property <bool> adding: false;
     in-out property <bool> settings-open: false;
     in-out property <int> settings-tab: 0;
+    /// The device menu (beside a device's ⋯): which device, and at what height.
+    in-out property <string> menu-id: "";
+    in-out property <length> menu-y;
+    in-out property <DeviceRow> menu-device;
     callback decide(int, bool);
     callback forget(string);
     callback disconnect(string);
+    callback send-files(string);
+    callback open-transfer(string);
+    in property <[TransferRow]> transfers;
     callback copy-link();
     callback open-setup();
     callback open-settings();
@@ -301,9 +327,46 @@ export component MainWindow inherits Window {
             if root.devices.length == 0: Text { text: "No devices yet. Use Add device below."; color: Ink.secondary; font-size: 11.5px; }
             for d in root.devices: DeviceLine {
                 device: d;
+                menu-open: root.menu-id == d.id;
+                menu(dev, y) => {
+                    if (root.menu-id == dev.id) { root.menu-id = ""; } else { root.menu-device = dev; root.menu-y = y; root.menu-id = dev.id; }
+                }
                 forget(id) => { root.forget(id); }
                 show-screen(id) => { root.show-screen(id); }
                 disconnect(id) => { root.disconnect(id); }
+                send-files(id) => { root.send-files(id); }
+            }
+        }
+
+        // Transfers: every file moving or recently moved; a received one opens its folder.
+        if root.transfers.length > 0: VerticalLayout {
+            spacing: 4px;
+            SectionHeader { text: "TRANSFERS"; }
+            for t in root.transfers: Rectangle {
+                height: 44px;
+                border-radius: 8px;
+                background: row.has-hover && t.done && t.incoming ? #ffffff0d : transparent;
+                row := TouchArea { clicked => { root.open-transfer(t.key); } }
+                accessible-role: button;
+                accessible-label: t.title + ", " + t.detail;
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    spacing: 10px;
+                    Text { text: t.incoming ? "↓" : "↑"; color: t.failed ? Ink.tertiary : Ink.text; font-size: 16px; vertical-alignment: center; width: 14px; }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 3px;
+                        Text { text: t.title; color: Ink.text; font-size: 12.5px; overflow: elide; }
+                        if !t.done && !t.failed: Rectangle {
+                            height: 3px;
+                            border-radius: 1.5px;
+                            background: #ffffff1f;
+                            Rectangle { x: 0; height: 100%; border-radius: 1.5px; background: Ink.text; width: parent.width * max(0, min(1, t.progress)); }
+                        }
+                        Text { text: t.detail; color: Ink.secondary; font-size: 11px; overflow: elide; }
+                    }
+                }
             }
         }
 
@@ -394,6 +457,34 @@ export component MainWindow inherits Window {
                 }
             }
             MenuRow { icon: @image-url("../assets/power.svg"); label: "Quit AirBridge"; clicked => { root.quit(); } }
+        }
+    }
+
+    // The device menu, floating beside its ⋯ like a macOS menu; a click anywhere else closes it.
+    if root.menu-id != "": TouchArea {
+        clicked => { root.menu-id = ""; }
+    }
+    if root.menu-id != "": Rectangle {
+        width: 200px;
+        x: parent.width - self.width - 46px;
+        y: max(8px, min(root.menu-y - 18px, parent.height - self.height - 8px));
+        height: menu-items.preferred-height;
+        background: #2b2b30f5;
+        border-radius: 9px;
+        border-width: 1px;
+        border-color: #ffffff21;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #0000009e;
+        TouchArea { } // clicks on the menu's padding stay in the menu
+        menu-items := VerticalLayout {
+            padding: 5px;
+            if root.menu-device.can-show && root.menu-device.connected: MenuItem { label: "Show Screen"; clicked => { root.menu-id = ""; root.show-screen(root.menu-device.id); } }
+            if root.menu-device.can-send && root.menu-device.connected: MenuItem { label: "Send Files…"; clicked => { root.menu-id = ""; root.send-files(root.menu-device.id); } }
+            if root.menu-device.connected && (root.menu-device.can-show || root.menu-device.can-send): MenuSeparator { }
+            if root.menu-device.connected: MenuItem { label: "Disconnect"; clicked => { root.menu-id = ""; root.disconnect(root.menu-device.id); } }
+            if root.menu-device.connected: MenuSeparator { }
+            MenuItem { label: "Forget Device"; danger: true; clicked => { root.menu-id = ""; root.forget(root.menu-device.id); } }
         }
     }
 }
