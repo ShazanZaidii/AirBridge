@@ -132,10 +132,11 @@ struct SettingActionRow: View {
 
 /// The tabs of the menu's Settings.
 enum SettingsTab: String, CaseIterable {
-    case general, phone, screenTime
+    case general, computers, phone, screenTime
     var title: String {
         switch self {
         case .general: "General"
+        case .computers: "Computers"
         case .phone: "Phone"
         case .screenTime: "Screen time"
         }
