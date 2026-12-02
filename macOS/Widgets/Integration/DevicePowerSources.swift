@@ -27,7 +27,7 @@ nonisolated final class DevicePowerSources: @unchecked Sendable {
     /// Computers have no picture of their own in the widget, but the widget asks the system's type database "what is
     /// Bluetooth product 76:N?" and draws the symbol that type declares. AirBridge declares one type per platform
     /// (Info.plist, `UTExportedTypeDeclarations`), each with a product id from `computerProduct` and a symbol that ships with
-    /// macOS. The ids here and the declarations there must match: `tools/batterycheck` reads the Info.plist and fails if
+    /// macOS. The ids here and the declarations there must match: the tests in macOS/Tests read the Info.plist and fails if
     /// they don't.
     ///
     /// Everything stays a plain accessory entry ("Accessory Source"). Posing as an internal battery would draw this Mac's

@@ -7,7 +7,7 @@ import Foundation
 /// Sources for every byte here (v5.0.1): server `device/Streamer.java`, `device/DesktopConnection.java`,
 /// `control/ControlMessageReader.java`, `control/DeviceMessageWriter.java`; client `app/src/control_msg.c`,
 /// `app/src/demuxer.c` and the byte-exact tests in `app/tests/test_control_msg_serialize.c` (mirrored by
-/// tools/promirrorcheck).
+/// the tests in macOS/Tests).
 nonisolated enum Scrcpy {
     static let version = "5.0.1"
     /// Bundled resource and where it lives on the phone (our own name, so a scrcpy install on the same

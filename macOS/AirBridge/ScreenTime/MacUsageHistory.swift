@@ -13,7 +13,7 @@ import SQLite3
 //   a whole night's sleep (up to the 4-hour limit).
 //
 // Both are protected by macOS: AirBridge can only read them once you turn on Full Disk Access for it. Nothing read here
-// leaves your own devices. The format readers and the interval rules are pure (no files, no clock), so tools/screentimecheck
+// leaves your own devices. The format readers and the interval rules are pure (no files, no clock), so the tests in macOS/Tests
 // checks them with synthetic files.
 
 /// SEGB containers (v1 and v2): the payloads of the records that are written (not deleted).

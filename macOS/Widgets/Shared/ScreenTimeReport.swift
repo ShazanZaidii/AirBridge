@@ -1,7 +1,7 @@
 import Foundation
 
 // What the Screen Time page shows for one choice of devices and dates, worked out from the shared snapshot. Pure (no files, no
-// clock of its own), so tools/screentimecheck checks it.
+// clock of its own), so the tests in macOS/Tests check it.
 
 /// Which devices count: everything (default), phones and tablets, Macs, or the rest (Windows, Linux, …).
 nonisolated enum STFilter: String, CaseIterable, Sendable, Identifiable {
