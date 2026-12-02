@@ -19,6 +19,10 @@ namespace AirBridge.Phone
             public bool Sounds { get; set; } = true;
             /// <summary>"smart" | "always" | "never" (§13.5).</summary>
             public string Ring { get; set; } = "smart";
+            /// <summary>The device picked at the top of the Notifications panel; null = all devices.</summary>
+            public string? FocusDevice { get; set; }
+            /// <summary>Notifications never shown on this PC (Don't show this again).</summary>
+            public List<PhoneNotifBlock> Blocks { get; set; } = new();
         }
 
         private static readonly string FilePath = Path.Combine(Log.Dir, "phone.json");
@@ -30,6 +34,13 @@ namespace AirBridge.Phone
         public static bool ShowNotifs { get { lock (Gate) return Load().ShowNotifs; } set { lock (Gate) { Load().ShowNotifs = value; Save(); } Changed?.Invoke(); } }
         public static bool ShowCalls { get { lock (Gate) return Load().ShowCalls; } set { lock (Gate) { Load().ShowCalls = value; Save(); } Changed?.Invoke(); } }
         public static bool Sounds { get { lock (Gate) return Load().Sounds; } set { lock (Gate) { Load().Sounds = value; Save(); } Changed?.Invoke(); } }
+
+        /// <summary>The device picked in the Notifications panel (null = all). Doesn't raise <see cref="Changed"/>.</summary>
+        public static string? FocusDevice { get { lock (Gate) return Load().FocusDevice; } set { lock (Gate) { Load().FocusDevice = value; Save(); } } }
+
+        public static IReadOnlyList<PhoneNotifBlock> Blocks { get { lock (Gate) return Load().Blocks.ToList(); } }
+
+        public static void SetBlocks(IEnumerable<PhoneNotifBlock> blocks) { lock (Gate) { Load().Blocks = blocks.Distinct().ToList(); Save(); } }
 
         /// <summary>"Ring on this PC": Smart (where you are), Always, Never.</summary>
         public static RingMode RingMode
@@ -71,6 +82,13 @@ namespace AirBridge.Phone
 
         /// <summary>The list or the call changed (UI thread).</summary>
         public static event Action? Changed;
+
+        /// <summary>One plain sentence about the last thing that didn't work (a refused clear), shown in the panel.</summary>
+        public static string? LastError { get; private set; }
+        public static void ClearError() => LastError = null;
+
+        /// <summary>Cleared ahead of the phone's answer, kept until it comes (a refused clear puts them back).</summary>
+        private static readonly Dictionary<string, PhoneNotif> Clearing = new();
 
         public static string IconDir { get; } = Path.Combine(Log.Dir, "PhoneIcons");
 
@@ -141,13 +159,25 @@ namespace AirBridge.Phone
                     break;
                 case "notif_remove":
                 case "notif_reset":
+                case "notif_order":
                     Apply(m, phone);
                     break;
                 case "notif_result":
+                {
+                    string op = Str(m, "op") ?? "", why = Str(m, "reason") ?? "";
+                    PhoneNotif? cleared = null;
+                    if (op == "dismiss" && PhoneWire.ValidKey(Str(m, "key")) is string ck) Clearing.Remove(PhoneNotif.MakeId(phone, ck), out cleared);
                     if (!IsFalse(m, "ok")) return;
-                    string? text = FailureText(Str(m, "op") ?? "", Str(m, "reason"), phone);
-                    if (text != null) App.Notify("AirBridge", text);
+                    // The phone kept it (an ongoing one it won't let anyone clear): back in the list, with the reason.
+                    if (cleared != null && why != "gone")
+                    {
+                        Store.Restore(cleared);
+                        if (why == "ongoing") { LastError = Unclearable(cleared); Changed?.Invoke(); return; }
+                    }
+                    string? text = FailureText(op, why, phone);
+                    if (text != null) { LastError = text; App.Notify("AirBridge", text); Changed?.Invoke(); }
                     break;
+                }
                 case "call_state":
                     if (!PhoneSettings.ShowCalls) return;
                     var (kind, call) = Board.Apply(m, phone);
@@ -182,8 +212,14 @@ namespace AirBridge.Phone
 
         private static void Apply(JsonObject m, string phone)
         {
+            var blocks = PhoneSettings.Blocks;
             switch (Store.Apply(m, phone))
             {
+                case PhoneNotifStore.Change.Posted p when PhoneNotifBlock.IsBlocked(p.Notif, blocks):
+                    Store.Remove(p.Notif.Id); // no toast, no count
+                    PhoneToasts.Remove(p.Notif.Id);
+                    Changed?.Invoke();
+                    break;
                 case PhoneNotifStore.Change.Posted p:
                     if (p.Notif.Alert)
                     {
@@ -196,8 +232,15 @@ namespace AirBridge.Phone
                     foreach (var id in r.Ids) PhoneToasts.Remove(id);
                     Changed?.Invoke();
                     break;
+                case PhoneNotifStore.Change.Reordered:
+                    Changed?.Invoke();
+                    break;
             }
         }
+
+
+        private static string Unclearable(PhoneNotif n) =>
+            $"{PhoneName(n.PhoneId)} doesn't let “{n.Headline}” be cleared while {n.App} is running.";
 
         private static string? FailureText(string op, string? reason, string phone)
         {
@@ -268,10 +311,57 @@ namespace AirBridge.Phone
 
         // ---- UI → phone (UI thread)
 
-        public static void Dismiss(PhoneNotif n)
+        /// <summary>Clears it here and on the phone. Android lets no app clear an ongoing notification: say so instead of
+        /// taking it out and putting it back. Returns false when it stays.</summary>
+        public static bool Dismiss(PhoneNotif n)
         {
+            if (!n.CanClear) { LastError = Unclearable(n); Changed?.Invoke(); return false; }
+            Clearing[n.Id] = n;
             PeerBus.Send(n.PhoneId, PhoneWire.Dismiss(n.Key));
             if (Store.Remove(n.Id)) { PhoneToasts.Remove(n.Id); Changed?.Invoke(); }
+            return true;
+        }
+
+        /// <summary>Never show this exact notification on this PC again; the phone keeps showing it.</summary>
+        public static void Block(PhoneNotif n)
+        {
+            var b = PhoneNotifBlock.Of(n);
+            var all = PhoneSettings.Blocks.ToList();
+            if (!all.Contains(b)) { all.Add(b); PhoneSettings.SetBlocks(all); }
+            foreach (var hit in Store.Items.Values.Where(b.Matches).ToList()) { Store.Remove(hit.Id); PhoneToasts.Remove(hit.Id); }
+            Changed?.Invoke();
+        }
+
+        public static void Unblock(PhoneNotifBlock b)
+        {
+            PhoneSettings.SetBlocks(PhoneSettings.Blocks.Where(x => x != b));
+            Changed?.Invoke();
+        }
+
+        public static void DismissAll(PhoneNotifStore.Group g) { foreach (var n in g.Items.Where(n => n.CanClear).ToList()) Dismiss(n); }
+
+        /// <summary>The device can open a notification's app (a phone; computers have no way to).</summary>
+        public static bool CanOpen(PhoneNotif n) => PeerBus.Peers().FirstOrDefault(p => p.Id == n.PhoneId)?.Platform == "android";
+
+        /// <summary>
+        /// Clicked in the Notifications panel: the phone opens the notification's app, shown in the mirror window, as a
+        /// tap on the phone would. Without mirroring it still opens on the phone.
+        /// </summary>
+        public static void OpenInMirror(PhoneNotif n)
+        {
+            var peer = PeerBus.Peers().FirstOrDefault(p => p.Id == n.PhoneId);
+            if (peer == null || !CanOpen(n)) return;
+            PhoneNotifsWindow.CloseIfOpen();
+            var open = PhoneWire.Open(n.Key);
+            if (!Input.PhoneMirrorHub.CanMirror(peer)) { PeerBus.Send(n.PhoneId, open); return; }
+            bool wasOpen = PhoneMirrorWindows.IsOpen(peer.Id);
+            PhoneMirrorWindows.Show(peer);
+            if (wasOpen) { PeerBus.Send(n.PhoneId, open); return; }
+            // A mirror that is just starting opens the phone's screen-capture step, which would bury the app opened at
+            // the same moment: open it once the picture is up.
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+            t.Tick += (_, _) => { t.Stop(); PeerBus.Send(n.PhoneId, open); };
+            t.Start();
         }
 
         public static void Reply(PhoneNotif n, string text)

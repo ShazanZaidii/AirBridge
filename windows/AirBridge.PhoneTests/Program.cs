@@ -20,6 +20,9 @@ internal static class Program
     {
         Parsing();
         Store();
+        Order();
+        Blocks();
+        Swipe();
         Calls();
         Commands();
         Vectors();
@@ -77,6 +80,78 @@ internal static class Program
         var small = new PhoneNotifStore { MaxPerPhone = 3 };
         for (int i = 0; i < 5; i++) small.Apply(J($$"""{"t":"notif_post","key":"k{{i}}","pkg":"p","ts":{{i * 1000}}}"""), "P");
         Check(small.Count == 3 && !small.Items.ContainsKey("P|k0") && small.Items.ContainsKey("P|k4"), "oldest dropped beyond the limit");
+    }
+
+    private static void Order()
+    {
+        var s = new PhoneNotifStore();
+        var vpn = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"v","pkg":"vpn","title":"VPN is active","kind":"ongoing","alert":true}"""), "P")!;
+        Check(vpn.Kind == "ongoing" && vpn.IsStatus && !vpn.CanClear && !vpn.Alert, "ongoing: status, can't clear, never a toast");
+        var odd = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"o","pkg":"x","kind":"something_new"}"""), "P")!;
+        Check(odd.Kind == "silent" && odd.CanClear && !odd.Alert, "unknown kind = silent");
+        var plain = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"p","pkg":"x"}"""), "P")!;
+        Check(plain.Kind == null && plain.Alert && plain.CanClear, "no kind = ordinary");
+
+        s.Apply(J("""{"t":"notif_post","key":"a","pkg":"wa","app":"WhatsApp","ts":1000}"""), "P");
+        s.Apply(J("""{"t":"notif_post","key":"b","pkg":"gm","app":"Gmail","ts":3000}"""), "P");
+        s.Apply(J("""{"t":"notif_post","key":"v","pkg":"vpn","app":"VPN","kind":"ongoing","ts":4000}"""), "P");
+        Check(s.Groups().Select(g => g.App).SequenceEqual(new[] { "Gmail", "WhatsApp" }), "no order yet: newest first, status kept out");
+        Check(s.Groups(silent: true).Single().App == "VPN", "no order yet: status entries are Silent");
+        Check(s.NewsCount == 2, "status entries are not news");
+
+        Check(s.Apply(J("""{"t":"notif_order","keys":["v","a","b"],"silent":["b"]}"""), "P") is PhoneNotifStore.Change.Reordered, "order applied");
+        Check(s.Groups().Select(g => g.App).SequenceEqual(new[] { "VPN", "WhatsApp" }), "the phone's order and sections win");
+        Check(s.Groups(silent: true).Single().App == "Gmail", "the phone's Silent section");
+        s.Apply(J("""{"t":"notif_post","key":"n","pkg":"tg","app":"Telegram","ts":500}"""), "P");
+        Check(s.Groups()[0].App == "Telegram", "not placed yet = on top");
+
+        s.Apply(J("""{"t":"notif_post","key":"q","pkg":"sl","app":"Slack","ts":9000}"""), "Q");
+        Check(s.Devices.SequenceEqual(new[] { "P", "Q" }), "devices");
+        Check(s.Groups(device: "Q").Single().App == "Slack", "one device picked");
+        Check(s.Groups()[0].App == "Slack", "all devices: newest group first");
+
+        var before = s.Items["P|a"];
+        Check(s.Remove("P|a") && !s.Items.ContainsKey("P|a"), "cleared ahead of the phone");
+        s.Restore(before);
+        Check(s.Items.ContainsKey("P|a"), "a refused clear comes back");
+
+        s.Apply(J("""{"t":"notif_reset"}"""), "P");
+        s.Apply(J("""{"t":"notif_post","key":"v","pkg":"vpn","kind":"ongoing","ts":1}"""), "P");
+        Check(s.Groups(silent: true, device: "P").Count == 1, "reset forgets the order too");
+    }
+
+    private static void Blocks()
+    {
+        var n = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k","pkg":"com.x","app":"X","title":"Sale  now","text":"50% off\n today"}"""), "P")!;
+        var b = PhoneNotifBlock.Of(n);
+        Check(b.Title == "Sale now" && b.Text == "50% off today", "block text normalised");
+        var same = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k2","pkg":"com.x","title":" Sale now ","text":"50% off today"}"""), "Q")!;
+        Check(b.Matches(same), "same words match, any key or device");
+        var other = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k3","pkg":"com.x","title":"Sale now","text":"60% off today"}"""), "P")!;
+        Check(!b.Matches(other), "other text from the same app still comes");
+        var case_ = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k4","pkg":"com.x","title":"sale now","text":"50% off today"}"""), "P")!;
+        Check(!b.Matches(case_), "case counts");
+        var app = PhoneWire.ParsePost(J("""{"t":"notif_post","key":"k5","pkg":"com.y","title":"Sale now","text":"50% off today"}"""), "P")!;
+        Check(!b.Matches(app), "other app not blocked");
+    }
+
+    private static void Swipe()
+    {
+        var t = new SwipeTracker();
+        var now = new DateTime(2026, 1, 1);
+        t.Wheel("a", -120, now);
+        Check(t.Dx == SwipeTracker.PerNotch, "fingers right = row right");
+        Check(t.Tick(now.AddMilliseconds(100)) == SwipeTracker.Outcome.None, "still swiping");
+        t.Wheel("a", -120, now.AddMilliseconds(120));
+        Check(t.Tick(now.AddMilliseconds(300)) == SwipeTracker.Outcome.Away && !t.Active, "far enough + pause = away");
+        t.Wheel("b", 60, now);
+        Check(t.Tick(now.AddSeconds(1)) == SwipeTracker.Outcome.Back, "too short = back");
+        t.Wheel("a", -240, now); t.Wheel("b", -60, now);
+        Check(t.Id == "b" && t.Dx == SwipeTracker.PerNotch / 2, "another row starts over");
+        t.End();
+        t.Drag("c", -90, now);
+        Check(t.End() == SwipeTracker.Outcome.Away, "drag far enough");
+        Check(SwipeTracker.IsSideways(10, 2) && !SwipeTracker.IsSideways(10, 10) && !SwipeTracker.IsSideways(4, 0), "sideways drag");
     }
 
     private static void Calls()
