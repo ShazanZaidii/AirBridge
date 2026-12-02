@@ -70,7 +70,7 @@ nonisolated final class InputInterceptor: @unchecked Sendable {
             // Either side may stop: the phone stopping its stream (mirror window) or a phone sink leaving ours.
             if PhoneMirrorHub.shared.isMirroring(peer) { PhoneMirrorHub.shared.handle(peer, msg) }
             MirrorSource.shared.handle(peer, msg)
-        case "mirror_info", "mirror_wait", "mirror_state", "error":
+        case "mirror_info", "mirror_wait", "mirror_state", "mirror_cursor", "error":
             PhoneMirrorHub.shared.handle(peer, msg)
         case "adb_wifi_state":
             ProMirrorHub.shared.handle(peer, msg)   // Pro mirroring setup helper (§8.9)

@@ -22,6 +22,9 @@ nonisolated struct PhoneMirrorState: Equatable, Sendable {
     var typing = false
     var locked = false
     var hasPicture = false
+    /// §8.7 `mirror_cursor`: the shape of the source's own cursor right now (a computer), shown as this Mac's pointer
+    /// over the picture; nil = none sent (phones), the round touch pointer.
+    var cursorShape: String?
 }
 
 /// Phone-as-source mirroring (protocol.md §8.7, Mac as `mirror_sink`): asks a phone for its screen, decodes the
@@ -119,6 +122,9 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
                     s.corner = Msg.int(d?["corner"]) ?? 0
                 }
                 askKey(force: true)
+            case "mirror_cursor":
+                guard active, let shape = msg["shape"] as? String, shape.count <= 32 else { return }
+                update { $0.cursorShape = shape }
             case "mirror_state":
                 guard active else { return }
                 update { s in

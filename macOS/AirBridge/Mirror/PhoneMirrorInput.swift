@@ -77,7 +77,29 @@ final class MirrorScreenView: NSView {
         if !canControl { releaseAll() }
     }
 
-    override func resetCursorRects() { addCursorRect(bounds, cursor: canControl ? Self.pointer : .arrow) }
+    override func resetCursorRects() {
+        guard canControl else { return addCursorRect(bounds, cursor: .arrow) }
+        // A computer says which cursor it shows right now: this Mac's pointer takes that shape over the picture.
+        addCursorRect(bounds, cursor: model?.state.cursorShape.map(Self.cursor(for:)) ?? Self.pointer)
+    }
+
+    /// §8.7 `mirror_cursor` shapes as macOS cursors (the diagonal resizes use the frame-resize cursors of macOS 15+).
+    static func cursor(for shape: String) -> NSCursor {
+        switch shape {
+        case "text": return .iBeam
+        case "pointer": return .pointingHand
+        case "crosshair": return .crosshair
+        case "move", "grab": return .openHand
+        case "grabbing": return .closedHand
+        case "not-allowed": return .operationNotAllowed
+        case "ew-resize": return .columnResize
+        case "ns-resize": return .rowResize
+        case "nwse-resize": return .frameResize(position: .topLeft, directions: .all)
+        case "nesw-resize": return .frameResize(position: .topRight, directions: .all)
+        case "wait", "progress": return .arrow // macOS has no public busy cursor; the picture shows the spinner
+        default: return .arrow
+        }
+    }
 
     private var canControl: Bool {
         guard let s = model?.state, s.phase == .streaming, s.hasPicture else { return false }
