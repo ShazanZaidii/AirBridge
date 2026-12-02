@@ -44,7 +44,7 @@ nonisolated final class PeerBus: @unchecked Sendable {
         "key", "key_state", "action",
         "mirror_start", "mirror_info", "mirror_key", "mirror_ack", "mirror_stop",
         "drag_carry", "drag_drop", "drag_cancel",
-        "mirror_wait", "mirror_state",
+        "mirror_wait", "mirror_state", "mirror_cursor",
         "adb_wifi_state", "mirror_trust",
     ]
 
