@@ -1211,7 +1211,24 @@ is a weak sign and loses to any input on the computer within the last 60 s. Whil
 second and on every `call_presence`: "at the computer" and "near" only ever switch on for that call, "using the phone"
 can take over at any time (picking the phone up quiets the computer). The sink **starts** ringing only within the
 first 3 s of the call; after that it can only stop (a ring that starts 8 s in feels broken).
-The ringing sink can be silenced for that call with a volume key (the call keeps showing). The
+The ringing sink can be silenced for that call with a volume key (the call keeps showing).
+
+**One computer rings** (cap `call_ring_pick` on both sides). With several computers connected, each still decides by the
+rules above whether it *would* ring, but rings only when the phone picks it, so exactly one rings:
+
+```json
+K→S {"t":"call_ring_claim","id":"c4-mxk2b0","wants":true,"input_ms":1200,"near":false}
+S→K {"t":"call_ring_pick","id":"c4-mxk2b0","ring":true}
+```
+
+- A sink sends `call_ring_claim` when the call starts ringing and again whenever `wants`, `near` or "input within
+  10 s" changes. `wants` = it would ring (Smart / Always / Never; false during its Focus / DND), `input_ms` = ms since the
+  last keyboard/mouse input (absent while locked or unknown), `near` = the phone's beacon reads near.
+- The source answers every claimant with `call_ring_pick` (`ring:true` to one, `false` to the rest) at the first claim
+  and whenever the pick changes. It picks among `wants:true`: input within 10 s first, then the most recent input, then
+  `near`, then the lowest peer id. The pick may move only in the first 3 s of the call; after that the one ringing keeps
+  it until it withdraws (then nobody starts). The phone in use makes every sink withdraw by the rules above.
+- Only the picked sink rings and sends `call_ring` `phone:"silent"`. A sink whose source lacks the cap decides alone. The
 call shows on every device and can be answered anywhere in every case. `call_ring` with `phone:"silent"` asks the
 source to keep its ringer quiet for that call. Android, with notification access: the listener requests
 `HINT_HOST_DISABLE_CALL_EFFECTS`, which stops both the ringtone and the vibration (as a watch does), and clears it when
