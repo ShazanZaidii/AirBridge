@@ -52,6 +52,60 @@ namespace AirBridge.Phone
     }
 
     /// <summary>
+    /// Is this PC keeping quiet? Do not disturb / Focus assist, a full-screen game or video, or presentation mode. A call
+    /// still shows then, but doesn't ring here (and the phone isn't asked to keep quiet), like the Mac during a Focus.
+    /// Read at most once a second.
+    /// </summary>
+    internal static class PcQuiet
+    {
+        [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("ntdll.dll")]
+        private static extern int NtQueryWnfStateData(ref ulong stateName, IntPtr typeId, IntPtr explicitScope, out uint changeStamp, byte[] buffer, ref uint bufferSize);
+
+        // QUERY_USER_NOTIFICATION_STATE: busy (full-screen app), Direct3D full screen, presentation mode, quiet time.
+        private const int QunsBusy = 2, QunsD3dFullScreen = 3, QunsPresentation = 4, QunsQuietTime = 6;
+        /// <summary>WNF_SHEL_QUIETHOURS_ACTIVE_PROFILE_CHANGED: 0 = off, 1 = priority only, 2 = alarms only. Not a documented
+        /// API, so any failure just means "not quiet".</summary>
+        private const ulong QuietHoursState = 0x0D83063EA3BF1C75;
+
+        private static bool _last;
+        private static long _readAt = long.MinValue;
+        private static bool _wnfBroken;
+
+        public static bool IsOn
+        {
+            get
+            {
+                long now = Environment.TickCount64;
+                if (now - _readAt < 1000) return _last;
+                _readAt = now;
+                _last = Read();
+                return _last;
+            }
+        }
+
+        private static bool Read()
+        {
+            try
+            {
+                if (SHQueryUserNotificationState(out int st) == 0 && st is QunsBusy or QunsD3dFullScreen or QunsPresentation or QunsQuietTime) return true;
+            }
+            catch { }
+            if (_wnfBroken) return false;
+            try
+            {
+                ulong name = QuietHoursState;
+                var buf = new byte[4];
+                uint size = 4;
+                if (NtQueryWnfStateData(ref name, IntPtr.Zero, IntPtr.Zero, out _, buf, ref size) == 0 && size >= 4)
+                    return BitConverter.ToInt32(buf, 0) != 0;
+            }
+            catch { _wnfBroken = true; }
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Listens for the phones' proximity beacons (BLE advertisement with our service UUID and a rotating id in the scan
     /// response) and keeps a distance estimate per phone. Runs only in Smart mode while a phone shares its key. Best
     /// effort: any Bluetooth error just leaves proximity "unknown".
@@ -253,8 +307,9 @@ namespace AirBridge.Phone
             Refresh();
         }
 
+        /// <summary>During DND / Focus assist the call shows but doesn't ring here.</summary>
         public static bool RingsHere(string phone) =>
-            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && s.Session?.Decision.ComputerRings == true;
+            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && s.Session?.Decision.ComputerRings == true && !PcQuiet.IsOn;
 
         private static RingInputs Inputs(string phone) =>
             new(PhoneSettings.RingMode, PcPresence.IdleSeconds(), PcPresence.Available(),
@@ -263,7 +318,8 @@ namespace AirBridge.Phone
         private static void Apply(string phone, State s)
         {
             if (s.Session is not RingSession rs) return;
-            if (rs.Decision.SilencePhone && !s.SilenceSent && PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.CallRing)))
+            // Quiet here: the phone keeps ringing (nobody would hear the call otherwise).
+            if (rs.Decision.SilencePhone && !s.SilenceSent && !PcQuiet.IsOn && PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.CallRing)))
             {
                 s.SilenceSent = true;
                 PeerBus.Send(phone, PhoneWire.Ring(s.CallId, true));
