@@ -65,8 +65,19 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
     }
     guide.watch(&window);
 
+    // Closing the window keeps AirBridge running (devices stay connected): it minimises instead.
+    {
+        let weak = window.as_weak();
+        window.window().on_close_requested(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().set_minimized(true);
+            }
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+    }
     draw(&window, &state.lock().unwrap().clone());
-    window.run()?;
+    window.show()?;
+    slint::run_event_loop_until_quit()?;
     Ok(())
 }
 
