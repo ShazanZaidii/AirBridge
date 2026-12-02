@@ -1,54 +1,74 @@
-// AirBridge for Linux: Settings. Same frosted grayscale look as the main window.
+// AirBridge for Linux: the Settings page. Shown in place inside the main window (the gear opens it, the back arrow or
+// Esc returns), in the same frosted grayscale look; no separate window.
 
-import { Ink, Backdrop, Glass, Pill, Eyebrow, Switch } from "theme.slint";
+import { Ink, Backdrop, Glass, Pill, Eyebrow, Switch, IconButton } from "theme.slint";
 
-component SettingRow inherits HorizontalLayout {
+/// One setting: the whole row toggles it (a large target), the switch shows the state.
+component SettingRow inherits Rectangle {
     in property <string> title;
     in property <string> hint;
     in-out property <bool> checked;
     callback toggled(bool);
-    padding-left: 16px;
-    padding-right: 16px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    spacing: 12px;
-    VerticalLayout {
-        alignment: center;
-        spacing: 2px;
-        Text { text: title; color: Ink.text; font-size: 13px; font-weight: 500; }
-        Text { text: hint; color: Ink.secondary; font-size: 12px; wrap: word-wrap; }
-    }
-    VerticalLayout {
-        alignment: center;
-        Switch { label: title; checked <=> root.checked; toggled(on) => { root.toggled(on); } }
+    min-height: 56px;
+    background: row.has-hover ? #ffffff0d : transparent;
+    accessible-role: checkbox;
+    accessible-checked: checked;
+    accessible-label: title;
+    accessible-description: hint;
+    accessible-action-default => { checked = !checked; toggled(checked); }
+    row := TouchArea { clicked => { root.checked = !root.checked; root.toggled(root.checked); } }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: title; color: Ink.text; font-size: 13.5px; font-weight: 500; }
+            Text { text: hint; color: Ink.secondary; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch { label: title; checked <=> root.checked; toggled(on) => { root.toggled(on); } }
+        }
     }
 }
 
-export component SettingsWindow inherits Window {
-    title: "AirBridge Settings";
-    icon: @image-url("../assets/icon-256.png");
-    preferred-width: 440px;
-    min-width: 360px;
-    background: #121214;
+export component SettingsPage inherits Rectangle {
     in-out property <bool> autostart;
     in-out property <bool> capture-keyboard;
     in-out property <bool> home-shortcuts;
     callback set-autostart(bool);
     callback set-capture-keyboard(bool);
     callback set-home-shortcuts(bool);
-    callback done();
+    callback back();
 
     Backdrop { }
+    // Esc goes back, like the arrow.
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.back(); return accept; }
+            reject
+        }
+    }
+    init => { keys.focus(); }
+
     VerticalLayout {
         padding: 20px;
-        spacing: 14px;
+        spacing: 16px;
         alignment: start;
-        Text { text: "Settings"; color: Ink.text; font-size: 22px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 12px;
+            IconButton { icon: @image-url("../assets/back.svg"); label: "Back"; clicked => { root.back(); } }
+            Text { text: "Settings"; color: Ink.text; font-size: 22px; font-weight: 600; vertical-alignment: center; }
+        }
         Glass {
             VerticalLayout {
                 padding-top: 8px;
                 padding-bottom: 8px;
-                HorizontalLayout { padding-left: 16px; padding-right: 16px; Eyebrow { text: "GENERAL"; } }
+                HorizontalLayout { padding-left: 16px; padding-right: 16px; padding-bottom: 2px; Eyebrow { text: "GENERAL"; } }
                 SettingRow {
                     title: "Start when you log in";
                     hint: "AirBridge runs in the background so your devices stay connected";
@@ -61,13 +81,14 @@ export component SettingsWindow inherits Window {
             VerticalLayout {
                 padding-top: 8px;
                 padding-bottom: 8px;
-                HorizontalLayout { padding-left: 16px; padding-right: 16px; Eyebrow { text: "KEYBOARD ON OTHER COMPUTERS"; } }
+                HorizontalLayout { padding-left: 16px; padding-right: 16px; padding-bottom: 2px; Eyebrow { text: "KEYBOARD ON ANOTHER COMPUTER'S SCREEN"; } }
                 SettingRow {
                     title: "Capture keyboard in full screen";
-                    hint: "Every shortcut goes to the computer whose screen you're controlling. Ctrl+Alt gives it back";
+                    hint: "Every shortcut goes to the computer you're controlling. Ctrl+Alt gives it back";
                     checked <=> root.capture-keyboard;
                     toggled(on) => { root.set-capture-keyboard(on); }
                 }
+                Rectangle { height: 1px; background: Ink.hairline; x: 16px; width: parent.width - 32px; }
                 SettingRow {
                     title: "Shortcuts like this computer";
                     hint: "Ctrl+C copies on a Mac too (sent as ⌘C). Off: keys as printed";
@@ -75,10 +96,6 @@ export component SettingsWindow inherits Window {
                     toggled(on) => { root.set-home-shortcuts(on); }
                 }
             }
-        }
-        HorizontalLayout {
-            alignment: end;
-            Pill { label: "Done"; prominent: true; clicked => { root.done(); } }
         }
     }
 }
