@@ -3,10 +3,29 @@
 
 import { Ink, Pill, IconButton } from "theme.slint";
 
+/// A round button of the bar.
+component BarButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked;
+    width: 30px;
+    height: 30px;
+    y: 5px;
+    border-radius: 15px;
+    background: area.has-hover ? #ffffff26 : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    area := TouchArea { clicked => { root.clicked(); } }
+    Image { source: root.icon; width: 13px; height: 13px; colorize: #e8e8ea; }
+}
+
 export component ViewerWindow inherits Window {
     title: device-name;
     icon: @image-url("../assets/icon-256.png");
-    background: #000000;
+    // Like the Mac's mirror window: no title bar, AirBridge's own bar above the picture, nothing around it.
+    no-frame: true;
+    background: root.full ? #000000 : transparent;
     preferred-width: 1100px;
     preferred-height: 720px;
     min-width: 320px;
@@ -24,6 +43,18 @@ export component ViewerWindow inherits Window {
     in property <bool> computer;
     in property <string> hint;
     in-out property <bool> full;
+    /// The phone's screen corner radius (window px); computers get a slight rounding.
+    in property <length> corner: 0px;
+    /// Maximised to the largest size at its own shape (phones).
+    in property <bool> big;
+    /// The bar and the gap under it (not in full screen).
+    out property <length> chrome: root.full ? 0px : 46px;
+    callback close-window();
+    callback minimize();
+    callback maximize();
+    callback start-drag();
+    /// A phone's navigation: back, home, recents.
+    callback action(string);
 
     /// kind: 0 down, 1 up; button: 0 left, 1 right, 2 middle; x, y: 0…1 over the picture.
     callback pointer(int, int, float, float);
@@ -39,12 +70,13 @@ export component ViewerWindow inherits Window {
     callback release-keyboard();
 
     pic := Rectangle {
-        width: min(parent.width, parent.height * root.aspect);
+        width: min(parent.width, (parent.height - root.chrome) * root.aspect);
         height: self.width / root.aspect;
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+        y: root.chrome + (parent.height - root.chrome - self.height) / 2;
         clip: true;
-        border-radius: root.full || root.computer ? 0px : 12px;
+        background: #141414;
+        border-radius: root.full ? 0px : root.computer ? 6px : max(root.corner, self.width * 0.1);
         Image { source: root.frame; width: 100%; height: 100%; image-fit: fill; }
         area := TouchArea {
             mouse-cursor: !root.streaming ? MouseCursor.default
@@ -95,8 +127,44 @@ export component ViewerWindow inherits Window {
     }
     init => { keys.focus(); }
 
+    // AirBridge's bar, like the Mac's: close, minimise, maximise; the name; a phone's back, home and recents.
+    // Dragging it moves the window.
+    if !root.full: Rectangle {
+        y: 0;
+        height: 40px;
+        x: (parent.width - self.width) / 2;
+        width: min(parent.width, 420px);
+        border-radius: 20px;
+        background: #2a2a2ce6;
+        border-width: 1px;
+        border-color: #ffffff1f;
+        drag := TouchArea {
+            pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.start-drag(); } }
+            double-clicked => { root.maximize(); }
+        }
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 2px;
+            BarButton { icon: @image-url("../assets/close.svg"); label: "Close"; clicked => { root.close-window(); } }
+            BarButton { icon: @image-url("../assets/minimize.svg"); label: "Minimise"; clicked => { root.minimize(); } }
+            BarButton {
+                icon: root.big ? @image-url("../assets/restore.svg") : @image-url("../assets/maximize.svg");
+                label: root.computer ? "Full screen" : root.big ? "Restore size" : "Maximise";
+                clicked => { root.maximize(); }
+            }
+            Text { text: root.device-name; color: #b0b0b5; font-size: 12px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            if !root.computer: BarButton { icon: @image-url("../assets/nav-back.svg"); label: "Back"; clicked => { root.action("back"); } }
+            if !root.computer: BarButton { icon: @image-url("../assets/nav-home.svg"); label: "Home"; clicked => { root.action("home"); } }
+            if !root.computer: BarButton { icon: @image-url("../assets/nav-recents.svg"); label: "Recent apps"; clicked => { root.action("recents"); } }
+            if root.computer: Rectangle { width: 3 * 30px; } // keeps the name centred
+        }
+    }
+
     // Not streaming: what is happening, and a way to try again.
     if !root.streaming: VerticalLayout {
+        y: root.chrome;
+        height: parent.height - root.chrome;
         alignment: center;
         spacing: 8px;
         Text { text: root.status-title; color: Ink.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
@@ -111,7 +179,7 @@ export component ViewerWindow inherits Window {
         width: 100%;
     }
     bar := Rectangle {
-        visible: top-zone.has-hover || bar-area.has-hover;
+        visible: root.full && (top-zone.has-hover || bar-area.has-hover);
         y: 4px;
         x: (parent.width - self.width) / 2;
         width: 230px;
