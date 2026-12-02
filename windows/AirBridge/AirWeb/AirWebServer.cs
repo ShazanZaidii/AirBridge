@@ -88,6 +88,26 @@ namespace AirBridge.AirWeb
         private readonly Dictionary<string, PeerRec> _peers = new();
         private readonly Dictionary<string, HashSet<int>> _gotBy = new();
         private readonly Dictionary<string, Dictionary<int, int>> _activeBy = new();
+        /// <summary>Each browser's file downloads, timed: id -> [bytes sent, start ms, end ms (0 while it runs)]. The page
+        /// shows the live speed while one runs and how long it took (and the average speed) once it's done.</summary>
+        private readonly Dictionary<string, Dictionary<int, long[]>> _timedBy = new();
+
+        private long[]? StartTiming(string? c, int id)
+        {
+            if (c == null) return null;
+            var t = new long[] { 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 0 };
+            lock (_logLock)
+            {
+                if (!_timedBy.TryGetValue(c, out var m))
+                {
+                    if (_timedBy.Count >= _limits.MaxDownloadLogs) _timedBy.Remove(_timedBy.Keys.First());
+                    _timedBy[c] = m = new();
+                }
+                if (m.Count >= 64) m.Remove(m.Keys.Min());
+                m[id] = t;
+            }
+            return t;
+        }
         private readonly ConcurrentDictionary<string, int> _perIp = new();
         private readonly HashSet<Conn> _conns = new();
         private string _lastPeerKey = "";
@@ -189,7 +209,7 @@ namespace AirBridge.AirWeb
             lock (_connLock) open = _conns.ToList();
             foreach (var c in open) try { c.Client.Close(); } catch { }
             lock (_peerLock) { _peers.Clear(); _lastPeerKey = ""; }
-            lock (_logLock) { _gotBy.Clear(); _activeBy.Clear(); }
+            lock (_logLock) { _gotBy.Clear(); _activeBy.Clear(); _timedBy.Clear(); }
         }
 
         public void Dispose() => Stop();
@@ -493,12 +513,23 @@ namespace AirBridge.AirWeb
             string sig = Http.Signature(pool);
             bool same = req.Q("v") == sig;
             List<int> got, act;
+            var timed = new StringBuilder();
             if (c == null) { got = new(); act = new(); }
             else lock (_logLock)
             {
                 var ids = pool.Select(f => f.Id).ToHashSet();
                 if (_gotBy.TryGetValue(c, out var g)) { g.RemoveWhere(x => !ids.Contains(x)); got = g.OrderBy(x => x).ToList(); } else got = new();
                 act = _activeBy.TryGetValue(c, out var a) ? a.Keys.Where(ids.Contains).OrderBy(x => x).ToList() : new();
+                // "dl": {"id":[bytes, ms so far or in all, 1 when done]} for this browser's downloads of files still shared.
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (_timedBy.TryGetValue(c, out var tm))
+                    foreach (var (id, t) in tm)
+                    {
+                        if (!ids.Contains(id)) continue;
+                        if (timed.Length > 0) timed.Append(',');
+                        bool done = t[2] > 0;
+                        timed.Append('"').Append(id).Append("\":[").Append(t[0]).Append(',').Append((done ? t[2] : nowMs) - t[1]).Append(',').Append(done ? 1 : 0).Append(']');
+                    }
             }
             var sb = new StringBuilder(256 + (same ? 0 : pool.Count * 120));
             sb.Append("{\"name\":").Append(Http.JsonString(_host.DeviceName()))
@@ -508,6 +539,7 @@ namespace AirBridge.AirWeb
               .Append(",\"v\":\"").Append(sig).Append('"')
               .Append(",\"gn\":").Append(got.Count)
               .Append(",\"act\":[").Append(string.Join(",", act)).Append(']')
+              .Append(",\"dl\":{").Append(timed).Append('}')
               .Append(",\"count\":").Append(peers.Count)
               .Append(",\"peers\":[");
             var shown = peers.Take(MaxPeersListed).ToList();
@@ -568,6 +600,7 @@ namespace AirBridge.AirWeb
             if (!await AcquireSlot(conn, ct)) { await Simple(s, 503, "Service Unavailable", "Retry-After: 5\r\n"); return; }
             string? client = Http.CleanClientId(req.Query.GetValueOrDefault("c"));
             MarkActive(client, f.Id, 1);
+            var timing = StartTiming(client, f.Id);
             try
             {
                 Stream? input; try { input = _host.Open(f); } catch { input = null; }
@@ -585,10 +618,15 @@ namespace AirBridge.AirWeb
                         if (k <= 0) break;
                         await s.WriteAsync(buf.AsMemory(0, k), ct).ConfigureAwait(false);
                         sent += k;
+                        if (timing != null) timing[0] = sent;
                         conn.Touch();
                     }
                     await s.FlushAsync(ct);
-                    if (f.Size < 0 || sent == f.Size) { MarkGot(client, f.Id); try { _host.OnDownloaded(f); } catch { } }
+                    if (f.Size < 0 || sent == f.Size)
+                    {
+                        if (timing != null) timing[2] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        MarkGot(client, f.Id); try { _host.OnDownloaded(f); } catch { }
+                    }
                 }
             }
             finally { MarkActive(client, f.Id, -1); _slots.Release(); }
