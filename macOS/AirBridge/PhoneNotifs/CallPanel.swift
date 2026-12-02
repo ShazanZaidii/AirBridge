@@ -27,6 +27,10 @@ import SwiftUI
         var pillSwipe: PanelSwipe?
         var ring: RingSession?
         var silenceSent = false
+        /// §13.5 One computer rings: the phone's answer to our claim (nil = not heard yet), and the last claim sent.
+        var picked: Bool?
+        var lastClaim: String?
+        var lastLogged: String?
         /// The banner was on screen when the call was answered (here or on the phone).
         var sawRinging = false
         var answeredHere = false
@@ -327,20 +331,54 @@ import SwiftUI
         updateRinger()
     }
 
+    /// §13.5 One computer rings: the phone picked (or didn't pick) this Mac for call [id].
+    func setPick(phone: String, id: String, ring: Bool) {
+        guard let l = live[phone], l.ui.call.id == id, l.ring != nil else { return }
+        l.picked = ring
+        applyRing(l, phone: phone)
+        updateRinger()
+    }
+
+    /// Whether this Mac would ring, by its own rules (Smart / Always / Never, and a Focus or DND).
+    private func wants(_ l: Live) -> Bool { (l.ring?.decision.macRings ?? false) && !MacFocus.isOn }
+
+    /// Rings here only if it would and, with a phone that picks one computer, the phone picked this Mac.
+    private func shouldRing(_ l: Live, phone: String) -> Bool {
+        guard wants(l) else { return false }
+        let picks = PeerBus.shared.peers().contains { $0.id == phone && $0.caps.contains(PhoneNotifCaps.ringPick) }
+        return picks ? l.picked == true : true
+    }
+
     private func applyRing(_ l: Live, phone: String) {
         guard let d = l.ring?.decision else { return }
+        let focus = MacFocus.isOn
+        let i = inputs(phone)
+        // Tell the phone whether this Mac would ring, so it can pick one computer across all of them.
+        if PeerBus.shared.peers().contains(where: { $0.id == phone && $0.caps.contains(PhoneNotifCaps.ringPick) }) {
+            let inputMs = i.macAvailable ? i.macIdle.map { Int(($0 * 1000).rounded()) } : nil
+            let near = i.proximity == .near
+            let w = wants(l)
+            // Re-sent when the answer would change, not on every second's idle count.
+            let key = "\(w)|\(near)|\((inputMs ?? -1) < 10_000)"
+            if key != l.lastClaim {
+                l.lastClaim = key
+                PeerBus.shared.send(to: phone, PhoneNotifWire.ringClaim(l.ui.call.id, wants: w, inputMs: inputMs, near: near))
+            }
+        }
         // A Focus or DND on the Mac: the call still shows here but doesn't ring, and the phone isn't silenced either, so it
         // rings or not by its own settings (#11).
-        let focus = MacFocus.isOn
-        l.ui.ringingHere = d.macRings && !focus
-        if d.silencePhone && !focus && !l.silenceSent,
+        let was = l.ui.ringingHere
+        l.ui.ringingHere = shouldRing(l, phone: phone)
+        if l.ui.ringingHere && d.silencePhone && !l.silenceSent,
            PeerBus.shared.peers().contains(where: { $0.id == phone && $0.caps.contains(PhoneNotifCaps.callRing) }) {
             l.silenceSent = true
             PeerBus.shared.send(to: phone, PhoneNotifWire.ring(l.ui.call.id, silencePhone: true))
         }
-        let i = inputs(phone)
-        InputLog.shared.log("call ring: \(d.reason.rawValue) mac=\(d.macRings) silencePhone=\(d.silencePhone) focus=\(focus) " +
-            "proximity=\(i.proximity) macIdle=\(i.macIdle.map { String(format: "%.0fs", $0) } ?? "?")")
+        if was != l.ui.ringingHere || l.lastLogged != d.reason.rawValue {
+            l.lastLogged = d.reason.rawValue
+            InputLog.shared.log("call ring: \(d.reason.rawValue) mac=\(d.macRings) here=\(l.ui.ringingHere) picked=\(l.picked.map(String.init) ?? "?") focus=\(focus) " +
+                "proximity=\(i.proximity) macIdle=\(i.macIdle.map { String(format: "%.0fs", $0) } ?? "?")")
+        }
     }
 
     /// One ringtone for all phones; a 1 s tick re-checks presence while a call rings.
@@ -368,11 +406,9 @@ import SwiftUI
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     for (phone, l) in self.live where l.ring != nil {
-                        let before = l.ring?.decision
                         _ = l.ring?.update(self.inputs(phone))
-                        // A Focus switched on or off while it rings counts as a change too.
-                        let wanted = (l.ring?.decision.macRings ?? false) && !MacFocus.isOn
-                        if l.ring?.decision != before || l.ui.ringingHere != wanted { self.applyRing(l, phone: phone) }
+                        // Every second: a Focus switched on or off, or the claim to the phone changed.
+                        self.applyRing(l, phone: phone)
                     }
                     self.updateRinger()
                 }
