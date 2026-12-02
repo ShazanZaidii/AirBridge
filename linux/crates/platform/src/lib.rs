@@ -6,10 +6,12 @@
 //! - [`autostart`]: start at login (freedesktop autostart)
 //! - [`firewall`]: open AirBridge's ports in firewalld or ufw through polkit
 //! - [`capture`]: grabbing the screen for sharing (X11, and the ScreenCast portal with PipeWire on Wayland)
+//! - [`desktop`]: what the shortcut buttons mean on GNOME, KDE, Xfce, Cinnamon and MATE
 //! - [`input`]: injecting pointer and keyboard input (XTest on X11, the RemoteDesktop portal on Wayland)
 
 pub mod autostart;
 pub mod capture;
+pub mod desktop;
 pub mod clipboard;
 pub mod firewall;
 pub mod input;
