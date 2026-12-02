@@ -29,6 +29,7 @@ qrcode.workspace = true
 # The tray icon (StatusNotifierItem over D-Bus: KDE, Xfce, Cinnamon, Ubuntu's GNOME…).
 ksni = { version = "0.3", features = ["blocking"] }
 png = "0.17"
+raw-window-handle = "0.6"
 
 [dev-dependencies]
 tempfile.workspace = true

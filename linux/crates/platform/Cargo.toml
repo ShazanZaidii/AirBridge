@@ -16,6 +16,9 @@ tokio.workspace = true
 # PipeWire exists only on Linux; the rest of the crate also builds on a Mac for its tests.
 [target.'cfg(target_os = "linux")'.dependencies]
 pipewire.workspace = true
+wayland-client.workspace = true
+wayland-backend.workspace = true
+wayland-protocols.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
