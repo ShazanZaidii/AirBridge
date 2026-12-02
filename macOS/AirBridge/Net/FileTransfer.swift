@@ -109,7 +109,7 @@ nonisolated final class TransferService: @unchecked Sendable {
             self?.incoming[id] = nil
         }
         incoming[id] = t
-        session.send(["t": "xfer_accept", "id": Int(id), "window": Proto.defaultWindow])
+        session.send(["t": "xfer_accept", "id": Int(id), "window": Proto.receiveWindow])
         t.reportProgress(force: true)
     }
 }
@@ -172,7 +172,7 @@ nonisolated final class IncomingTransfer: @unchecked Sendable {
         }
         queuedBytes += len
         // The sender may not exceed the window; acks follow disk writes, so this bounds memory.
-        if queuedBytes - writtenBytes > Int64(Proto.defaultWindow + 2 * Proto.chunkSize) {
+        if queuedBytes - writtenBytes > Int64(Proto.receiveWindow + 2 * Proto.chunkSize) {
             abort(notifyPeer: "error", message: "Sender exceeded flow-control window")
             return
         }
