@@ -25,7 +25,7 @@ AirBridge is an independent project and is not affiliated with Apple. The Apple 
 | Android | `android/` | Released (see Releases) | Android 8.0 or newer |
 | macOS | `macOS/` | Released (see Releases) | A Mac with Apple silicon, macOS 26.1 or newer |
 | Windows | `windows/` | Released, still new (see Releases) | Windows 10 (version 2004) or Windows 11, 64-bit |
-| Linux | `linux/` | Not started | |
+| Linux | `linux/` | In development | Any distribution, X11 or Wayland |
 | iOS | `iOS/` | Not started | |
 
 ## What it does
@@ -97,7 +97,7 @@ Pairing is explicit, and all traffic between paired devices is encrypted. The ap
 Android 8.0 or newer. For the Mac source, macOS 26.1 or newer. For Windows, Windows 10 version 2004 or Windows 11.
 
 **Does it work on Windows, Linux and iOS?**
-The Windows source is in this repo and has no release yet. Linux and iOS are not started. iOS is uncertain, because the app relies on permissions that iOS restricts.
+Windows is released. Linux is in development (Rust, in `linux/`). iOS is not started. iOS is uncertain, because the app relies on permissions that iOS restricts.
 
 **Will remote control interfere with my banking apps?**
 AirBridge switches its accessibility services off while a banking or payment app is open, so they never run in front of a payment.
@@ -155,14 +155,15 @@ Where AirBridge comes out behind:
 
 ## How it works
 
-Each app announces itself on the local network as `_airbridge._tcp`. Paired devices connect to each other over WebSocket and exchange small JSON messages, plus binary chunks for file data. Every message after the handshake travels inside an encrypted envelope. All three apps follow the same written specification, [docs/protocol.md](docs/protocol.md), which is also the place to start if you want to build the Linux or iOS app. [docs/airweb.md](docs/airweb.md) describes AirWeb.
+Each app announces itself on the local network as `_airbridge._tcp`. Paired devices connect to each other over WebSocket and exchange small JSON messages, plus binary chunks for file data. Every message after the handshake travels inside an encrypted envelope. Every app follows the same written specification, [docs/protocol.md](docs/protocol.md), which is also the place to start if you want to build the iOS app. [docs/airweb.md](docs/airweb.md) describes AirWeb.
 
 ## What is in this repo
 
 - `android/` the Android app (Kotlin, Jetpack Compose)
 - `macOS/` the Mac app (Swift, SwiftUI)
 - `windows/` the Windows app (C#, WPF)
-- `linux/` and `iOS/` not started yet
+- `linux/` the Linux app, in development (Rust, Slint)
+- `iOS/` not started yet
 - `docs/` the protocol every app speaks, the AirWeb page description and the shared test files
 
 Bug reports, ideas and pull requests are welcome in [Issues](https://github.com/ShazanZaidii/AirBridge/issues). AirBridge is licensed under the [GNU AGPL v3](LICENSE.md).
@@ -183,7 +184,7 @@ Also, NO DATA IS COLLECTED. The source code is completely opensource and you are
 
 The Windows version is here now, in the `windows/` folder. It sat on my drive in a different city for a while, which is why it took so long. The build will show up in the releases tab once I publish it :) 
 
-Also yes, the Linux support is coming soon. But i cant promise about the iOS support as the app needs several "Trust me bro" permissions.. haha, such as - Accessibility to control device remotely, Clipboard access to actually share clipboard data, Draw over other apps and all. But yeah i will give it a shot.
+Also yes, the Linux app is in development now. But i cant promise about the iOS support as the app needs several "Trust me bro" permissions.. haha, such as - Accessibility to control device remotely, Clipboard access to actually share clipboard data, Draw over other apps and all. But yeah i will give it a shot.
 
 The android and macOS release can be found in the releases tab.
 
