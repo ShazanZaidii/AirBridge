@@ -150,6 +150,7 @@ namespace AirBridge.Phone
             Action onChange = () => ScheduleRebuild();
             PhoneNotifHub.Changed += onChange;
             AirBridge.Drop.TransferHud.CardsChanged += onChange;
+            CallWindow.BackgroundChanged += onChange;
             _backgroundTick.Tick += (_, _) => FillBackground();
             _backgroundTick.Start();
             _swipeTimer.Tick += (_, _) => { var o = _swipe.Tick(DateTime.UtcNow); if (o != SwipeTracker.Outcome.None) Finish(o); };
@@ -157,6 +158,7 @@ namespace AirBridge.Phone
             {
                 PhoneNotifHub.Changed -= onChange;
                 AirBridge.Drop.TransferHud.CardsChanged -= onChange;
+                CallWindow.BackgroundChanged -= onChange;
                 _backgroundTick.Stop();
                 _swipeTimer.Stop();
                 PhoneNotifHub.ClearError();
@@ -307,12 +309,35 @@ namespace AirBridge.Phone
         private void FillBackground()
         {
             var cards = AirBridge.Drop.TransferHud.Backgrounded;
+            var calls = CallWindow.Backgrounded;
             _background.Children.Clear();
-            if (cards.Count == 0) return;
+            if (cards.Count == 0 && calls.Count == 0) return;
             var stack = new StackPanel();
             var eyebrow = Ui.Text("IN THE BACKGROUND", "AB.Text.Caption", 11, FontWeights.SemiBold);
             eyebrow.Margin = new Thickness(14, 12, 14, 6);
             stack.Children.Add(eyebrow);
+            foreach (var call in calls)
+            {
+                stack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)) });
+                string state = call.State switch
+                {
+                    PhoneCallState.Ringing => "Ringing",
+                    PhoneCallState.Held => "On hold",
+                    _ when call.Since is DateTimeOffset since => CallerText.Duration(DateTimeOffset.Now - since),
+                    _ => "On a call",
+                };
+                var row = new StackPanel { Margin = new Thickness(14, 9, 14, 9) };
+                var title = Ui.Text(call.Caller, "AB.Text", 12.5, FontWeights.Medium);
+                title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+                row.Children.Add(title);
+                row.Children.Add(Faint($"{state} · {PhoneNotifHub.PhoneName(call.PhoneId)}"));
+                var hit = new Border { Background = Brushes.Transparent, Child = row, Cursor = Cursors.Hand, ToolTip = "Show the call" };
+                System.Windows.Automation.AutomationProperties.SetName(hit, $"Call with {call.Caller}. Show the call");
+                string phone = call.PhoneId;
+                hit.MouseLeftButtonDown += (_, e) => e.Handled = true;
+                hit.MouseLeftButtonUp += (_, e) => { e.Handled = true; CallWindow.ShowCall(phone); Close(); };
+                stack.Children.Add(hit);
+            }
             foreach (var c in cards)
             {
                 stack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)) });
