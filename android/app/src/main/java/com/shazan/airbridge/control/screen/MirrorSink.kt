@@ -28,7 +28,7 @@ data class MirrorStats(val fps: Int = 0, val lastFrameAt: Long = 0L, val decoder
 /**
  * Screen-mirror sink (§8.7): asks a `mirror_source` for a stream, decodes `0x03` video frames with
  * [MediaCodec] (async, low-latency) straight to a [Surface], renders only the newest decoded frame,
- * acks every 10 received frames or 500 ms and asks for keyframes on decoder start / loss / reset.
+ * acks every received frame (or every 500 ms) and asks for keyframes on decoder start / loss / reset.
  * Annex-B input is fed whole (SEI and other non-VCL units included); parameter sets are also
  * extracted from the first keyframe into csd-0/csd-1 for decoders that want them at configure.
  *
@@ -44,8 +44,11 @@ class MirrorSink {
         const val MAX_W = 1920
         const val MAX_H = 1200
         const val FPS = 60
-        const val BITRATE = 8_000_000
-        private const val ACK_EVERY = 10
+        /** 30 Mbit/s: a computer's screen playing 1080p60 video needs room; Wi-Fi carries it easily. */
+        const val BITRATE = 30_000_000
+        /** Every frame (§8.7 `ackEvery`): acks every 10th frame let the source's 12-frame window fill each cycle, so it
+         *  skipped frames in bursts during video. One small message per frame keeps the window an honest measure of lag. */
+        private const val ACK_EVERY = 1
         private const val ACK_MAX_GAP_MS = 500L
         private const val KEY_THROTTLE_MS = 500L
         private const val MAX_BACKLOG = 6
@@ -148,6 +151,7 @@ class MirrorSink {
                 .put("maxH", maxH.coerceIn(160, MAX_H))
                 .put("fps", FPS)
                 .put("bitrate", BITRATE)
+                .put("ackEvery", ACK_EVERY)
             PeerBus.send(peer, msg)
             h.removeCallbacks(infoTimeout)
             h.postDelayed(infoTimeout, INFO_TIMEOUT_MS)
