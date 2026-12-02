@@ -457,11 +457,13 @@ class TrackpadActivity : ComponentActivity() {
                                     // Full screen: the picture as large as it can be at its own shape first. Only the room
                                     // left beside it is used: shortcut rails when it is wide enough, else a small pill.
                                     val bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin
-                                    val pw = minOf(maxWidth, (maxHeight - bottom) * aspect)
+                                    // A thin margin at the top too: a touch at the very edge can start the notification shade.
+                                    val top = Tp.TopMargin
+                                    val pw = minOf(maxWidth, (maxHeight - bottom - top) * aspect)
                                     val ph = pw / aspect
                                     val side = (maxWidth - pw) / 2
                                     val rails = side >= 64.dp
-                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
+                                    Row(Modifier.fillMaxSize().padding(top = top), horizontalArrangement = Arrangement.Center) {
                                         if (rails) ShortcutRail(left, side.coerceAtMost(112.dp), active != null, onShortcut, active = activeTiles)
                                         picture(Modifier.width(pw).height(ph))
                                         if (rails) ShortcutRail(right + exitFullTile, side.coerceAtMost(112.dp), active != null, onShortcut, active = activeTiles)
