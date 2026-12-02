@@ -76,6 +76,8 @@ data class Shortcut(val action: String, val label: String, val icon: ImageVector
 
 /** Not sent to the computer: shows / hides the phone's full keyboard over the mirrored screen. */
 const val KEYBOARD_TOGGLE = "@keyboard"
+/** Full-screen Screen mode's tile that leaves full screen (handled on the phone, never sent). */
+const val EXIT_FULL = "@exit_full"
 
 /**
  * The two shortcut groups shown in the empty bands beside the mirrored screen: the keyboard toggle

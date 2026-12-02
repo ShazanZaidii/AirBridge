@@ -397,6 +397,7 @@
     <string name="tp_show_kb">கீபோர்டைக் காட்டு</string>
     <string name="tp_full_screen">முழுத் திரை</string>
     <string name="tp_exit_full_screen">முழுத் திரையிலிருந்து வெளியேறு</string>
+    <string name="tp_exit_full_short">வெளியேறு</string>
     <string name="tp_close">மூடு</string>
     <string name="tp_chip_desc">%1$s. சாதனத்தைத் தேர்ந்தெடுக்கத் தட்டவும்</string>
     <string name="tp_controlling">%1$s-ஐக் கட்டுப்படுத்துகிறது</string>

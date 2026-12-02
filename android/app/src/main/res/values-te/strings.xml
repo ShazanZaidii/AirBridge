@@ -397,6 +397,7 @@
     <string name="tp_show_kb">కీబోర్డ్‌ను చూపించండి</string>
     <string name="tp_full_screen">పూర్తి స్క్రీన్</string>
     <string name="tp_exit_full_screen">పూర్తి స్క్రీన్ నుండి బయటకు</string>
+    <string name="tp_exit_full_short">బయటకు</string>
     <string name="tp_close">మూసివేయండి</string>
     <string name="tp_chip_desc">%1$s. పరికరాన్ని ఎంచుకోవడానికి ట్యాప్ చేయండి</string>
     <string name="tp_controlling">%1$sను నియంత్రిస్తోంది</string>

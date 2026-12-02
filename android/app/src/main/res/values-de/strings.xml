@@ -397,6 +397,7 @@
     <string name="tp_show_kb">Tastatur einblenden</string>
     <string name="tp_full_screen">Vollbild</string>
     <string name="tp_exit_full_screen">Vollbild beenden</string>
+    <string name="tp_exit_full_short">Beenden</string>
     <string name="tp_close">Schließen</string>
     <string name="tp_chip_desc">%1$s. Tippen, um ein Gerät auszuwählen</string>
     <string name="tp_controlling">Steuert %1$s</string>
