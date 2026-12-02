@@ -75,11 +75,11 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         crate::instance::listen(move || crate::tray::show(&weak));
     }
     #[cfg(not(target_os = "linux"))]
-    let tray = false;
+    let tray = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
         let weak = window.as_weak();
         window.window().on_close_requested(move || {
-            if tray {
+            if tray.load(std::sync::atomic::Ordering::Relaxed) {
                 return slint::CloseRequestResponse::HideWindow;
             }
             if let Some(w) = weak.upgrade() {
