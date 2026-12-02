@@ -820,8 +820,8 @@ phone→computer {"t":"adb_wifi_state","dev":true,"wifi":false,"sdk":35,"opened"
 ### 8.10 Mirror without asking
 
 Android asks before every screen share (§8.7) unless the app holds the `PROJECT_MEDIA` app-op, which only a shell
-(adb) can grant. A computer that can run adb on the phone (one set up for Pro mirroring, §8.9) advertises
-`mirror_trust` and grants it when the phone asks:
+(adb) can grant. A computer that can run adb on the phone advertises `mirror_trust` and grants it when the phone asks:
+a Mac over its Pro mirroring link (§8.9), a Windows PC with platform-tools installed over USB debugging.
 
 ```json
 {"t":"mirror_trust","op":"grant","pkg":"com.shazan.airbridge"}      // phone → computer ("revoke" undoes it)
@@ -829,7 +829,8 @@ Android asks before every screen share (§8.7) unless the app holds the `PROJECT
 {"t":"mirror_trust_result","op":"grant","ok":false,"why":"setup","msg":"Finish setting up Pro mirroring…"}
 ```
 
-- `why`: `setup` = not set up for Pro mirroring yet (the computer opens its setup and grants by itself once paired),
+- `why`: `setup` = not set up yet (a Mac opens its Pro mirroring setup; a Windows PC asks for the phone on USB and
+  keeps watching for two minutes; either grants by itself once it can reach the phone),
   `unreachable` = adb couldn't reach the phone (Wireless debugging off, other network), `failed` = the command ran
   but the app-op isn't allowed. `msg` is a sentence the phone may show.
 - The computer runs `appops set <pkg> PROJECT_MEDIA allow` (`default` for revoke) and only for AirBridge's own
