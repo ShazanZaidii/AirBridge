@@ -37,6 +37,12 @@ internal object Tp {
 
     val TouchTarget = 48.dp
     val BarHeight = 56.dp
+    /** Screen mode: slimmer, so the mirrored picture is as tall as it can be. */
+    val BarHeightScreen = 44.dp
+    /** Screen mode: kept free above the bottom edge, so a drag near it isn't taken as Android's swipe-home. */
+    val SwipeMargin = 16.dp
+    /** Full screen: kept free below the top edge, where a touch can start the notification shade. */
+    val TopMargin = 10.dp
     val Radius = 12.dp
 }
 

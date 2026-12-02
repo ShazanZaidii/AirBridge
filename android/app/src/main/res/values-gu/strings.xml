@@ -395,6 +395,9 @@
     <string name="tp_natural_desc">નેચરલ સ્ક્રોલિંગ</string>
     <string name="tp_hide_kb">કીબોર્ડ છુપાવો</string>
     <string name="tp_show_kb">કીબોર્ડ બતાવો</string>
+    <string name="tp_full_screen">પૂર્ણ સ્ક્રીન</string>
+    <string name="tp_exit_full_screen">પૂર્ણ સ્ક્રીનમાંથી બહાર</string>
+    <string name="tp_exit_full_short">બહાર</string>
     <string name="tp_close">બંધ કરો</string>
     <string name="tp_chip_desc">%1$s. ડિવાઇસ પસંદ કરવા ટૅપ કરો</string>
     <string name="tp_controlling">%1$s નિયંત્રિત કરી રહ્યાં છીએ</string>

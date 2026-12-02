@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -347,11 +348,14 @@ fun RemoteKeyboard(
     val phone = platform == "android"
     val l = remember(platform) {
         when (platform) {
-            "windows", "linux" -> Labels("" to "ctrl", "" to "alt", "⊞" to "win", "backspace", "enter")
+            "windows" -> Labels("" to "ctrl", "" to "alt", "⊞" to "win", "backspace", "enter")
+            "linux" -> Labels("" to "ctrl", "" to "alt", "" to "super", "backspace", "enter")
             else -> Labels("⌃" to "control", "⌥" to "option", "⌘" to "command", "delete", "return")
         }
     }
     val c = controller
+    // A PC keyboard's top row is F1–F12 first (the media actions are Mac-shaped); the switch still flips it.
+    LaunchedEffect(platform) { c.fKeysMode = !mac && !phone }
 
     BoxWithConstraints(modifier.background(Tp.KeyboardBg).padding(horizontal = PAD_H.dp, vertical = PAD_V.dp)) {
     val dense = (maxHeight - (GAP * 5).dp) / 6 < DENSE_ROW

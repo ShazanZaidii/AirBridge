@@ -3,7 +3,8 @@
 //! - `airbridge`: the window (Slint) with the service running behind it.
 //! - `airbridge --headless`: no window; prints the pairing link and refuses numeric pairing (nobody to ask).
 //! - `--background`: started at login; the window opens without the first-run guide.
-//! - `--addr <ip>`: the address to put in the pairing link (else devices find this one over mDNS).
+//! - `--addr <ip>`, `--link-port <port>`: the address and port to put in the pairing link, when other devices reach
+//!   this computer through forwarding (a VM, a router); by default the link names the port this computer listens on.
 
 mod clip;
 mod control;
@@ -19,7 +20,8 @@ use tokio::sync::mpsc;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let addr = args.iter().position(|a| a == "--addr").and_then(|i| args.get(i + 1)).cloned();
+    let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let addr = service::LinkHint { addr: arg("--addr"), port: arg("--link-port").and_then(|p| p.parse().ok()) };
     if args.iter().any(|a| a == "--headless") {
         headless(addr);
     } else if let Err(e) = ui::run(addr, args.iter().any(|a| a == "--background")) {
@@ -28,7 +30,7 @@ fn main() {
     }
 }
 
-fn headless(addr: Option<String>) {
+fn headless(addr: service::LinkHint) {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (tx, rx) = mpsc::unbounded_channel::<Command>();
     let notify = move |n: Notice| match n {

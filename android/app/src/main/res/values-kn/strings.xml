@@ -395,6 +395,9 @@
     <string name="tp_natural_desc">ನ್ಯಾಚುರಲ್ ಸ್ಕ್ರಾಲಿಂಗ್</string>
     <string name="tp_hide_kb">ಕೀಬೋರ್ಡ್ ಮರೆಮಾಡಿ</string>
     <string name="tp_show_kb">ಕೀಬೋರ್ಡ್ ತೋರಿಸಿ</string>
+    <string name="tp_full_screen">ಪೂರ್ಣ ಪರದೆ</string>
+    <string name="tp_exit_full_screen">ಪೂರ್ಣ ಪರದೆಯಿಂದ ಹೊರಬನ್ನಿ</string>
+    <string name="tp_exit_full_short">ಹೊರಗೆ</string>
     <string name="tp_close">ಮುಚ್ಚಿ</string>
     <string name="tp_chip_desc">%1$s. ಸಾಧನ ಆಯ್ಕೆಮಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ</string>
     <string name="tp_controlling">%1$s ಅನ್ನು ನಿಯಂತ್ರಿಸಲಾಗುತ್ತಿದೆ</string>

@@ -17,12 +17,26 @@ pub enum Input {
     /// Content motion: + dy = content up (wheel down). `px` = trackpad pixels, else notches.
     Scroll { dx: f64, dy: f64, px: bool },
     Key { code: u16, down: bool },
+    /// Wait this long before the next input (lets the desktop see the pointer arrive before a press, and a press
+    /// last as long as a real one).
+    Pause { ms: u64 },
 }
+
+/// After moving the pointer, before pressing: toolkits only take a press on a widget the pointer has entered.
+pub const SETTLE_MS: u64 = 12;
+/// How long a click's button stays down, like a real mouse click.
+pub const PRESS_MS: u64 = 25;
+/// A second click this soon and this close to the first lands exactly on the first (desktops only count a
+/// double-click within a few pixels; a finger's second tap is never that precise).
+pub const DOUBLE_MS: u64 = 600;
+pub const DOUBLE_PX: f64 = 120.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Do {
     Inject(Input),
     Send { peer: String, msg: Value },
+    /// A §8.5 action by name: what it means depends on the desktop (`platform::desktop`).
+    Action(String),
     /// The status line changed: `Some(name)` = being controlled by that device.
     Status(Option<String>),
 }
@@ -80,11 +94,13 @@ pub struct Target {
     keys: Vec<u16>,
     buttons: Vec<u16>,
     busy_told: Vec<(String, u64)>,
+    /// Where and when the last click happened (for double-clicks).
+    last_click: Option<((f64, f64), u64)>,
 }
 
 impl Target {
     pub fn new(screen: Option<(f64, f64)>) -> Target {
-        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], busy_told: vec![] }
+        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], busy_told: vec![], last_click: None }
     }
 
     pub fn holder(&self) -> Option<&str> {
@@ -159,7 +175,7 @@ impl Target {
                         out.push(Do::Status(Some(name.into())));
                     }
                 }
-                out.extend(self.input(peer, t, m));
+                out.extend(self.input(peer, t, m, now));
                 out
             }
             _ => vec![],
@@ -175,7 +191,7 @@ impl Target {
         true
     }
 
-    fn input(&mut self, peer: &str, t: &str, m: &Value) -> Vec<Do> {
+    fn input(&mut self, peer: &str, t: &str, m: &Value, now: u64) -> Vec<Do> {
         let f = |k: &str| m.get(k).and_then(|v| v.as_f64());
         match t {
             "ptr_move" => {
@@ -213,18 +229,39 @@ impl Target {
             "ptr_scroll" => vec![Do::Inject(Input::Scroll { dx: f("dx").unwrap_or(0.0), dy: f("dy").unwrap_or(0.0), px: m.b("px").unwrap_or(false) })],
             "ptr_btn" => {
                 let (Some(code), Some(down)) = (m.u("b").and_then(keys::button), m.b("down")) else { return vec![] };
+                let mut out = Vec::new();
                 if down {
                     if !self.buttons.contains(&code) {
                         self.buttons.push(code);
                     }
+                    out.push(Do::Inject(Input::Pause { ms: SETTLE_MS }));
                 } else {
                     self.buttons.retain(|c| *c != code);
                 }
-                vec![Do::Inject(Input::Button { code, down })]
+                out.push(Do::Inject(Input::Button { code, down }));
+                out
             }
             "ptr_click" => {
                 let Some(code) = keys::button(m.u("b").unwrap_or(0)) else { return vec![] };
-                vec![Do::Inject(Input::Button { code, down: true }), Do::Inject(Input::Button { code, down: false })]
+                let mut out = Vec::new();
+                // The second click of a double lands where the first did.
+                if m.u("n").unwrap_or(1) >= 2 {
+                    if let Some((at, when)) = self.last_click {
+                        let near = ((at.0 - self.pos.0).powi(2) + (at.1 - self.pos.1).powi(2)).sqrt() <= DOUBLE_PX;
+                        if near && now.saturating_sub(when) <= DOUBLE_MS && self.screen.is_some() {
+                            self.pos = at;
+                            out.push(Do::Inject(Input::Warp { x: at.0, y: at.1 }));
+                        }
+                    }
+                }
+                self.last_click = Some((self.pos, now));
+                out.extend([
+                    Do::Inject(Input::Pause { ms: SETTLE_MS }),
+                    Do::Inject(Input::Button { code, down: true }),
+                    Do::Inject(Input::Pause { ms: PRESS_MS }),
+                    Do::Inject(Input::Button { code, down: false }),
+                ]);
+                out
             }
             "key" => {
                 let (Some(code), Some(down)) = (m.u("hid").and_then(|h| keys::hid_to_evdev(h as u32)), m.b("down")) else { return vec![] };
@@ -237,7 +274,7 @@ impl Target {
                 }
                 vec![Do::Inject(Input::Key { code, down })]
             }
-            "action" => action(m.s("name").unwrap_or("")),
+            "action" => m.s("name").map(|n| vec![Do::Action(n.to_string())]).unwrap_or_default(),
             _ => vec![],
         }
     }
@@ -257,36 +294,6 @@ impl Target {
     /// The holder's session ended.
     pub fn peer_gone(&mut self, peer: &str) -> Vec<Do> {
         if self.holder() == Some(peer) { self.end_lease() } else { vec![] }
-    }
-}
-
-/// §8.5 actions this computer can do, as key presses (desktops differ; these are the common shortcuts).
-fn action(name: &str) -> Vec<Do> {
-    const SUPER: u16 = 125;
-    const CTRL: u16 = 29;
-    let chord = |codes: &[u16]| -> Vec<Do> {
-        let mut v: Vec<Do> = codes.iter().map(|&c| Do::Inject(Input::Key { code: c, down: true })).collect();
-        v.extend(codes.iter().rev().map(|&c| Do::Inject(Input::Key { code: c, down: false })));
-        v
-    };
-    match name {
-        "vol_up" => chord(&[115]),
-        "vol_down" => chord(&[114]),
-        "vol_mute" => chord(&[113]),
-        "media_play_pause" => chord(&[164]),
-        "media_next" => chord(&[163]),
-        "media_prev" => chord(&[165]),
-        "brightness_up" => chord(&[225]),
-        "brightness_down" => chord(&[224]),
-        "mission_control" | "app_expose" | "app_drawer" => chord(&[SUPER]),
-        "show_desktop" => chord(&[SUPER, 32]), // Super+D
-        "lock" => chord(&[SUPER, 38]),         // Super+L
-        "copy" => chord(&[CTRL, 46]),
-        "paste" => chord(&[CTRL, 47]),
-        "zoom_in" => chord(&[CTRL, 13]),
-        "zoom_out" => chord(&[CTRL, 12]),
-        "screenshot" => chord(&[99]),
-        _ => vec![],
     }
 }
 
@@ -332,10 +339,25 @@ mod tests {
         t.on_message("mac", "Mac", &json!({"t":"ctl_enter","edge":"right","rel":0.5}), 0);
         let d = t.on_message("mac", "Mac", &json!({"t":"key","hid":0xE1,"down":true,"mods":1}), 1);
         assert_eq!(injects(&d), vec![Input::Key { code: 42, down: true }]);
-        t.on_message("mac", "Mac", &json!({"t":"ptr_btn","b":0,"down":true}), 2);
+        let d = t.on_message("mac", "Mac", &json!({"t":"ptr_btn","b":0,"down":true}), 2);
+        assert_eq!(injects(&d), vec![Input::Pause { ms: SETTLE_MS }, Input::Button { code: keys::BTN_LEFT, down: true }], "a press waits for the pointer to arrive");
         let d = t.on_message("mac", "Mac", &json!({"t":"ctl_leave"}), 3);
         assert_eq!(injects(&d), vec![Input::Key { code: 42, down: false }, Input::Button { code: keys::BTN_LEFT, down: false }]);
         assert!(d.contains(&Do::Status(None)));
+    }
+
+    #[test]
+    fn a_double_tap_lands_on_the_first_spot() {
+        let mut t = Target::new(Some((1920.0, 1080.0)));
+        t.on_message("p", "P", &json!({"t":"ptr_abs","x":0.5,"y":0.5}), 0);
+        t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":1}), 0);
+        t.on_message("p", "P", &json!({"t":"ptr_abs","x":0.52,"y":0.51}), 200); // the finger lands ~40 px off
+        let d = t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":2}), 210);
+        assert_eq!(injects(&d)[0], Input::Warp { x: 959.5, y: 539.5 }, "back to the first click");
+        // Far away or late: a new click where it is.
+        t.on_message("p", "P", &json!({"t":"ptr_abs","x":0.9,"y":0.9}), 300);
+        let d = t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":2}), 310);
+        assert!(!injects(&d).iter().any(|i| matches!(i, Input::Warp { .. })));
     }
 
     #[test]
@@ -365,14 +387,21 @@ mod tests {
     fn clicks_scroll_actions_and_gone() {
         let mut t = Target::new(Some((1000.0, 800.0)));
         let d = t.on_message("p", "P", &json!({"t":"ptr_click","b":1,"n":1}), 0);
-        assert_eq!(injects(&d), vec![Input::Button { code: keys::BTN_RIGHT, down: true }, Input::Button { code: keys::BTN_RIGHT, down: false }]);
+        assert_eq!(
+            injects(&d),
+            vec![
+                Input::Pause { ms: SETTLE_MS },
+                Input::Button { code: keys::BTN_RIGHT, down: true },
+                Input::Pause { ms: PRESS_MS },
+                Input::Button { code: keys::BTN_RIGHT, down: false }
+            ]
+        );
         let d = t.on_message("p", "P", &json!({"t":"ptr_scroll","dx":0,"dy":-12,"px":true}), 1);
         assert_eq!(injects(&d), vec![Input::Scroll { dx: 0.0, dy: -12.0, px: true }]);
         let d = t.on_message("p", "P", &json!({"t":"ptr_abs","x":0.5,"y":1.0}), 2);
         assert_eq!(injects(&d), vec![Input::Warp { x: 499.5, y: 799.0 }]);
         let d = t.on_message("p", "P", &json!({"t":"action","name":"copy"}), 3);
-        assert_eq!(injects(&d).len(), 4, "Ctrl+C down and up");
-        assert!(t.on_message("p", "P", &json!({"t":"action","name":"unknown_thing"}), 4).iter().all(|d| !matches!(d, Do::Inject(_))));
+        assert!(d.contains(&Do::Action("copy".into())), "the desktop decides what an action means");
         t.on_message("p", "P", &json!({"t":"key","hid":4,"down":true}), 5);
         let d = t.peer_gone("p");
         assert_eq!(injects(&d), vec![Input::Key { code: 30, down: false }]);

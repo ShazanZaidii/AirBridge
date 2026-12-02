@@ -76,6 +76,8 @@ data class Shortcut(val action: String, val label: String, val icon: ImageVector
 
 /** Not sent to the computer: shows / hides the phone's full keyboard over the mirrored screen. */
 const val KEYBOARD_TOGGLE = "@keyboard"
+/** Full-screen Screen mode's tile that leaves full screen (handled on the phone, never sent). */
+const val EXIT_FULL = "@exit_full"
 
 /**
  * The two shortcut groups shown in the empty bands beside the mirrored screen: the keyboard toggle
@@ -100,6 +102,15 @@ object ScreenShortcuts {
             Shortcut("desktop_right", t(com.shazan.airbridge.R.string.ss_desktop), Icons.Outlined.KeyboardDoubleArrowRight, t(com.shazan.airbridge.R.string.ss_next_desktop_d)),
             Shortcut("app_drawer", t(com.shazan.airbridge.R.string.ss_start), Icons.Outlined.Apps, t(com.shazan.airbridge.R.string.ss_start_menu_d)),
         )
+        // Linux desktops: the overview (Super), switching windows and workspaces, the app grid.
+        "linux" -> listOf(
+            Shortcut(KEYBOARD_TOGGLE, t(com.shazan.airbridge.R.string.ss_keyboard), Icons.Outlined.Keyboard, t(com.shazan.airbridge.R.string.ss_show_or_hide_the_keyboard_d)),
+            Shortcut("mission_control", t(com.shazan.airbridge.R.string.ss_windows), Icons.Outlined.SpaceDashboard),
+            Shortcut("app_expose", t(com.shazan.airbridge.R.string.ss_switch), Icons.Outlined.FilterNone, t(com.shazan.airbridge.R.string.ss_switch_windows_d)),
+            Shortcut("desktop_left", t(com.shazan.airbridge.R.string.ss_desktop), Icons.Outlined.KeyboardDoubleArrowLeft, t(com.shazan.airbridge.R.string.ss_previous_desktop_d)),
+            Shortcut("desktop_right", t(com.shazan.airbridge.R.string.ss_desktop), Icons.Outlined.KeyboardDoubleArrowRight, t(com.shazan.airbridge.R.string.ss_next_desktop_d)),
+            Shortcut("app_drawer", t(com.shazan.airbridge.R.string.ss_apps), Icons.Outlined.Apps),
+        )
         else -> listOf(
             Shortcut(KEYBOARD_TOGGLE, t(com.shazan.airbridge.R.string.ss_keyboard), Icons.Outlined.Keyboard, t(com.shazan.airbridge.R.string.ss_show_or_hide_the_keyboard_d)),
             Shortcut("mission_control", t(com.shazan.airbridge.R.string.ss_mission), Icons.Outlined.SpaceDashboard, t(com.shazan.airbridge.R.string.ss_mission_control_d)),
@@ -116,6 +127,14 @@ object ScreenShortcuts {
             Shortcut("quick_settings", t(com.shazan.airbridge.R.string.ss_settings), Icons.Outlined.Tune, t(com.shazan.airbridge.R.string.ss_quick_settings_d)),
             Shortcut("vol_up", t(com.shazan.airbridge.R.string.ss_vol_up), Icons.AutoMirrored.Outlined.VolumeUp, t(com.shazan.airbridge.R.string.ss_volume_up_d)),
             Shortcut("vol_down", t(com.shazan.airbridge.R.string.ss_vol_down), Icons.AutoMirrored.Outlined.VolumeDown, t(com.shazan.airbridge.R.string.ss_volume_down_d)),
+            Shortcut("lock", t(com.shazan.airbridge.R.string.ss_lock), Icons.Outlined.Lock, t(com.shazan.airbridge.R.string.ss_lock_screen_d)),
+        )
+        // Linux: search, the desktop's settings / control panel, notifications, screenshot, lock.
+        "linux" -> listOf(
+            Shortcut("spotlight", t(com.shazan.airbridge.R.string.ss_search), Icons.Outlined.Search),
+            Shortcut("quick_settings", t(com.shazan.airbridge.R.string.ss_settings), Icons.Outlined.Tune),
+            Shortcut("notifications", t(com.shazan.airbridge.R.string.ss_alerts), Icons.Outlined.Notifications, t(com.shazan.airbridge.R.string.ss_notifications_d)),
+            Shortcut("screenshot", t(com.shazan.airbridge.R.string.ss_capture), Icons.Outlined.Crop, t(com.shazan.airbridge.R.string.ss_screenshot_d)),
             Shortcut("lock", t(com.shazan.airbridge.R.string.ss_lock), Icons.Outlined.Lock, t(com.shazan.airbridge.R.string.ss_lock_screen_d)),
         )
         "windows" -> listOf(

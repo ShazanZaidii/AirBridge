@@ -32,6 +32,7 @@ impl std::ops::Deref for GuideWindow {
 thread_local! {
     /// The guide, for work that finishes on another thread and comes back to the UI thread.
     static CURRENT: RefCell<Option<GuideWindow>> = const { RefCell::new(None) };
+    static TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
 fn exe() -> String {
@@ -103,12 +104,9 @@ impl GuideWindow {
                 me.draw();
             }
         });
-        // Kept alive with the main window.
-        let keep = RefCell::new(Some(timer));
-        main.window().on_close_requested(move || {
-            keep.borrow_mut().take();
-            slint::CloseRequestResponse::HideWindow
-        });
+        // Lives as long as the app.
+        let _ = main;
+        TIMER.with(|t| *t.borrow_mut() = Some(timer));
     }
 
     fn act(&self) {

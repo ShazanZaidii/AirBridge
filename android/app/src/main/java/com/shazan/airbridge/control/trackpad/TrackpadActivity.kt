@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +53,8 @@ import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardHide
@@ -63,6 +66,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -82,6 +86,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -284,6 +289,8 @@ class TrackpadActivity : ComponentActivity() {
         var natural by remember { mutableStateOf(prefs.getBoolean(PREF_NATURAL, true)) }
         var firm by remember { mutableStateOf(prefs.getBoolean(PREF_FIRM, true)) }
         var screenKeyboard by remember { mutableStateOf(false) }
+        /** Screen mode with no bar and no shortcut rails: the picture as large as the screen allows. */
+        var screenFull by remember { mutableStateOf(false) }
         var showStats by remember { mutableStateOf(false) }
         val gestureLog by com.shazan.airbridge.debug.GestureDebug.enabled.collectAsState()
         LaunchedEffect(Unit) { com.shazan.airbridge.debug.GestureDebug.setEnabled(prefs.getBoolean(com.shazan.airbridge.debug.GestureDebug.PREF_OVERLAY, false)) }
@@ -362,8 +369,9 @@ class TrackpadActivity : ComponentActivity() {
             // Cutout handling: the bar and every surface stay out of the camera band; the keyboard's
             // background runs under it while its keys fill exactly the camera-free width.
             val safeSides = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            val full = mode == Mode.Screen && screenFull
             Column(Modifier.fillMaxSize()) {
-                TopBar(
+                if (!full) TopBar(
                     modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                     desktops = desktops,
                     choices = targetChoices(peers, paired, controlledBy),
@@ -399,6 +407,7 @@ class TrackpadActivity : ComponentActivity() {
                         if (screenKeyboard) keyboard.releaseAll()
                         screenKeyboard = !screenKeyboard
                     },
+                    onToggleFull = { screenFull = true },
                     onClose = { finish() },
                 )
                 Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -417,8 +426,10 @@ class TrackpadActivity : ComponentActivity() {
                             val platform = active?.platform ?: "macos"
                             val left = remember(platform) { ScreenShortcuts.left(platform) }
                             val right = remember(platform) { ScreenShortcuts.right(platform) }
+                            val exitFullTile = remember { listOf(com.shazan.airbridge.control.screen.Shortcut(com.shazan.airbridge.control.screen.EXIT_FULL, getString(R.string.tp_exit_full_short), Icons.Default.FullscreenExit, getString(R.string.tp_exit_full_screen))) }
                             val onShortcut: (String) -> Unit = { a ->
-                                if (a == com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) {
+                                if (a == com.shazan.airbridge.control.screen.EXIT_FULL) screenFull = false
+                                else if (a == com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) {
                                     if (screenKeyboard) keyboard.releaseAll()
                                     screenKeyboard = !screenKeyboard
                                 } else sender.action(a) // logged by the gesture trace
@@ -442,18 +453,47 @@ class TrackpadActivity : ComponentActivity() {
                                     .then(if (screenKeyboard) Modifier.windowInsetsPadding(safeSides.only(WindowInsetsSides.Horizontal)) else Modifier),
                             ) {
                                 val aspect = mirrorInfo?.let { it.w.toFloat() / it.h } ?: (16f / 10f)
-                                if (maxWidth > maxHeight) {
-                                    // The picture is letterboxed left and right: the shortcuts fill those bands.
-                                    val gap = (maxWidth - maxHeight * aspect) / 2
-                                    val railW = gap.coerceIn(76.dp, 112.dp)
-                                    Row(Modifier.fillMaxSize()) {
+                                if (full) {
+                                    // Full screen: the picture as large as it can be at its own shape first. Only the room
+                                    // left beside it is used: shortcut rails when it is wide enough, else a small pill.
+                                    val bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin
+                                    // A thin margin at the top too: a touch at the very edge can start the notification shade.
+                                    val top = Tp.TopMargin
+                                    val pw = minOf(maxWidth, (maxHeight - bottom - top) * aspect)
+                                    val ph = pw / aspect
+                                    val side = (maxWidth - pw) / 2
+                                    val rails = side >= 64.dp
+                                    Row(Modifier.fillMaxSize().padding(top = top), horizontalArrangement = Arrangement.Center) {
+                                        if (rails) ShortcutRail(left, side.coerceAtMost(112.dp), active != null, onShortcut, active = activeTiles)
+                                        picture(Modifier.width(pw).height(ph))
+                                        if (rails) ShortcutRail(right + exitFullTile, side.coerceAtMost(112.dp), active != null, onShortcut, active = activeTiles)
+                                    }
+                                    if (!rails) FullScreenPill(
+                                        screenKeyboard = screenKeyboard,
+                                        vertical = side >= 44.dp,
+                                        onKeyboard = { onShortcut(com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) },
+                                        onExit = { screenFull = false },
+                                        modifier = Modifier.align(if (side >= 44.dp) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp),
+                                    )
+                                } else if (maxWidth > maxHeight) {
+                                    // The picture is letterboxed left and right: the shortcuts fill those bands. It ends
+                                    // above Android's swipe-home strip, so its width comes from the height left above it.
+                                    val pictureH = maxHeight - (if (screenKeyboard) 0.dp else Tp.SwipeMargin)
+                                    // The rails sit right against the picture; any width left over goes to the outer
+                                    // (curved) edges, never to a black band between the rails and the picture.
+                                    val pictureW = minOf(pictureH * aspect, maxWidth - 64.dp * 2)
+                                    val railW = ((maxWidth - pictureW) / 2).coerceIn(64.dp, 112.dp)
+                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
                                         ShortcutRail(left, railW, active != null, onShortcut, active = activeTiles)
-                                        picture(Modifier.weight(1f).fillMaxHeight())
+                                        // A thin margin above the bottom edge, so a drag near it isn't taken as swipe-home
+                                        // (taps there do reach the app).
+                                        picture(Modifier.width(pictureW).fillMaxHeight().padding(bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin))
                                         ShortcutRail(right, railW, active != null, onShortcut, active = activeTiles)
                                     }
                                 } else Column(Modifier.fillMaxSize()) {
                                     picture(Modifier.fillMaxWidth().weight(1f))
-                                    ShortcutStrip(left + right, active != null, onShortcut, active = activeTiles)
+                                    ShortcutStrip(left + right, active != null, onShortcut, active = activeTiles,
+                                        modifier = Modifier.padding(bottom = Tp.SwipeMargin))
                                 }
                             }
                             if (screenKeyboard) KeyboardPanel(active, Modifier.fillMaxWidth().fillMaxHeight(0.5f), safeSides)
@@ -580,6 +620,26 @@ class TrackpadActivity : ComponentActivity() {
         }
     }
 
+    /** Full-screen Screen mode: a small translucent pill to bring the keyboard up or leave full screen. */
+    @Composable
+    private fun FullScreenPill(screenKeyboard: Boolean, vertical: Boolean, onKeyboard: () -> Unit, onExit: () -> Unit, modifier: Modifier) {
+        val content: @Composable () -> Unit = {
+            IconButton(onClick = onKeyboard, modifier = Modifier.size(40.dp)) {
+                Icon(if (screenKeyboard) Icons.Default.KeyboardHide else Icons.Default.Keyboard,
+                    contentDescription = stringResource(if (screenKeyboard) R.string.tp_hide_kb else R.string.tp_show_kb),
+                    tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onExit, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.FullscreenExit, contentDescription = stringResource(R.string.tp_exit_full_screen),
+                    tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+            }
+        }
+        // Stands up in the side space when there is some, else lies along the top corner.
+        val shape = modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f))
+        if (vertical) Column(shape.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
+        else Row(shape.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+    }
+
     /** Non-blocking hint: only its own buttons take touches; the pad around it keeps working. */
     @Composable
     private fun OsGestureBanner(onOpenSettings: () -> Unit, onDontShowAgain: () -> Unit, onDismiss: () -> Unit) {
@@ -671,10 +731,12 @@ class TrackpadActivity : ComponentActivity() {
         onToggleNatural: () -> Unit,
         onToggleFirm: () -> Unit,
         onToggleScreenKeyboard: () -> Unit,
+        onToggleFull: () -> Unit,
         onClose: () -> Unit,
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Tp.Background).then(modifier).height(Tp.BarHeight).padding(horizontal = 8.dp),
+            // Screen mode: a slimmer bar, so the mirrored picture gets the height.
+            Modifier.fillMaxWidth().background(Tp.Background).then(modifier).height(if (mode == Mode.Screen) Tp.BarHeightScreen else Tp.BarHeight).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -691,11 +753,10 @@ class TrackpadActivity : ComponentActivity() {
                     icon = Icons.Default.SwapVert, label = if (compact) null else stringResource(R.string.tp_natural),
                     on = natural, description = stringResource(R.string.tp_natural_desc), onClick = onToggleNatural,
                 )
+                // The keyboard lives on the shortcut rail (and on the full-screen pill), not here twice.
                 Mode.Screen -> ToggleButton(
-                    icon = if (screenKeyboard) Icons.Default.KeyboardHide else Icons.Default.Keyboard,
-                    label = null, on = screenKeyboard,
-                    description = if (screenKeyboard) stringResource(R.string.tp_hide_kb) else stringResource(R.string.tp_show_kb),
-                    onClick = onToggleScreenKeyboard,
+                    icon = Icons.Default.Fullscreen, label = null, on = false,
+                    description = stringResource(R.string.tp_full_screen), onClick = onToggleFull,
                 )
                 Mode.Keyboard -> Unit
             }
