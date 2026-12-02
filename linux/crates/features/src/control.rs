@@ -278,7 +278,13 @@ fn action(name: &str) -> Vec<Do> {
         "media_prev" => chord(&[165]),
         "brightness_up" => chord(&[225]),
         "brightness_down" => chord(&[224]),
-        "mission_control" | "app_expose" | "app_drawer" => chord(&[SUPER]),
+        // The overview / launcher (GNOME Activities, KDE, Xfce's menu) and search are the Super key.
+        "mission_control" | "spotlight" => chord(&[SUPER]),
+        "app_expose" => chord(&[56, 15]),      // Alt+Tab: switch window
+        "app_drawer" => chord(&[SUPER, 30]),   // Super+A: the app grid (GNOME)
+        "desktop_left" => chord(&[CTRL, 56, 105]),  // Ctrl+Alt+Left: workspace on the left
+        "desktop_right" => chord(&[CTRL, 56, 106]), // Ctrl+Alt+Right
+        "notifications" => chord(&[SUPER, 47]), // Super+V: notification list (GNOME)
         "show_desktop" => chord(&[SUPER, 32]), // Super+D
         "lock" => chord(&[SUPER, 38]),         // Super+L
         "copy" => chord(&[CTRL, 46]),

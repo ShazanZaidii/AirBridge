@@ -32,6 +32,10 @@ pub async fn run(mut injector: Option<Injector>, sessions: Sessions, notify: Arc
             m = rx.recv() => match m {
                 None => return,
                 Some(ToControl::Message { peer, name, msg }) => {
+                    // Everything but the stream of moves goes to the log: enough to see what a controller sends.
+                    if let Some(t) = msg.get("t").and_then(|t| t.as_str()).filter(|t| !matches!(*t, "ptr_move" | "ptr_abs" | "ptr_scroll")) {
+                        eprintln!("airbridge: control from {name}: {t}");
+                    }
                     if injector.is_none() {
                         if msg.get("t").and_then(|t| t.as_str()) == Some("ctl_enter") {
                             sessions.send(&peer, serde_json::json!({"t":"ctl_leave","reason":"unavailable"}));
@@ -57,9 +61,15 @@ pub async fn run(mut injector: Option<Injector>, sessions: Sessions, notify: Arc
         for d in todo {
             match d {
                 Do::Send { peer, msg } => {
+                    if msg.get("t").and_then(|t| t.as_str()) == Some("ctl_busy") {
+                        eprintln!("airbridge: busy, told {peer}: {msg}");
+                    }
                     sessions.send(&peer, msg);
                 }
-                Do::Status(s) => notify(Notice::Controlled { by: s }),
+                Do::Status(s) => {
+                    eprintln!("airbridge: {}", s.as_deref().map(|n| format!("controlled by {n}")).unwrap_or_else(|| "control released".into()));
+                    notify(Notice::Controlled { by: s })
+                }
                 Do::Inject(i) => {
                     let Some(inj) = injector.as_mut() else { continue };
                     match i {
