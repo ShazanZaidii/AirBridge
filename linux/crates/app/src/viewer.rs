@@ -118,17 +118,28 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
         // Slint: positive delta-y = content down (wheel up); the protocol: positive dy = scroll down.
         win.on_scroll(move |dx, dy| s(json!({"t":"ptr_scroll","dx":-dx,"dy":-dy,"px":true})));
     }
+    let grab: Rc<std::cell::RefCell<Option<Capture>>> = Rc::default();
+    let wayland_release = Rc::new(std::cell::RefCell::new(CtrlAlt::default()));
     {
         let (s, i) = (send.clone(), input.clone());
+        let (wl_grab, wl_release, wl_win) = (grab.clone(), wayland_release.clone(), win.as_weak());
         win.on_key(move |text, down, repeat| {
             let Some(hid) = keys::hid(&text) else { return };
+            if wl_grab.borrow().as_ref().is_some_and(|c| c.is_wayland()) && wl_release.borrow_mut().key(hid, down) {
+                if let Some(w) = wl_win.upgrade() {
+                    for m in i.borrow_mut().release_all() {
+                        s(m);
+                    }
+                    w.invoke_release_keyboard();
+                }
+                return;
+            }
             let printable = keys::printable(&text);
             for m in i.borrow_mut().key(hid, down, repeat, printable) {
                 s(m);
             }
         });
     }
-    let grab: Rc<std::cell::RefCell<Option<platform::window::KeyboardGrab>>> = Rc::default();
     let suspended = Rc::new(std::cell::Cell::new(false));
     // Full screen on a computer: capture the whole keyboard (when switched on in Settings); Ctrl+Alt gives it back.
     let update_capture = {
@@ -140,6 +151,13 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
             if want && !have {
                 for m in i.borrow_mut().release_all() {
                     s(m);
+                }
+                // Wayland: ask the compositor for the shortcuts; the keys keep coming through the window.
+                #[cfg(target_os = "linux")]
+                if let Some(c) = wayland_inhibit(&w) {
+                    *grab.borrow_mut() = Some(c);
+                    flash(&w, "Keyboard captured: every shortcut goes there. Press Ctrl+Alt to give it back");
+                    return;
                 }
                 let (s2, weak) = (s.clone(), w.as_weak());
                 let mut chords = Input::new_chords(&i.borrow().plat);
@@ -164,10 +182,13 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
                 });
                 match g {
                     Some(g) => {
-                        *grab.borrow_mut() = Some(g);
+                        *grab.borrow_mut() = Some(Capture::X11(g));
                         flash(&w, "Keyboard captured: every shortcut goes there. Press Ctrl+Alt to give it back");
                     }
-                    None => flash(&w, "This desktop doesn't let apps capture the keyboard; shortcuts stay here"),
+                    None => {
+                        eprintln!("airbridge: no keyboard capture on this desktop");
+                        flash(&w, "This desktop doesn't let apps capture the keyboard; shortcuts stay here")
+                    }
                 }
             } else if !want && have {
                 grab.borrow_mut().take();
@@ -227,6 +248,52 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
 }
 
 use std::rc::Rc;
+
+/// How the whole keyboard is held for a full-screen view of a computer.
+enum Capture {
+    /// X11: an active keyboard grab (keys come from the grab, as physical keys).
+    X11(#[allow(dead_code)] platform::window::KeyboardGrab),
+    /// Wayland: the compositor passes its shortcuts to the window (keys keep coming through it).
+    #[cfg(target_os = "linux")]
+    Wayland(#[allow(dead_code)] platform::wayland_keys::ShortcutsInhibit),
+}
+
+impl Capture {
+    fn is_wayland(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return matches!(self, Capture::Wayland(_));
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
+}
+
+/// The compositor's shortcut inhibitor for this window, when it runs on Wayland and the compositor offers it.
+#[cfg(target_os = "linux")]
+fn wayland_inhibit(w: &ViewerWindow) -> Option<Capture> {
+    use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+    let handle = w.window().window_handle();
+    let (win, disp) = match (handle.window_handle(), handle.display_handle()) {
+        (Ok(win), Ok(disp)) => (win.as_raw(), disp.as_raw()),
+        _ => {
+            eprintln!("airbridge: no native window handle for keyboard capture");
+            return None;
+        }
+    };
+    let (RawWindowHandle::Wayland(win), RawDisplayHandle::Wayland(disp)) = (win, disp) else {
+        return None; // X11: the keyboard grab instead
+    };
+    // SAFETY: the window's own live Wayland display and surface; the inhibitor is dropped before the window closes.
+    match unsafe { platform::wayland_keys::ShortcutsInhibit::start(disp.display.as_ptr(), win.surface.as_ptr()) } {
+        Ok(i) => {
+            eprintln!("airbridge: asked the compositor for every shortcut (keyboard-shortcuts-inhibit)");
+            Some(Capture::Wayland(i))
+        }
+        Err(e) => {
+            eprintln!("airbridge: shortcuts stay with the desktop: {e}");
+            None
+        }
+    }
+}
 
 fn flash(w: &ViewerWindow, text: &str) {
     w.set_hint(text.into());

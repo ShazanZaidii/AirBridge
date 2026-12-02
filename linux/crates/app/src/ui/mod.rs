@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 slint::include_modules!();
 
-pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(AppState::default()));
     let (commands, rx) = mpsc::unbounded_channel::<Command>();
@@ -46,6 +46,7 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
 
     let weak = window.as_weak();
     let shared = state.clone();
+    let (show_wanted, commands_for_show) = (show, commands.clone());
     std::thread::Builder::new().name("service".into()).spawn(move || {
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let notify = move |n: Notice| {
@@ -53,6 +54,17 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
             st.apply(&n);
             let snapshot = st.clone();
             drop(st);
+            // --show: that device's screen opens once it is connected and shares it.
+            let open_now = matches!((&n, &show_wanted), (Notice::Ready { id, caps, .. }, Some(want)) if id == want && caps.iter().any(|c| c == "mirror_source"));
+            if open_now {
+                let (c, s) = (commands_for_show.clone(), snapshot.clone());
+                let id = show_wanted.clone().unwrap_or_default();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(d) = s.devices.iter().find(|d| d.id == id) {
+                        crate::viewer::open(&d.id, &d.name, &d.plat, c.clone());
+                    }
+                });
+            }
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {

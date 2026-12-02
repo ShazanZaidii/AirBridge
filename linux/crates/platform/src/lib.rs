@@ -14,6 +14,8 @@ pub mod capture;
 pub mod desktop;
 pub mod launcher;
 pub mod window;
+#[cfg(target_os = "linux")]
+pub mod wayland_keys;
 pub mod clipboard;
 pub mod firewall;
 pub mod input;
