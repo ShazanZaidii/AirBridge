@@ -145,6 +145,7 @@ final class MirrorWindow: NSWindow {
         window = MirrorWindow(contentRect: frame, styleMask: [.borderless, .resizable, .miniaturizable],
                               backing: .buffered, defer: false)
         root = MirrorRootView(frame: frame, model: model)
+        root.computer = computer
         super.init()
 
         window.isReleasedWhenClosed = false
@@ -489,6 +490,8 @@ final class MirrorRootView: NSView {
     private let overlay: PassthroughHostingView<MirrorOverlay>
     private let model: PhoneMirrorModel
     var onRetry: (() -> Void)?
+    /// A computer's screen: square corners apart from a slight window rounding, so nothing of it is cut off.
+    var computer = false
     private var tracking: NSTrackingArea?
     private var hovering = false
     private var hideWork: DispatchWorkItem?
@@ -530,7 +533,8 @@ final class MirrorRootView: NSView {
         let s = model.state
         let short = min(screen.bounds.width, screen.bounds.height)
         let dispShort = CGFloat(min(s.displayW, s.displayH))
-        let r = s.corner > 0 && dispShort > 0 ? CGFloat(s.corner) * short / dispShort : short * 0.1
+        let r = computer ? MirrorGeometry.computerCorner
+            : s.corner > 0 && dispShort > 0 ? CGFloat(s.corner) * short / dispShort : short * 0.1
         screen.setCorner(min(r, short / 4))
         window?.invalidateShadow()
     }
