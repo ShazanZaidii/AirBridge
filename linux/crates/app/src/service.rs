@@ -124,9 +124,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::mirror::is_mirror) => {
                         // §8.7: only a peer that said it shows screens may start one.
-                        let sink = peer_caps.lock().unwrap().get(&peer).is_some_and(|c| c.iter().any(|x| x == caps::MIRROR_SINK));
+                        let (sink, cursor) = peer_caps.lock().unwrap().get(&peer).map_or((false, false), |c| {
+                            (c.iter().any(|x| x == caps::MIRROR_SINK), c.iter().any(|x| x == caps::MIRROR_CURSOR))
+                        });
                         if sink {
-                            let _ = to_mirror.send(crate::mirror::ToMirror::Message { peer, msg });
+                            let _ = to_mirror.send(crate::mirror::ToMirror::Message { peer, msg, cursor });
                         }
                     }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::control::is_control) => {
