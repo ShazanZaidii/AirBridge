@@ -3,6 +3,7 @@
 //! - `airbridge`: the window (Slint) with the service running behind it.
 //! - `airbridge --headless`: no window; prints the pairing link and refuses numeric pairing (nobody to ask).
 //! - `--background`: started at login; the window opens without the first-run guide.
+//! - `--send-to <device id> <file>…`: sends the files with the running AirBridge (scripts, file managers).
 //! - `--show <device id>`: opens that device's screen as soon as it connects (desktop shortcuts, scripts).
 //! - `--addr <ip>`, `--link-port <port>`: the address and port to put in the pairing link, when other devices reach
 //!   this computer through forwarding (a VM, a router); by default the link names the port this computer listens on.
@@ -20,6 +21,7 @@ mod setup;
 mod state;
 mod ui;
 mod viewer;
+mod xfer;
 
 use service::{Command, Notice};
 use tokio::sync::mpsc;
@@ -30,6 +32,15 @@ fn main() {
     let addr = service::LinkHint { addr: arg("--addr"), port: arg("--link-port").and_then(|p| p.parse().ok()) };
     if args.iter().any(|a| a == "--headless") {
         headless(addr);
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(i) = args.iter().position(|a| a == "--send-to") {
+        let (peer, files) = (args.get(i + 1).cloned().unwrap_or_default(), args[i + 2..].to_vec());
+        if !instance::send_files(&peer, &files) {
+            eprintln!("airbridge: AirBridge isn't running; start it first");
+            std::process::exit(1);
+        }
         return;
     }
     // Started again from the app menu: the running AirBridge shows its window.
@@ -59,7 +70,8 @@ fn headless(addr: service::LinkHint) {
         Notice::Ready { name, plat, .. } => println!("Connected: {name} ({plat})"),
         Notice::Closed { id, unpaired } => println!("{id} {}", if unpaired { "unpaired" } else { "disconnected" }),
         Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
-        Notice::PromptDone { .. } | Notice::Forgotten { .. } => {}
+        Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
+        Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}
     };
     if let Err(e) = rt.block_on(service::run(addr, notify, rx)) {
         eprintln!("airbridge: {e}");

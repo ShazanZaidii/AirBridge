@@ -72,6 +72,7 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     win.set_device_name(name.into());
     win.set_computer(computer);
     win.set_aspect(if computer { 1.6 } else { 0.46 });
+    fit_window(&win);
     let (tx, rx) = mpsc::channel();
     with_open(|o| o.insert(peer.to_string(), tx));
     let device = if computer { name.to_string() } else { "the phone".to_string() };
@@ -229,19 +230,63 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
         let s = send.clone();
         win.on_retry(move || s(view::start(1920, 1200)));
     }
-    {
+    // Closing (the bar's button or the desktop): stop the stream, give every key back.
+    let close = {
         let (s, i, p, grab) = (send.clone(), input.clone(), peer.to_string(), grab.clone());
-        win.window().on_close_requested(move || {
+        Rc::new(move || {
             grab.borrow_mut().take();
             for m in i.borrow_mut().release_all() {
                 s(m);
             }
             s(view::stop());
             with_open(|o| o.remove(&p));
-            let p = p.clone();
             WINDOWS.with(|ws| ws.borrow_mut().remove(&p));
+        })
+    };
+    {
+        let c = close.clone();
+        win.window().on_close_requested(move || {
+            c();
             slint::CloseRequestResponse::HideWindow
         });
+        let (c, w) = (close.clone(), win.as_weak());
+        win.on_close_window(move || {
+            c();
+            if let Some(w) = w.upgrade() {
+                let _ = w.hide();
+            }
+        });
+    }
+    {
+        let w = win.as_weak();
+        win.on_minimize(move || {
+            if let Some(w) = w.upgrade() {
+                w.window().set_minimized(true);
+            }
+        });
+        // The bar moves the window (no title bar).
+        let w = win.as_weak();
+        win.on_start_drag(move || {
+            use slint::winit_030::WinitWindowAccessor;
+            if let Some(w) = w.upgrade() {
+                w.window().with_winit_window(|ww| {
+                    let _ = ww.drag_window();
+                });
+            }
+        });
+        // Maximise: a computer goes full screen; a phone grows to the largest size at its own shape, and back.
+        let w = win.as_weak();
+        win.on_maximize(move || {
+            let Some(w) = w.upgrade() else { return };
+            if w.get_computer() {
+                w.invoke_toggle_full();
+            } else {
+                w.set_big(!w.get_big());
+                fit_window(&w);
+            }
+        });
+        let s = send.clone();
+        win.on_action(move |name| s(json!({"t":"action","name":name.as_str()})));
     }
     let _ = win.show();
     WINDOWS.with(|ws| ws.borrow_mut().insert(peer.to_string(), win));
@@ -293,6 +338,28 @@ fn wayland_inhibit(w: &ViewerWindow) -> Option<Capture> {
             None
         }
     }
+}
+
+/// The window at the picture's shape plus the bar: a phone about as tall as a Pixel 9 Pro shows (most of the screen's
+/// height, "big" = all of it), a computer about two thirds of the screen wide. Kept on screen.
+fn fit_window(w: &ViewerWindow) {
+    if w.get_full() {
+        return;
+    }
+    let sf = w.window().scale_factor();
+    let (sw, sh) = platform::window::screen_size().map_or((1920.0, 1080.0), |(x, y)| (x as f32 / sf, y as f32 / sf));
+    let aspect = w.get_aspect().max(0.1);
+    let bar = 46.0;
+    let (pw, ph) = if w.get_computer() {
+        let pw = (sw * 0.66).min(1280.0);
+        let ph = (pw / aspect).min(sh - bar - 80.0);
+        (ph * aspect, ph)
+    } else {
+        let ph = if w.get_big() { sh - bar - 40.0 } else { (sh * 0.8 - bar).min(880.0) };
+        let pw = (ph * aspect).min(sw - 40.0);
+        (pw, pw / aspect)
+    };
+    w.window().set_size(slint::LogicalSize::new(pw.round(), (ph + bar).round()));
 }
 
 fn flash(w: &ViewerWindow, text: &str) {
@@ -466,7 +533,11 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
                                     if let Some(p) = l.lock().unwrap().take() {
                                         let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&p.rgba, p.w, p.h);
                                         w.set_frame(slint::Image::from_rgba8(buf));
-                                        w.set_aspect(p.w as f32 / p.h.max(1) as f32);
+                                        let a = p.w as f32 / p.h.max(1) as f32;
+                                        if (a - w.get_aspect()).abs() > 0.01 {
+                                            w.set_aspect(a);
+                                            fit_window(&w); // first picture, or the phone turned
+                                        }
                                         w.set_streaming(true);
                                     }
                                 });
@@ -501,7 +572,11 @@ fn apply_view(w: &ViewerWindow, v: &View) {
         }
         Phase::Streaming => {
             if v.w > 0 && v.h > 0 {
-                w.set_aspect(v.w as f32 / v.h as f32);
+                let a = v.w as f32 / v.h as f32;
+                if (a - w.get_aspect()).abs() > 0.01 {
+                    w.set_aspect(a);
+                    fit_window(w);
+                }
             }
             if !v.control {
                 flash(w, "View only: turn on AirBridge Universal Control on the phone to control it");

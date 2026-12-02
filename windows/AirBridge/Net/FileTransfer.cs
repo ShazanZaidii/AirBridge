@@ -170,7 +170,7 @@ namespace AirBridge.Net
 
             var accept = Protocol.Msg("xfer_accept");
             accept["id"] = id;
-            accept["window"] = Protocol.DefaultWindow;
+            accept["window"] = Protocol.ReceiveWindow;
             _session.EnqueueJson(accept);
             if (!clip) // a clipboard transfer is quiet: no card on the board
             {

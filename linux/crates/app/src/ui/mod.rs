@@ -27,6 +27,19 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         window.on_forget(move |id| {
             let _ = c.send(Command::Forget { id: id.to_string() });
         });
+        // Send files: the desktop's file chooser, then the transfer (listed under Transfers).
+        let c = commands.clone();
+        window.on_send_files(move |id| {
+            let _ = c.send(Command::SendFiles { peer: id.to_string() });
+        });
+        // A received transfer: open its folder in the file manager.
+        let s = state.clone();
+        window.on_open_transfer(move |key| {
+            let st = s.lock().unwrap();
+            if let Some(dir) = st.transfers.iter().find(|t| t.key == key.as_str() && t.incoming && t.state == crate::xfer::State::Done).and_then(|t| t.folder.clone()) {
+                let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+            }
+        });
         // Disconnect a device (it reconnects when it comes back or the user picks it again).
         let c = commands.clone();
         window.on_disconnect(move |id| {
@@ -159,7 +172,10 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     #[cfg(target_os = "linux")]
     {
         let weak = window.as_weak();
-        crate::instance::listen(move || crate::tray::show(&weak));
+        let c = commands.clone();
+        crate::instance::listen(move || crate::tray::show(&weak), move |peer, paths| {
+            let _ = c.send(Command::SendPaths { peer, paths });
+        });
     }
     #[cfg(not(target_os = "linux"))]
     let tray = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -200,9 +216,11 @@ fn draw(w: &MainWindow, s: &AppState) {
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), plat: d.plat.as_str().into(), connected: d.connected, can_show: d.can_show })
+        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), plat: d.plat.as_str().into(), connected: d.connected, can_show: d.can_show, can_send: d.can_send })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
+    let transfers: Vec<TransferRow> = s.transfers.iter().map(transfer_row).collect();
+    w.set_transfers(ModelRc::from(Rc::new(VecModel::from(transfers))));
     if w.get_link() != s.link.as_str() {
         w.set_link(s.link.as_str().into());
         if let Some(img) = qr::image(&s.link) {
@@ -337,6 +355,29 @@ fn panel_position(click: (i32, i32), size: (i32, i32), screen: (i32, i32)) -> (i
     let x = (cx - pw / 2).clamp(margin, (sw - pw - margin).max(margin));
     let y = if cy < sh / 2 { cy + 24 } else { cy - ph - 24 };
     (x, y.clamp(margin, (sh - ph - margin).max(margin)))
+}
+
+/// A transfer as the Transfers list shows it: "12 MB of 40 MB · from Pixel", "Saved · from Pixel · Show", "Declined".
+fn transfer_row(t: &crate::xfer::Transfer) -> TransferRow {
+    use crate::xfer::State;
+    let mb = |b: u64| if b >= 1 << 30 { format!("{:.1} GB", b as f64 / (1u64 << 30) as f64) } else if b >= 1 << 20 { format!("{:.0} MB", b as f64 / (1u64 << 20) as f64) } else { format!("{} KB", b.div_ceil(1024)) };
+    let who = if t.incoming { format!("from {}", t.device) } else { format!("to {}", t.device) };
+    let (detail, progress) = match &t.state {
+        State::Waiting => (format!("Waiting for {}…", t.device), -1.0),
+        State::Moving => (format!("{} of {} · {who}", mb(t.done), mb(t.total)), if t.total == 0 { 1.0 } else { t.done as f32 / t.total as f32 }),
+        State::Done if t.incoming => (format!("Saved · {who} · Show"), 1.0),
+        State::Done => (format!("Sent · {who}"), 1.0),
+        State::Failed(why) => (format!("{why} · {who}"), 0.0),
+    };
+    TransferRow {
+        key: t.key.as_str().into(),
+        incoming: t.incoming,
+        title: t.title.as_str().into(),
+        detail: detail.into(),
+        progress,
+        done: t.state == State::Done,
+        failed: matches!(t.state, State::Failed(_)),
+    }
 }
 
 /// "192.168.1.20:47632": this computer's address on the network and its port, for the header (as the Mac shows).

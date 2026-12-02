@@ -47,6 +47,9 @@ nonisolated enum Proto {
 
     static let chunkSize = 512 * 1024
     static let defaultWindow = 8 * 1024 * 1024
+    /// What this Mac offers when it receives files: 32 MiB, like Android and Linux, so the link stays full while acks
+    /// travel (8 MiB held Linux→Mac to 30 MB/s; §6.4 allows senders up to 64 MiB).
+    static let receiveWindow = 32 * 1024 * 1024
     static let ackEvery = 1 << 20
 
     static let chunkKind: UInt8 = 0x01

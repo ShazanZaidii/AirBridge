@@ -5,6 +5,7 @@
 //! - [`control`]: being controlled (§8): the lease, entering and leaving through an edge, what to inject.
 //! - [`keys`]: HID usage IDs to Linux key codes.
 //! - [`mirror`]: sharing this screen (§8.7): the request, sizes, frames, flow control.
+//! - [`xfer`]: file transfer (§6): offers, chunks, the window and acks, safe file names.
 //! - [`view`]: showing another device's screen here (§8.7 as sink): the request, frames, acks, what to show.
 
 pub mod chords;
@@ -13,3 +14,4 @@ pub mod control;
 pub mod keys;
 pub mod mirror;
 pub mod view;
+pub mod xfer;
