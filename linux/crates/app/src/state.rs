@@ -27,6 +27,8 @@ pub struct AppState {
     pub link: String,
     pub devices: Vec<Device>,
     pub prompts: Vec<Prompt>,
+    /// The device controlling this computer right now.
+    pub controlled_by: Option<String>,
 }
 
 impl AppState {
@@ -60,6 +62,7 @@ impl AppState {
                 }
             }
             Notice::Forgotten { id } => self.devices.retain(|d| d.id != *id),
+            Notice::Controlled { by } => self.controlled_by = by.clone(),
         }
         // Connected first, then by name.
         self.devices.sort_by(|a, b| b.connected.cmp(&a.connected).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
@@ -72,6 +75,9 @@ impl AppState {
 
     /// "Ready · 2 connected" style line under the name.
     pub fn status(&self) -> String {
+        if let Some(by) = &self.controlled_by {
+            return format!("Controlled by {by}");
+        }
         match self.devices.iter().filter(|d| d.connected).count() {
             0 if self.devices.is_empty() => "Ready to pair".into(),
             0 => "No device connected".into(),
@@ -151,5 +157,10 @@ mod tests {
         assert_eq!(plat_label("macos"), "Mac");
         assert_eq!(plat_label("something"), "Device");
         assert_eq!(AppState::default().status(), "Ready to pair");
+        let mut s = AppState::default();
+        s.apply(&Notice::Controlled { by: Some("Mac".into()) });
+        assert_eq!(s.status(), "Controlled by Mac");
+        s.apply(&Notice::Controlled { by: None });
+        assert_eq!(s.status(), "Ready to pair");
     }
 }

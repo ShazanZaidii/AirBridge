@@ -4,7 +4,7 @@ use session::*;
 use serde_json::Value;
 
 fn me(id: &str, plat: &str) -> Identity {
-    Identity { id: id.into(), name: format!("{plat} device"), plat: plat.into(), app: "3.3.0".into(), caps: vec!["clip".into(), "xfer".into()] }
+    Identity { id: id.into(), name: format!("{plat} device"), plat: plat.into(), app: "3.3.0".into(), caps: vec!["clip".into(), "xfer".into()], screen: None }
 }
 
 fn sends(steps: &[Step]) -> Vec<Value> {

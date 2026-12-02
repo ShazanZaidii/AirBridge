@@ -9,6 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 arboard.workspace = true
+x11rb.workspace = true
+ashpd.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

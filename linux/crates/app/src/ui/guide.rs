@@ -42,6 +42,7 @@ fn step_done(kind: StepKind) -> bool {
     match kind {
         StepKind::Firewall => settings::load(&net::store::default_dir()).firewall_opened,
         StepKind::Autostart => autostart::enabled(&autostart::default_dir()),
+        StepKind::Control => platform::input::portal_allowed(),
     }
 }
 
@@ -55,7 +56,7 @@ fn finish() {
 impl GuideWindow {
     pub fn new(state: Arc<Mutex<AppState>>) -> Result<GuideWindow, slint::PlatformError> {
         let fw = firewall::detect();
-        let steps = steps(fw != firewall::Firewall::None);
+        let steps = steps(fw != firewall::Firewall::None, platform::input::portal_possible());
         let g = GuideWindow(Rc::new(Inner { win: SetupWindow::new()?, guide: RefCell::new(Guide::new(steps.len())), steps, fw, state }));
         CURRENT.with(|c| *c.borrow_mut() = Some(g.clone()));
         let me = g.clone();
@@ -125,6 +126,23 @@ impl GuideWindow {
                             s.firewall_opened = true;
                             settings::save(&dir, &s);
                         }
+                        CURRENT.with(|c| {
+                            if let Some(g) = c.borrow().as_ref() {
+                                g.draw();
+                            }
+                        });
+                    });
+                });
+            }
+            StepKind::Control => {
+                // The portal shows the desktop's own dialog; its answer is saved as a token the service picks up.
+                std::thread::spawn(move || {
+                    if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                        if let Err(e) = rt.block_on(platform::input::Injector::open()) {
+                            eprintln!("airbridge: control not allowed: {e}");
+                        }
+                    }
+                    let _ = slint::invoke_from_event_loop(|| {
                         CURRENT.with(|c| {
                             if let Some(g) = c.borrow().as_ref() {
                                 g.draw();

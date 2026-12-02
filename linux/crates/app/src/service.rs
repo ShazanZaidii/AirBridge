@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
-/// What this build can do; grows as features land (§3.1).
+/// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 const CAPS: &[&str] = &[caps::CLIP];
 
 /// For the front end.
@@ -27,6 +27,8 @@ pub enum Notice {
     Ready { id: String, name: String, plat: String },
     Closed { id: String, unpaired: bool },
     Forgotten { id: String },
+    /// Being controlled by this device now (`None` = not controlled).
+    Controlled { by: Option<String> },
 }
 
 /// From the front end.
@@ -38,13 +40,28 @@ pub enum Command {
 }
 
 pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + 'static, mut commands: mpsc::UnboundedReceiver<Command>) -> Result<(), Box<dyn std::error::Error>> {
+    let notify: Arc<dyn Fn(Notice) + Send + Sync> = Arc::new(notify);
     let store = Store::open(&default_dir())?;
+    // §8: input injection. On Wayland the desktop asks once (the guide's "Control" step); a saved permission opens silently.
+    let injector = match platform::input::Injector::open_quiet().await {
+        Ok(i) => Some(i),
+        Err(e) => {
+            eprintln!("airbridge: remote control unavailable here: {e}");
+            None
+        }
+    };
+    let mut caps: Vec<String> = CAPS.iter().map(|s| s.to_string()).collect();
+    if injector.is_some() || platform::input::portal_possible() {
+        caps.push(caps::CTL_TARGET.into());
+    }
+    let screen = injector.as_ref().and_then(|i| i.screen()).map(|(w, h)| (w as u32, h as u32));
     let me = Identity {
         id: store.me.id.clone(),
         name: store.me.name.clone(),
         plat: PLATFORM.into(),
         app: env!("CARGO_PKG_VERSION").into(),
-        caps: CAPS.iter().map(|s| s.to_string()).collect(),
+        caps,
+        screen,
     };
     let paired = store.peers().map(|(id, p)| (id.clone(), p.name.clone(), p.plat.clone())).collect();
     let mut secret = [0u8; 32];
@@ -59,7 +76,10 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
     let (tx, mut events) = mpsc::unbounded_channel();
     let sessions = Sessions::default();
     let peer_caps: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::default();
+    let peer_names: Arc<Mutex<HashMap<String, String>>> = Arc::default();
     tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
+    let (to_control, control_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx));
 
     // §5: local copies go to every ready session that takes clipboard text.
     let (clip_out, mut clip_rx) = mpsc::unbounded_channel();
@@ -84,12 +104,18 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
                     Event::PairRequest { conn, peer, digits } => notify(Notice::Prompt { conn, name: peer.name, plat: peer.plat, digits }),
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
+                        peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::control::is_control) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let _ = to_control.send(crate::control::ToControl::Message { peer, name, msg });
+                    }
                     Event::Message { .. } | Event::Binary { .. } => {} // not handled by this build yet
                     Event::Closed { peer, unpaired } => {
                         peer_caps.lock().unwrap().remove(&peer);
+                        let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
                 }

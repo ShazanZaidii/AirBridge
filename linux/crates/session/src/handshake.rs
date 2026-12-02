@@ -15,6 +15,8 @@ pub struct Identity {
     pub plat: String,
     pub app: String,
     pub caps: Vec<String>,
+    /// Pixel size of the screen (`hello.screen`), when known.
+    pub screen: Option<(u32, u32)>,
 }
 
 /// The other device, from its `hello`.
@@ -98,6 +100,9 @@ fn hello(me: &Identity, nonce: &[u8], pk: &[u8], paired: Option<bool>) -> Value 
         .str("pk", B64.encode(pk));
     if let Some(p) = paired {
         b = b.bool("paired", p);
+    }
+    if let Some((w, h)) = me.screen {
+        b = b.value("screen", serde_json::json!({"w": w, "h": h}));
     }
     b.build()
 }
