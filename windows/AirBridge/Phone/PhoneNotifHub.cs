@@ -387,6 +387,12 @@ namespace AirBridge.Phone
             if (IsConnected(c.PhoneId)) PeerBus.Send(c.PhoneId, PhoneWire.CallAction(c.Id, op));
         }
 
+        /// <summary>Moves the call to one of the phone's audio devices (§13.5 <c>op:"route"</c>).</summary>
+        public static void CallRoute(PhoneCall c, string dev)
+        {
+            if (IsConnected(c.PhoneId)) PeerBus.Send(c.PhoneId, PhoneWire.CallRoute(c.Id, dev));
+        }
+
         /// <summary>A toast button or the toast itself was used (UI thread). <paramref name="id"/> = notification id.</summary>
         public static void OnToast(string id, string action, string? text)
         {
