@@ -11,6 +11,8 @@ pub struct Device {
     pub connected: bool,
     /// It shares its screen (`mirror_source`): this computer can show it.
     pub can_show: bool,
+    /// It takes files (`xfer`).
+    pub can_send: bool,
 }
 
 /// A device asking to pair by numeric comparison.
@@ -31,6 +33,8 @@ pub struct AppState {
     pub prompts: Vec<Prompt>,
     /// The device controlling this computer right now.
     pub controlled_by: Option<String>,
+    /// File transfers, newest first (the last few).
+    pub transfers: Vec<crate::xfer::Transfer>,
 }
 
 impl AppState {
@@ -40,7 +44,7 @@ impl AppState {
                 self.name = name.clone();
                 self.port = *port;
                 self.link = link.clone();
-                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false, can_show: false }).collect();
+                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false, can_show: false, can_send: false }).collect();
             }
             Notice::Prompt { conn, name, plat, digits } => {
                 self.prompts.push(Prompt { conn: *conn, name: name.clone(), plat: plat.clone(), digits: digits.clone() });
@@ -48,14 +52,16 @@ impl AppState {
             Notice::PromptDone { conn } => self.prompts.retain(|p| p.conn != *conn),
             Notice::Ready { id, name, plat, caps } => {
                 let can_show = caps.iter().any(|c| c == protocol::consts::caps::MIRROR_SOURCE);
+                let can_send = caps.iter().any(|c| c == protocol::consts::caps::XFER);
                 match self.devices.iter_mut().find(|d| d.id == *id) {
                     Some(d) => {
                         d.connected = true;
                         d.name = name.clone();
                         d.plat = plat.clone();
                         d.can_show = can_show;
+                        d.can_send = can_send;
                     }
-                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true, can_show }),
+                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true, can_show, can_send }),
                 }
             }
             Notice::Closed { id, unpaired } => {
@@ -67,6 +73,13 @@ impl AppState {
             }
             Notice::Forgotten { id } => self.devices.retain(|d| d.id != *id),
             Notice::Controlled { by } => self.controlled_by = by.clone(),
+            Notice::Transfer(t) => {
+                match self.transfers.iter_mut().find(|x| x.key == t.key) {
+                    Some(x) => *x = t.clone(),
+                    None => self.transfers.insert(0, t.clone()),
+                }
+                self.transfers.truncate(6);
+            }
         }
         // Connected first, then by name.
         self.devices.sort_by(|a, b| b.connected.cmp(&a.connected).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));

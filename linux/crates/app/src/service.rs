@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::MIRROR_SINK, caps::MIRROR_CURSOR];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -28,6 +28,8 @@ pub enum Notice {
     Ready { id: String, name: String, plat: String, caps: Vec<String> },
     Closed { id: String, unpaired: bool },
     Forgotten { id: String },
+    /// A file transfer started, moved on, finished or stopped.
+    Transfer(crate::xfer::Transfer),
     /// Being controlled by this device now (`None` = not controlled).
     Controlled { by: Option<String> },
 }
@@ -38,6 +40,11 @@ pub enum Command {
     Decide { conn: u64, accept: bool },
     /// Unpair: tell the device if it is connected, then delete its key.
     Forget { id: String },
+    /// Choose files and send them to a device.
+    SendFiles { peer: String },
+    /// Send these files to a device (`--send-to`; the running instance is Linux-only).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    SendPaths { peer: String, paths: Vec<std::path::PathBuf> },
     /// Close the session with a device (it stays paired).
     Disconnect { id: String },
     /// A message to a ready device (the viewer's requests, acks and input).
@@ -97,6 +104,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
     let (to_control, control_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx));
+    // §6: files both ways.
+    let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
 
@@ -133,6 +142,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::viewer::is_view_message)
                             && crate::viewer::message(&peer, &msg)
                             && msg.get("t").and_then(|t| t.as_str()) != Some("mirror_stop") => {}
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::xfer::Hub::is_xfer) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        files.message(&peer, &name, &msg);
+                    }
+                    Event::Binary { peer, frame } if frame.first() == Some(&features::xfer::KIND_CHUNK) => files.chunk(&peer, &frame),
                     Event::Binary { peer, frame } if frame.first() == Some(&features::mirror::KIND_VIDEO) => {
                         crate::viewer::frame(&peer, frame);
                     }
@@ -152,6 +166,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Message { .. } | Event::Binary { .. } => {} // not handled by this build yet
                     Event::Closed { peer, unpaired } => {
                         crate::viewer::gone(&peer);
+                        files.gone(&peer);
                         peer_caps.lock().unwrap().remove(&peer);
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
@@ -166,6 +181,20 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         notify(Notice::PromptDone { conn });
                     }
                     Some(Command::Disconnect { id }) => sessions.disconnect(&id),
+                    Some(Command::SendPaths { peer, paths }) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        files.send(&peer, &name, paths);
+                    }
+                    Some(Command::SendFiles { peer }) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let files = files.clone();
+                        tokio::spawn(async move {
+                            let paths = platform::files::pick(&format!("Send to {name}")).await;
+                            if !paths.is_empty() {
+                                files.send(&peer, &name, paths);
+                            }
+                        });
+                    }
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
                     }
