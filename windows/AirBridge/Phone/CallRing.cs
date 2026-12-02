@@ -106,6 +106,52 @@ namespace AirBridge.Phone
     }
 
     /// <summary>
+    /// Watches the volume keys (up, down, mute) while a call rings here, so a press silences the ringtone, as the side
+    /// buttons do on a phone. A low-level keyboard hook on the UI thread, only while ringing; the key still does its job.
+    /// </summary>
+    internal static class VolumeKeys
+    {
+        private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, HookProc fn, IntPtr hMod, uint threadId);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? name);
+        private const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x0100, WM_SYSKEYDOWN = 0x0104;
+        private const int VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF;
+
+        private static readonly HookProc Proc = OnKey;
+        private static IntPtr _hook;
+        private static Action? _onPress;
+
+        public static void Watch(Action onPress)
+        {
+            _onPress = onPress;
+            if (_hook != IntPtr.Zero) return;
+            try { _hook = SetWindowsHookEx(WH_KEYBOARD_LL, Proc, GetModuleHandle(null), 0); }
+            catch (Exception ex) { Log.Warn($"Volume keys: {ex.Message}"); }
+        }
+
+        public static void Stop()
+        {
+            _onPress = null;
+            if (_hook == IntPtr.Zero) return;
+            try { UnhookWindowsHookEx(_hook); } catch { }
+            _hook = IntPtr.Zero;
+        }
+
+        private static IntPtr OnKey(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0 && ((int)wParam == WM_KEYDOWN || (int)wParam == WM_SYSKEYDOWN))
+            {
+                int vk = Marshal.ReadInt32(lParam);
+                if (vk is VK_VOLUME_MUTE or VK_VOLUME_DOWN or VK_VOLUME_UP && _onPress is Action a)
+                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(a);
+            }
+            return CallNextHookEx(_hook, nCode, wParam, lParam);
+        }
+    }
+
+    /// <summary>
     /// Listens for the phones' proximity beacons (BLE advertisement with our service UUID and a rotating id in the scan
     /// response) and keeps a distance estimate per phone. Runs only in Smart mode while a phone shares its key. Best
     /// effort: any Bluetooth error just leaves proximity "unknown".
@@ -269,7 +315,7 @@ namespace AirBridge.Phone
     /// </summary>
     internal static class CallRinger
     {
-        private sealed class State { public string CallId = ""; public RingSession? Session; public bool SilenceSent; public bool Dismissed; }
+        private sealed class State { public string CallId = ""; public RingSession? Session; public bool SilenceSent; public bool Dismissed; public bool Silenced; }
         private static readonly Dictionary<string, State> Ringing = new();
         private static readonly Dictionary<string, PhonePresenceReport> Presence = new();
         private static DispatcherTimer? _tick;
@@ -309,7 +355,7 @@ namespace AirBridge.Phone
 
         /// <summary>During DND / Focus assist the call shows but doesn't ring here.</summary>
         public static bool RingsHere(string phone) =>
-            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && s.Session?.Decision.ComputerRings == true && !PcQuiet.IsOn;
+            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && !s.Silenced && s.Session?.Decision.ComputerRings == true && !PcQuiet.IsOn;
 
         private static RingInputs Inputs(string phone) =>
             new(PhoneSettings.RingMode, PcPresence.IdleSeconds(), PcPresence.Available(),
@@ -326,9 +372,23 @@ namespace AirBridge.Phone
             }
         }
 
+        /// <summary>A volume key while it rings here: quiet, the call stays on screen.</summary>
+        private static void SilenceAll()
+        {
+            foreach (var s in Ringing.Values) s.Silenced = true;
+            Log.Info("call ring: silenced with a volume key");
+            Refresh();
+        }
+
+        private static void Ring()
+        {
+            if (Ringing.Keys.Any(RingsHere)) { Ringtone.Start(); VolumeKeys.Watch(SilenceAll); }
+            else { Ringtone.Stop(); VolumeKeys.Stop(); }
+        }
+
         private static void Refresh()
         {
-            if (Ringing.Keys.Any(RingsHere)) Ringtone.Start(); else Ringtone.Stop();
+            Ring();
             if (Ringing.Count > 0 && _tick == null)
             {
                 _tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -336,7 +396,7 @@ namespace AirBridge.Phone
                 {
                     foreach (var (phone, s) in Ringing.ToList())
                         if (!s.Dismissed && s.Session != null) { s.Session.Update(Inputs(phone)); Apply(phone, s); }
-                    if (Ringing.Keys.Any(RingsHere)) Ringtone.Start(); else Ringtone.Stop();
+                    Ring();
                 };
                 _tick.Start();
             }
