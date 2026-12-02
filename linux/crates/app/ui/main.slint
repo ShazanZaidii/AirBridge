@@ -1,0 +1,175 @@
+// AirBridge for Linux: the main window. Grayscale frosted glass, like the Mac and Windows apps (ui/theme.slint).
+// Pure layout: the data comes from src/state.rs through src/ui/mod.rs.
+
+import { Ink, Backdrop, Glass, Pill, Eyebrow } from "theme.slint";
+export { SetupWindow } from "setup.slint";
+
+export struct DeviceRow {
+    id: string,
+    name: string,
+    kind: string,
+    connected: bool,
+}
+
+component DeviceLine inherits Rectangle {
+    in property <DeviceRow> device;
+    callback forget(string);
+    height: 56px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: stretch;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: device.connected ? Ink.text : Ink.tertiary;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: device.name; color: Ink.text; font-size: 13.5px; font-weight: 600; overflow: elide; }
+            Text { text: device.kind + (device.connected ? " · Connected" : " · Not connected"); color: Ink.secondary; font-size: 12px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Pill {
+                label: "Forget";
+                clicked => { root.forget(device.id); }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "AirBridge";
+    preferred-width: 440px;
+    preferred-height: 680px;
+    min-width: 360px;
+    min-height: 480px;
+    default-font-family: "Inter, Cantarell, Noto Sans, Ubuntu, sans-serif";
+
+    in property <string> device-name;
+    in property <string> status;
+    in property <[DeviceRow]> devices;
+    in property <image> qr;
+    in property <string> link;
+    in property <bool> prompt-visible;
+    in property <int> prompt-conn;
+    in property <string> prompt-title;
+    in property <string> prompt-digits;
+    callback decide(int, bool);
+    callback forget(string);
+    callback copy-link();
+    callback open-setup();
+
+    Backdrop { }
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        alignment: start;
+
+        HorizontalLayout {
+            VerticalLayout {
+                spacing: 3px;
+                Text { text: "AirBridge"; color: Ink.text; font-size: 26px; font-weight: 600; }
+                Text { text: device-name + " · " + status; color: Ink.secondary; font-size: 13px; }
+            }
+            Rectangle { }
+            VerticalLayout {
+                alignment: center;
+                Pill { label: "Set up"; clicked => { root.open-setup(); } }
+            }
+        }
+
+        Glass {
+            VerticalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    Eyebrow { text: "DEVICES"; }
+                }
+                if devices.length == 0: HorizontalLayout {
+                    padding: 16px;
+                    padding-top: 8px;
+                    Text {
+                        text: "Nothing paired yet. Scan the code below with the AirBridge app on your phone, or open the link on a computer.";
+                        color: Ink.secondary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                }
+                for d in devices: DeviceLine {
+                    device: d;
+                    forget(id) => { root.forget(id); }
+                }
+            }
+        }
+
+        Glass {
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 16px;
+                Rectangle {
+                    width: 132px;
+                    height: 132px;
+                    background: white;
+                    border-radius: 10px;
+                    Image {
+                        source: qr;
+                        width: 120px;
+                        height: 120px;
+                        image-rendering: pixelated;
+                        accessible-role: image;
+                        accessible-label: "Pairing code";
+                    }
+                }
+                VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Add a device"; color: Ink.text; font-size: 15px; font-weight: 600; }
+                    Text {
+                        text: "Scan this with AirBridge on a phone. On a Mac or PC, open the link, or pick this computer from its list and compare the six digits.";
+                        color: Ink.secondary;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Pill { label: "Copy link"; clicked => { root.copy-link(); } }
+                    }
+                }
+            }
+        }
+    }
+
+    // A device asking to pair: the same six digits show on both.
+    if prompt-visible: Rectangle {
+        background: #000000b3;
+        TouchArea {}
+        Glass {
+            width: min(parent.width - 40px, 360px);
+            height: 210px;
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                Text { text: prompt-title; color: Ink.text; font-size: 15px; font-weight: 600; wrap: word-wrap; horizontal-alignment: center; }
+                Text { text: prompt-digits; color: Ink.text; font-size: 34px; font-weight: 600; letter-spacing: 4px; horizontal-alignment: center; }
+                Text { text: "Accept only if the other device shows the same digits."; color: Ink.secondary; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    Pill { label: "Reject"; clicked => { root.decide(prompt-conn, false); } }
+                    Pill { label: "Accept"; prominent: true; clicked => { root.decide(prompt-conn, true); } }
+                }
+            }
+        }
+    }
+}
