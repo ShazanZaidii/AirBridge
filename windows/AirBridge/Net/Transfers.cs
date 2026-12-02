@@ -22,6 +22,8 @@ namespace AirBridge.Net
         /// <summary>Outgoing offer not answered yet.</summary>
         public bool Waiting { get; init; }
         public double BytesPerSec { get; init; }
+        /// <summary>Seconds a finished transfer took (from the receiver accepting), 0 = unknown.</summary>
+        public double Elapsed { get; init; }
 
         /// <summary><see cref="Error"/> text when this side's user stopped the transfer.</summary>
         public const string CancelledMessage = "Cancelled";
@@ -97,6 +99,7 @@ namespace AirBridge.Net
                 {
                     State = ok ? TransferState.Done : TransferState.Failed, Error = ok ? null : error, Done = ok ? e.View.Total : e.View.Done,
                     Saved = saved ?? e.View.Saved, Waiting = false, BytesPerSec = 0,
+                    Elapsed = _startedUtc.TryGetValue(key, out var t0) ? (DateTime.UtcNow - t0).TotalSeconds : 0,
                 };
                 _items[key] = (v, DateTime.UtcNow);
             }

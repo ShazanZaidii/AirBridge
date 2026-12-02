@@ -72,6 +72,9 @@ namespace AirBridge.Phone
         private string? _replyingId;
         private bool _blockedOpen;
         private bool _rebuildPending;
+        /// <summary>Transfer cards swiped to the background, refreshed every second while the panel is open.</summary>
+        private readonly StackPanel _background = new();
+        private readonly System.Windows.Threading.DispatcherTimer _backgroundTick = new() { Interval = TimeSpan.FromSeconds(1) };
         // Mouse drag on a row.
         private Point? _pressAt;
         private string? _pressId;
@@ -146,10 +149,15 @@ namespace AirBridge.Phone
 
             Action onChange = () => ScheduleRebuild();
             PhoneNotifHub.Changed += onChange;
+            AirBridge.Drop.TransferHud.CardsChanged += onChange;
+            _backgroundTick.Tick += (_, _) => FillBackground();
+            _backgroundTick.Start();
             _swipeTimer.Tick += (_, _) => { var o = _swipe.Tick(DateTime.UtcNow); if (o != SwipeTracker.Outcome.None) Finish(o); };
             Closed += (_, _) =>
             {
                 PhoneNotifHub.Changed -= onChange;
+                AirBridge.Drop.TransferHud.CardsChanged -= onChange;
+                _backgroundTick.Stop();
                 _swipeTimer.Stop();
                 PhoneNotifHub.ClearError();
                 _open = null;
@@ -214,6 +222,8 @@ namespace AirBridge.Phone
 
             if (devices.Count > 1 || PhoneNotifHub.SourcePhones().Count > 1) _body.Children.Add(DevicePicker(devices, device));
             Notices();
+            _body.Children.Add(_background);
+            FillBackground();
 
             if (main.Count == 0 && silent.Count == 0) _body.Children.Add(Empty());
             foreach (var g in main) _body.Children.Add(GroupCard(g, several));
@@ -289,6 +299,42 @@ namespace AirBridge.Phone
                         : $"Turn on “Show phone notifications on your computers” in AirBridge on {p.Name}.");
             if (!PhoneSettings.ShowNotifs) Add("Phone notifications are turned off on this PC (tray menu).");
             if (PhoneNotifHub.LastError is string err) Add(err, "Dismiss", () => { PhoneNotifHub.ClearError(); Rebuild(); });
+        }
+
+        /// <summary>
+        /// "In the background": transfer cards swiped away, still going; a click brings one back on screen.
+        /// </summary>
+        private void FillBackground()
+        {
+            var cards = AirBridge.Drop.TransferHud.Backgrounded;
+            _background.Children.Clear();
+            if (cards.Count == 0) return;
+            var stack = new StackPanel();
+            var eyebrow = Ui.Text("IN THE BACKGROUND", "AB.Text.Caption", 11, FontWeights.SemiBold);
+            eyebrow.Margin = new Thickness(14, 12, 14, 6);
+            stack.Children.Add(eyebrow);
+            foreach (var c in cards)
+            {
+                stack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)) });
+                var s = c.Status;
+                string detail = c.Stage != AirBridge.Drop.HudStage.Transfer || s == null ? "Starting…"
+                    : s.State == TransferState.Done ? AirBridge.Drop.TransferText.Finished(s)
+                    : s.State == TransferState.Failed ? c.Failure ?? "Failed"
+                    : s.Waiting ? $"Waiting for {c.PeerName} to accept…"
+                    : $"{(int)Math.Round(s.Fraction * 100)}% · {AirBridge.Drop.TransferText.Bytes(s.Done)} of {AirBridge.Drop.TransferText.Bytes(s.Total)}";
+                var row = new StackPanel { Margin = new Thickness(14, 9, 14, 9) };
+                var title = Ui.Text(c.Title, "AB.Text", 12.5, FontWeights.Medium);
+                title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+                row.Children.Add(title);
+                row.Children.Add(Faint($"{(c.Incoming ? "From" : "To")} {c.PeerName} · {detail}"));
+                var hit = new Border { Background = Brushes.Transparent, Child = row, Cursor = Cursors.Hand, ToolTip = "Show the card again" };
+                System.Windows.Automation.AutomationProperties.SetName(hit, $"{c.Title}, {detail}. Show the card again");
+                var card = c;
+                hit.MouseLeftButtonDown += (_, e) => e.Handled = true;
+                hit.MouseLeftButtonUp += (_, e) => { e.Handled = true; AirBridge.Drop.TransferHud.BringBack(card); };
+                stack.Children.Add(hit);
+            }
+            _background.Children.Add(Card(stack));
         }
 
         private UIElement Empty()
