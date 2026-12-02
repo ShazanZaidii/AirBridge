@@ -27,6 +27,16 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         window.on_forget(move |id| {
             let _ = c.send(Command::Forget { id: id.to_string() });
         });
+        // Another device's screen in its own window.
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_show_screen(move |id| {
+            let st = s.lock().unwrap();
+            if let Some(d) = st.devices.iter().find(|d| d.id == id.as_str()) {
+                let (id, name, plat) = (d.id.clone(), d.name.clone(), d.plat.clone());
+                drop(st);
+                crate::viewer::open(&id, &name, &plat, c.clone());
+            }
+        });
         let s = state.clone();
         window.on_copy_link(move || {
             let link = s.lock().unwrap().link.clone();
@@ -139,7 +149,7 @@ fn draw(w: &MainWindow, s: &AppState) {
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), connected: d.connected })
+        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), connected: d.connected, can_show: d.can_show })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
     if w.get_link() != s.link.as_str() {

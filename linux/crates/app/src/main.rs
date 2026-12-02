@@ -18,6 +18,7 @@ mod settings;
 mod setup;
 mod state;
 mod ui;
+mod viewer;
 
 use service::{Command, Notice};
 use tokio::sync::mpsc;
