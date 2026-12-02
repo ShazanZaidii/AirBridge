@@ -15,7 +15,7 @@ pub fn start(max_w: u32, max_h: u32) -> Value {
         .num("maxW", max_w)
         .num("maxH", max_h)
         .num("fps", 60)
-        .num("bitrate", 12_000_000)
+        .num("bitrate", 30_000_000)
         .num("ackEvery", 1)
         .build()
 }
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn requests() {
-        assert_eq!(start(1920, 1080).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":12000000,"ackEvery":1}"#);
+        assert_eq!(start(1920, 1080).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":30000000,"ackEvery":1}"#);
         assert_eq!(ack(5).to_string(), r#"{"t":"mirror_ack","pts":5}"#);
     }
 }
