@@ -20,7 +20,7 @@
     <string name="mt_title">Mirror without asking</string>
     <string name="mt_sub_on">Your computers show this phone\'s screen right away, without Android\'s prompt. The notification still shows while it\'s on.</string>
     <string name="mt_sub_off">Android asks before every screen share. Turn this on to skip that for your computers.</string>
-    <string name="mt_needs_computer">Turning it on needs your Mac once: connect it, then try again. Or run this from any computer with adb:</string>
+    <string name="mt_needs_computer">Turning it on needs your Mac, or a PC with adb, once: connect it, then try again. Or run this from any computer with adb:</string>
     <string name="mt_asking">Asking %1$s…</string>
     <string name="mt_setup">Finish setting up Pro mirroring on %1$s. Mirroring is trusted right after.</string>
     <string name="mt_failed">Couldn\'t turn it on.</string>

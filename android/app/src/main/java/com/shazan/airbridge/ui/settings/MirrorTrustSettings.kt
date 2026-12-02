@@ -47,7 +47,7 @@ internal fun MirrorTrustSection() {
     AbCard {
         val subtitle = when (val s = status) {
             is MirrorTrust.Status.Asking -> stringResource(R.string.mt_asking, s.computer)
-            is MirrorTrust.Status.Setup -> stringResource(R.string.mt_setup, s.computer)
+            is MirrorTrust.Status.Setup -> s.msg ?: stringResource(R.string.mt_setup, s.computer)
             is MirrorTrust.Status.Failed -> listOfNotNull(stringResource(R.string.mt_failed), s.msg).joinToString(" ")
             MirrorTrust.Status.Idle -> stringResource(if (on) R.string.mt_sub_on else R.string.mt_sub_off)
         }

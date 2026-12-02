@@ -28,7 +28,7 @@
     <string name="mt_title">बिना पूछे मिरर करें</string>
     <string name="mt_sub_on">आपके कंप्यूटर इस फ़ोन की स्क्रीन तुरंत दिखाते हैं, Android के सवाल के बिना। चालू रहने तक सूचना दिखती रहती है।</string>
     <string name="mt_sub_off">Android हर स्क्रीन शेयर से पहले पूछता है। अपने कंप्यूटरों के लिए इसे छोड़ने के लिए इसे चालू करें।</string>
-    <string name="mt_needs_computer">इसे चालू करने के लिए एक बार आपका Mac चाहिए: उसे कनेक्ट करें, फिर दोबारा कोशिश करें। या adb वाले किसी भी कंप्यूटर से यह चलाएँ:</string>
+    <string name="mt_needs_computer">इसे चालू करने के लिए एक बार आपका Mac या adb वाला PC चाहिए: उसे कनेक्ट करें, फिर दोबारा कोशिश करें। या adb वाले किसी भी कंप्यूटर से यह चलाएँ:</string>
     <string name="mt_asking">%1$s से पूछ रहे हैं…</string>
     <string name="mt_setup">%1$s पर Pro मिररिंग का सेटअप पूरा करें। उसके तुरंत बाद मिररिंग भरोसेमंद हो जाएगी।</string>
     <string name="mt_failed">चालू नहीं हो सका।</string>

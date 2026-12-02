@@ -81,12 +81,14 @@ object MirrorTrust {
     fun onResult(peerId: String, m: JSONObject) {
         if (m.optString("op") != "grant") return
         val ctx = ConnectionHub.app
-        val name = ConnectionHub.peers().firstOrNull { it.id == peerId }?.name ?: ""
+        val peer = ConnectionHub.peers().firstOrNull { it.id == peerId }
+        val name = peer?.name ?: ""
         val msg = m.optString("msg").takeIf { it.isNotBlank() }
         _status.value = when {
             m.optBoolean("ok") && granted(ctx) -> Status.Idle
             m.optBoolean("ok") -> Status.Failed(msg)  // the computer thought it worked, Android disagrees
-            m.optString("why") == "setup" -> Status.Setup(name, msg)
+            // A Mac's step is Pro mirroring setup (said in the phone's language); other computers say what they need.
+            m.optString("why") == "setup" -> Status.Setup(name, if (peer?.platform == "macos") null else msg)
             else -> Status.Failed(msg)
         }
         Log.i(TAG, "grant from $name: ok=${m.optBoolean("ok")} granted=${granted(ctx)} why=${m.optString("why")}")
