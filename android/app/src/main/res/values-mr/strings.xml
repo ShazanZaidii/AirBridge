@@ -395,6 +395,8 @@
     <string name="tp_natural_desc">नैसर्गिक स्क्रोलिंग</string>
     <string name="tp_hide_kb">कीबोर्ड लपवा</string>
     <string name="tp_show_kb">कीबोर्ड दाखवा</string>
+    <string name="tp_full_screen">पूर्ण स्क्रीन</string>
+    <string name="tp_exit_full_screen">पूर्ण स्क्रीनमधून बाहेर</string>
     <string name="tp_close">बंद करा</string>
     <string name="tp_chip_desc">%1$s. डिव्हाइस निवडण्यासाठी टॅप करा</string>
     <string name="tp_controlling">%1$s नियंत्रित करत आहे</string>
