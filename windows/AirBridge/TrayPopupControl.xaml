@@ -287,6 +287,20 @@
                 <CheckBox Grid.Column="1" x:Name="GlassSwitch" Style="{StaticResource AB.Switch}" Click="ToggleGlass_Click" VerticalAlignment="Center"
                           AutomationProperties.Name="Frosted glass"/>
             </Grid>
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Style="{StaticResource AB.Text}" Text="Capture keyboard in full screen"/>
+                    <TextBlock Style="{StaticResource AB.Text.Caption}" Text="The Windows key, Alt+Tab and every shortcut go to the computer you're controlling" TextWrapping="Wrap"/></StackPanel>
+                <CheckBox Grid.Column="1" x:Name="CaptureKeysSwitch" Style="{StaticResource AB.Switch}" Click="ToggleCaptureKeys_Click" VerticalAlignment="Center"
+                          AutomationProperties.Name="Capture keyboard in full screen"/>
+            </Grid>
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Style="{StaticResource AB.Text}" Text="Shortcuts like this PC"/>
+                    <TextBlock Style="{StaticResource AB.Text.Caption}" Text="Ctrl+C copies on a Mac too. Off: keys as printed" TextWrapping="Wrap"/></StackPanel>
+                <CheckBox Grid.Column="1" x:Name="HomeKeysSwitch" Style="{StaticResource AB.Switch}" Click="ToggleHomeKeys_Click" VerticalAlignment="Center"
+                          AutomationProperties.Name="Shortcuts like this PC"/>
+            </Grid>
             <Button Style="{StaticResource AB.Button.Pill}" Margin="0,0,0,6" Click="OpenNetworkCheck_Click" HorizontalAlignment="Stretch"
                     AutomationProperties.Name="Can't find a device? Network check">
                 <StackPanel Orientation="Horizontal">

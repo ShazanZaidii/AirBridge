@@ -109,6 +109,8 @@ namespace AirBridge
             if (Startup.Supported) StartupSwitch.IsChecked = Startup.Enabled;
             GlassRow.Visibility = UiKit.GlassSupported ? Visibility.Visible : Visibility.Collapsed;
             GlassSwitch.IsChecked = UiSettings.Glass;
+            CaptureKeysSwitch.IsChecked = UiSettings.CaptureKeyboard;
+            HomeKeysSwitch.IsChecked = UiSettings.ShortcutsLikeThisPc;
 
             bool online = peers.Port != 0 && peers.BestAddress != null;
             StatusDot.Fill = online ? Res("AB.Success") : Res("AB.Warning");
@@ -483,6 +485,8 @@ namespace AirBridge
         private void StopAirWeb_Click(object sender, RoutedEventArgs e) => AirBridge.AirWeb.AirWebHost.Stop();
 
         private void ToggleGlass_Click(object sender, RoutedEventArgs e) => UiSettings.Glass = GlassSwitch.IsChecked == true;
+        private void ToggleCaptureKeys_Click(object sender, RoutedEventArgs e) => UiSettings.CaptureKeyboard = CaptureKeysSwitch.IsChecked == true;
+        private void ToggleHomeKeys_Click(object sender, RoutedEventArgs e) => UiSettings.ShortcutsLikeThisPc = HomeKeysSwitch.IsChecked == true;
 
         private void ToggleStartup_Click(object sender, RoutedEventArgs e)
         {
