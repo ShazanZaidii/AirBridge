@@ -191,93 +191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "airbridge-app"
-version = "3.3.0"
-dependencies = [
- "airbridge-features",
- "airbridge-net",
- "airbridge-platform",
- "airbridge-protocol",
- "airbridge-session",
- "qrcode",
- "rand",
- "serde_json",
- "slint",
- "slint-build",
- "tokio",
-]
-
-[[package]]
-name = "airbridge-crypto"
-version = "3.3.0"
-dependencies = [
- "aes-gcm",
- "hex",
- "hkdf",
- "hmac",
- "p256",
- "rand",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "airbridge-features"
-version = "3.3.0"
-dependencies = [
- "airbridge-protocol",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "airbridge-net"
-version = "3.3.0"
-dependencies = [
- "airbridge-crypto",
- "airbridge-protocol",
- "airbridge-session",
- "base64 0.22.1",
- "futures-util",
- "gethostname 0.5.0",
- "mdns-sd",
- "rand",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "uuid",
-]
-
-[[package]]
-name = "airbridge-platform"
-version = "3.3.0"
-dependencies = [
- "arboard",
-]
-
-[[package]]
-name = "airbridge-protocol"
-version = "3.3.0"
-dependencies = [
- "base64 0.22.1",
- "serde_json",
-]
-
-[[package]]
-name = "airbridge-session"
-version = "3.3.0"
-dependencies = [
- "airbridge-crypto",
- "airbridge-protocol",
- "base64 0.22.1",
- "rand",
- "serde_json",
-]
-
-[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -333,6 +246,25 @@ name = "anstyle"
 version = "1.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
+
+[[package]]
+name = "app"
+version = "3.3.0"
+dependencies = [
+ "features",
+ "net",
+ "platform",
+ "protocol",
+ "qrcode",
+ "rand",
+ "serde",
+ "serde_json",
+ "session",
+ "slint",
+ "slint-build",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "arboard"
@@ -1064,6 +996,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "crypto"
+version = "3.3.0"
+dependencies = [
+ "aes-gcm",
+ "hex",
+ "hkdf",
+ "hmac",
+ "p256",
+ "rand",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "crypto-bigint"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1403,6 +1350,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
+]
+
+[[package]]
+name = "features"
+version = "3.3.0"
+dependencies = [
+ "protocol",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -3119,6 +3075,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "net"
+version = "3.3.0"
+dependencies = [
+ "base64 0.22.1",
+ "crypto",
+ "futures-util",
+ "gethostname 0.5.0",
+ "mdns-sd",
+ "protocol",
+ "rand",
+ "serde",
+ "serde_json",
+ "session",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "uuid",
+]
+
+[[package]]
 name = "nix"
 version = "0.31.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3815,6 +3791,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
+name = "platform"
+version = "3.3.0"
+dependencies = [
+ "arboard",
+ "tempfile",
+]
+
+[[package]]
 name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3964,6 +3948,14 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "protocol"
+version = "3.3.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde_json",
+]
 
 [[package]]
 name = "pulldown-cmark"
@@ -4413,6 +4405,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "session"
+version = "3.3.0"
+dependencies = [
+ "base64 0.22.1",
+ "crypto",
+ "protocol",
+ "rand",
+ "serde_json",
 ]
 
 [[package]]

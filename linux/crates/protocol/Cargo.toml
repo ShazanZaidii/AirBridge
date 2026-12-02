@@ -1,0 +1,12 @@
+[package]
+name = "protocol"
+description = "AirBridge wire format (docs/protocol.md): constants, binary frames, file names, pairing links"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+base64.workspace = true

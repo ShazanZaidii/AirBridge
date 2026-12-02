@@ -1,0 +1,122 @@
+// The first-run guide: intro slides, one page per thing to set up, then pairing. Same flow and words as the Mac and
+// Windows guides; the content comes from src/setup.rs.
+
+import { Ink, Backdrop, Glass, Pill, Eyebrow } from "theme.slint";
+
+export component SetupWindow inherits Window {
+    title: "Set Up AirBridge";
+    preferred-width: 720px;
+    preferred-height: 520px;
+    min-width: 560px;
+    min-height: 460px;
+    default-font-family: "Inter, Cantarell, Noto Sans, Ubuntu, sans-serif";
+
+    // 0 = slide, 1 = step, 2 = pairing
+    in property <int> kind;
+    in property <string> eyebrow;
+    in property <string> heading;
+    in property <string> body;
+    in property <string> note;
+    in property <string> action;
+    in property <bool> done;
+    in property <image> qr;
+    in property <bool> show-qr;
+    in property <int> current;
+    in property <int> total;
+    in property <bool> show-back;
+    in property <bool> show-skip;
+    in property <string> next-label;
+    callback next();
+    callback back();
+    callback skip();
+    callback act();
+
+    Backdrop { }
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 20px;
+
+        Glass {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 36px;
+                spacing: 12px;
+                alignment: center;
+
+                if kind == 1: HorizontalLayout {
+                    Eyebrow { text: eyebrow; }
+                    Rectangle { }
+                    Rectangle {
+                        height: 24px;
+                        width: chip.preferred-width + 20px;
+                        border-radius: 12px;
+                        background: done ? Ink.pill : #ffffff1a;
+                        chip := Text {
+                            text: done ? "Done" : "To do";
+                            color: done ? Ink.on-pill : Ink.secondary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if kind != 1: Eyebrow { text: eyebrow; horizontal-alignment: center; }
+
+                Text {
+                    text: heading;
+                    color: Ink.text;
+                    font-size: kind == 1 ? 26px : 28px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    horizontal-alignment: kind == 1 ? left : center;
+                }
+                if show-qr: HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 196px;
+                        height: 196px;
+                        border-radius: 14px;
+                        background: white;
+                        Image { source: qr; width: 176px; height: 176px; image-rendering: pixelated; accessible-role: image; accessible-label: "Pairing code"; }
+                    }
+                }
+                Text {
+                    text: body;
+                    color: kind == 1 ? Ink.text : Ink.secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                    horizontal-alignment: kind == 1 ? left : center;
+                }
+                if note != "": Text { text: note; color: Ink.secondary; font-size: 13.5px; wrap: word-wrap; }
+                if kind == 1 && !done && action != "": HorizontalLayout {
+                    alignment: start;
+                    padding-top: 8px;
+                    Pill { label: action; prominent: true; clicked => { root.act(); } }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            if show-back: Pill { label: "Back"; clicked => { root.back(); } }
+            Rectangle { horizontal-stretch: 1;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    for i in total: Rectangle {
+                        width: i == current ? 18px : 6px;
+                        height: 6px;
+                        y: (parent.height - 6px) / 2;
+                        border-radius: 3px;
+                        background: i == current ? Ink.text : #ffffff33;
+                        animate width { duration: 180ms; easing: ease-out; }
+                    }
+                }
+            }
+            if show-skip: Pill { label: "Skip intro"; clicked => { root.skip(); } }
+            Pill { label: next-label; prominent: true; clicked => { root.next(); } }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+[package]
+name = "app"
+description = "AirBridge for Linux: the program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "airbridge"
+path = "src/main.rs"
+
+[dependencies]
+protocol.workspace = true
+session.workspace = true
+net.workspace = true
+features.workspace = true
+platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rand.workspace = true
+tokio.workspace = true
+slint.workspace = true
+qrcode.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
