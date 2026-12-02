@@ -1,0 +1,11 @@
+[package]
+name = "airbridge-platform"
+description = "AirBridge on this Linux desktop: the clipboard (Wayland and X11); later notifications, the tray and the portals"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arboard.workspace = true

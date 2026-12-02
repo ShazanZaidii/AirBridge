@@ -1,0 +1,96 @@
+//! Clipboard text sync (protocol.md §5).
+//!
+//! - A local copy is sent to every ready session, unless it is what AirBridge itself just put there (echo
+//!   suppression), empty, or over 512 KiB.
+//! - A received copy is set on the clipboard and remembered, so the clipboard watcher doesn't send it straight back.
+//!   There is no relaying: every device talks to every device it syncs with.
+
+use airbridge_protocol::consts::MAX_CLIP_TEXT;
+use airbridge_protocol::message::{msg, Read};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+fn hash(text: &str) -> [u8; 32] {
+    Sha256::digest(text.as_bytes()).into()
+}
+
+/// What to do with a local clipboard change.
+#[derive(Debug, PartialEq)]
+pub enum Local {
+    /// Send this `clip` message to every ready session.
+    Send(Value),
+    /// Nothing to send (unchanged, our own write, empty).
+    Nothing,
+    /// Too big to send; tell the user once.
+    TooBig,
+}
+
+#[derive(Default)]
+pub struct ClipSync {
+    /// The last text seen on the clipboard (sent or set), so polling only reacts to changes.
+    last: Option<[u8; 32]>,
+}
+
+impl ClipSync {
+    /// The clipboard watcher read `text` (call it on every poll; unchanged text is ignored).
+    pub fn local(&mut self, text: &str, now_ms: u64) -> Local {
+        let h = hash(text);
+        if self.last == Some(h) {
+            return Local::Nothing;
+        }
+        self.last = Some(h);
+        if text.trim().is_empty() {
+            return Local::Nothing;
+        }
+        if text.len() > MAX_CLIP_TEXT {
+            return Local::TooBig;
+        }
+        Local::Send(msg("clip").str("kind", "text").str("text", text).num("ts", now_ms).build())
+    }
+
+    /// A `clip` from a peer: the text to put on the clipboard, or `None` when it isn't one we take.
+    pub fn received(&mut self, m: &Value) -> Option<String> {
+        if m.t() != Some("clip") || m.s("kind").unwrap_or("text") != "text" {
+            return None;
+        }
+        let text = m.s("text")?;
+        if text.is_empty() || text.len() > MAX_CLIP_TEXT {
+            return None;
+        }
+        self.last = Some(hash(text)); // the watcher will see it next: that's not a new copy
+        Some(text.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_copy_is_sent_once() {
+        let mut c = ClipSync::default();
+        let Local::Send(m) = c.local("hello", 5) else { panic!("not sent") };
+        assert_eq!(m.to_string(), r#"{"t":"clip","kind":"text","text":"hello","ts":5}"#);
+        assert_eq!(c.local("hello", 6), Local::Nothing, "polling the same text again sends nothing");
+        assert!(matches!(c.local("world", 7), Local::Send(_)));
+    }
+
+    #[test]
+    fn a_received_copy_is_not_echoed() {
+        let mut c = ClipSync::default();
+        let set = c.received(&serde_json::json!({"t":"clip","kind":"text","text":"from the phone","ts":1}));
+        assert_eq!(set.as_deref(), Some("from the phone"));
+        assert_eq!(c.local("from the phone", 2), Local::Nothing, "the watcher sees our own write");
+        assert!(matches!(c.local("typed here", 3), Local::Send(_)));
+    }
+
+    #[test]
+    fn empty_big_and_foreign_clips() {
+        let mut c = ClipSync::default();
+        assert_eq!(c.local("   ", 1), Local::Nothing);
+        assert_eq!(c.local(&"x".repeat(MAX_CLIP_TEXT + 1), 1), Local::TooBig);
+        assert_eq!(c.received(&serde_json::json!({"t":"clip","kind":"image"})), None, "images come as transfers (§5.1)");
+        assert_eq!(c.received(&serde_json::json!({"t":"clip","kind":"text","text":""})), None);
+        assert_eq!(c.received(&serde_json::json!({"t":"clip","text":"no kind means text"})).as_deref(), Some("no kind means text"));
+    }
+}

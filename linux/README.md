@@ -10,10 +10,12 @@ notifications and the tray use the freedesktop D-Bus standards, and releases shi
 | `crates/airbridge-crypto` | The handshake math (pairing keys, digits, MACs, session keys) and the encrypted channel (§3). |
 | `crates/airbridge-session` | The handshake itself (hello, QR and confirm pairing, auth) as a pure state machine. |
 | `crates/airbridge-net` | Sockets and files: the WebSocket host (ports 47632–47641, `/v2`), the encrypted session with pings, mDNS, paired devices in `~/.config/airbridge` (0600). |
+| `crates/airbridge-features` | What each feature decides, pure and tested: clipboard sync (new copies, echo suppression, limits). |
+| `crates/airbridge-platform` | This desktop's services behind small types: the clipboard (Wayland data-control, X11). |
 | `crates/airbridge-app` | The program. `airbridge --headless` hosts without a window and prints its pairing link. |
 
 Tests: `cargo test` in this folder. Each crate has unit tests next to its code and cross-platform checks in `tests/`
 (the handshake is checked byte for byte against `docs/test-vectors/handshake.json`, made by the Windows app).
 
-Verified with the real Mac app: it pairs with `airbridge --headless` through the link, and copied text arrives
-encrypted. Next: the Slint UI, then clipboard, files, notifications, input and screen sharing.
+Verified with the real Mac app: it pairs with `airbridge --headless` through the link, reconnects with the stored key,
+and the clipboard syncs both ways. Next: the Slint UI, then files, notifications, input and screen sharing.
