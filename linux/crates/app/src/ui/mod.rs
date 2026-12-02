@@ -27,6 +27,32 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         window.on_forget(move |id| {
             let _ = c.send(Command::Forget { id: id.to_string() });
         });
+        // Disconnect a device (it reconnects when it comes back or the user picks it again).
+        let c = commands.clone();
+        window.on_disconnect(move |id| {
+            let _ = c.send(Command::Disconnect { id: id.to_string() });
+        });
+        // Mirror phone: the connected phone's screen (the first, when there are several).
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_mirror_phone(move || {
+            let st = s.lock().unwrap();
+            if let Some(d) = st.devices.iter().find(|d| d.connected && d.plat == "android") {
+                let (id, name, plat) = (d.id.clone(), d.name.clone(), d.plat.clone());
+                drop(st);
+                crate::viewer::open(&id, &name, &plat, c.clone());
+            }
+        });
+        // The panel is as tall as what it shows: Settings or Add a device opening make it taller.
+        let w = window.as_weak();
+        window.on_fit(move || {
+            if let Some(w) = w.upgrade() {
+                let size = w.window().size().to_logical(w.window().scale_factor());
+                w.window().set_size(slint::LogicalSize::new(size.width, w.get_content_height()));
+            }
+        });
+        window.on_quit(|| {
+            let _ = slint::quit_event_loop();
+        });
         // Another device's screen in its own window.
         let (c, s) = (commands.clone(), state.clone());
         window.on_show_screen(move |id| {
@@ -167,12 +193,14 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
 }
 
 fn draw(w: &MainWindow, s: &AppState) {
+    w.set_address(local_address(s.port).into());
+    w.set_phone_connected(s.devices.iter().any(|d| d.connected && d.plat == "android"));
     w.set_device_name(SharedString::from(s.name.as_str()));
     w.set_status(SharedString::from(s.status()));
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), connected: d.connected, can_show: d.can_show })
+        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), plat: d.plat.as_str().into(), connected: d.connected, can_show: d.can_show })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
     if w.get_link() != s.link.as_str() {
@@ -284,7 +312,7 @@ pub fn panel_show(w: &MainWindow, x: i32, y: i32) {
         if let Some((sw, sh)) = platform::window::screen_size() {
             let sf = w.window().scale_factor();
             let size = w.window().size();
-            let (pw, ph) = (size.width.max((440.0 * sf) as u32) as i32, size.height as i32);
+            let (pw, ph) = (size.width.max((340.0 * sf) as u32) as i32, size.height as i32);
             let (px, py) = panel_position((x, y), (pw, ph), (sw, sh));
             w.window().set_position(slint::PhysicalPosition::new(px, py));
         }
@@ -309,6 +337,19 @@ fn panel_position(click: (i32, i32), size: (i32, i32), screen: (i32, i32)) -> (i
     let x = (cx - pw / 2).clamp(margin, (sw - pw - margin).max(margin));
     let y = if cy < sh / 2 { cy + 24 } else { cy - ph - 24 };
     (x, y.clamp(margin, (sh - ph - margin).max(margin)))
+}
+
+/// "192.168.1.20:47632": this computer's address on the network and its port, for the header (as the Mac shows).
+fn local_address(port: u16) -> String {
+    if port == 0 {
+        return String::new();
+    }
+    // Connecting a UDP socket sends nothing; it only picks the interface a packet would leave from.
+    let ip = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr())).map(|a| a.ip().to_string());
+    match ip {
+        Ok(ip) => format!("{ip}:{port}"),
+        Err(_) => format!("port {port}"),
+    }
 }
 
 #[cfg(test)]
