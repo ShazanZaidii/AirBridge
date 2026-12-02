@@ -63,6 +63,9 @@ namespace AirBridge.Net
         /// <summary>Largest inner binary frame (§9): 1 MiB payload + 17 header bytes.</summary>
         public const int MaxBinaryFrame = 1024 * 1024 + 17;
         public const long DefaultWindow = 8L * 1024 * 1024;
+        /// <summary>What this PC offers when it receives files: 32 MiB, like Android, the Mac and Linux, so the link stays
+        /// full while acks travel (8 MiB held a Linux→Mac transfer to 30 MB/s; §6.4 allows senders up to 64 MiB).</summary>
+        public const long ReceiveWindow = 32L * 1024 * 1024;
         public const long AckEvery = 1024 * 1024;
 
         public static readonly JsonSerializerOptions JsonOptions = new()
