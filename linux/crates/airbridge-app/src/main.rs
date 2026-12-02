@@ -3,6 +3,7 @@
 //! `airbridge --headless [--addr <ip>]`: host only, no window. Prints the pairing link (open it on a Mac, or scan it
 //! as a QR on a phone) and logs what paired devices send. The desktop UI arrives with the Slint front end.
 
+mod clip;
 mod daemon;
 
 fn main() {
