@@ -170,6 +170,15 @@ final class MirrorWindow: NSWindow {
         if computer {
             root.screen.computerPlatform = peer.platform
             root.screen.chords = KeyChords(from: Proto.platform, to: peer.platform, style: CastKeyboardPrefs.style)
+            // Changed in Settings while this window is open: follow it.
+            keyPrefs = (CastKeyboardPrefs.capture, CastKeyboardPrefs.style)
+            defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.keyPrefs != (CastKeyboardPrefs.capture, CastKeyboardPrefs.style) else { return }
+                    self.keyPrefs = (CastKeyboardPrefs.capture, CastKeyboardPrefs.style)
+                    self.keyboardChanged()
+                }
+            }
             root.screen.onPictureClick = { [weak self] in
                 guard let self, self.keysSuspended else { return }
                 self.keysSuspended = false
@@ -466,6 +475,8 @@ final class MirrorWindow: NSWindow {
     var isKey: Bool { window.isKeyWindow }
     /// ⌃⌥ gave the keyboard back: not captured again until the picture is clicked or full screen is entered again.
     private var keysSuspended = false
+    private var keyPrefs: (Bool, KeyStyle) = (true, .home)
+    private var defaultsObserver: NSObjectProtocol?
 
     /// Capture the keyboard while: a computer's screen, full screen, this window in front, it takes input, switched on.
     private func updateCapture() {
@@ -578,6 +589,8 @@ final class MirrorWindow: NSWindow {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if let o = defaultsObserver { NotificationCenter.default.removeObserver(o) }
+        if KeyboardCapture.shared.active { KeyboardCapture.shared.stop() }
         if ControlGate.shared.mirrorFocus == peer.id { ControlGate.shared.mirrorFocus = nil }
         session.stop()
         pro?.end()
