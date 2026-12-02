@@ -17,6 +17,9 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
     private struct Active {
         let sink: String
         let generation: Int
+        /// The sink shows the cursor shape with its own pointer (cap `mirror_cursor`, §8.7): the pointer stays out of
+        /// the frames and its shape is sent instead.
+        var cursorShapes = false
         var stream: SCStream?
         var encoder: MirrorEncoder?
         let fps: Int
@@ -136,6 +139,7 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
         }
         active = Active(sink: peer, generation: gen, stream: nil, encoder: encoder, fps: fps, maxBitrate: bitrate,
                         bitrate: bitrate, displayBounds: bounds, lastAck: now, lastRaise: now, statSince: now)
+        active?.cursorShapes = info.caps.contains("mirror_cursor")
         setBounds(peer, bounds)
         ControlStatus.shared.setMirroring(info.name)
         NSLog("[AirBridge] mirror: start → %@ %@ %dx%d@%d %d bps (display %dx%d)",
@@ -161,7 +165,7 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
         cfg.height = h
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
         cfg.queueDepth = 3
-        cfg.showsCursor = true
+        cfg.showsCursor = active?.cursorShapes != true
         cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
         cfg.colorSpaceName = CGColorSpace.sRGB
@@ -189,6 +193,28 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
         PeerBus.shared.send(to: sink, ["t": "mirror_info", "codec": codec.rawValue, "w": w, "h": h, "fps": fps,
                                        "display": ["w": nativeW, "h": nativeH]])
         startTimer()
+        if active?.cursorShapes == true { DispatchQueue.main.async { self.watchCursor(sink: sink) } }
+    }
+
+    // MARK: cursor shape (§8.7 mirror_cursor)
+
+    private var cursorTimer: Timer?
+
+    /// Sends the system cursor's shape whenever it changes (a text field, a link, a window edge), while this stream runs.
+    @MainActor private func watchCursor(sink: String) {
+        cursorTimer?.invalidate()
+        var last = ""
+        cursorTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self else { return t.invalidate() }
+                self.boundsLock.lock(); let running = self._mirrorPeer == sink; self.boundsLock.unlock()
+                guard running else { t.invalidate(); return }
+                let shape = CursorShapes.current()
+                guard shape != last else { return }
+                last = shape
+                PeerBus.shared.send(to: sink, ["t": "mirror_cursor", "shape": shape])
+            }
+        }
     }
 
     private func stop(notify: Bool, reason: String) {
@@ -346,5 +372,45 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
             active?.statFrames = 0; active?.statDropped = 0; active?.statBytes = 0
             active?.statEncMs = 0; active?.statEncMax = 0; active?.statPipeMs = 0; active?.statSince = now
         }
+    }
+}
+
+
+/// The macOS system cursor as a §8.7 `mirror_cursor` shape: the current cursor's picture compared with the standard ones.
+@MainActor enum CursorShapes {
+    private static let known: [(NSCursor, String)] = [
+        (.iBeam, "text"), (.iBeamCursorForVerticalLayout, "text"), (.pointingHand, "pointer"), (.crosshair, "crosshair"),
+        (.openHand, "grab"), (.closedHand, "grabbing"), (.operationNotAllowed, "not-allowed"),
+        (.resizeLeftRight, "ew-resize"), (.resizeLeft, "ew-resize"), (.resizeRight, "ew-resize"),
+        (.resizeUpDown, "ns-resize"), (.resizeUp, "ns-resize"), (.resizeDown, "ns-resize"),
+        (.columnResize, "ew-resize"), (.rowResize, "ns-resize"),
+        (.frameResize(position: .topLeft, directions: .all), "nwse-resize"),
+        (.frameResize(position: .bottomRight, directions: .all), "nwse-resize"),
+        (.frameResize(position: .topRight, directions: .all), "nesw-resize"),
+        (.frameResize(position: .bottomLeft, directions: .all), "nesw-resize"),
+        (.frameResize(position: .left, directions: .all), "ew-resize"),
+        (.frameResize(position: .right, directions: .all), "ew-resize"),
+        (.frameResize(position: .top, directions: .all), "ns-resize"),
+        (.frameResize(position: .bottom, directions: .all), "ns-resize"),
+    ]
+    /// Each standard cursor's picture, compared by its hot spot, size and pixels.
+    private static let prints: [(NSPoint, NSSize, Data, String)] = known.compactMap { c, s in
+        c.image.tiffRepresentation.map { (c.hotSpot, c.image.size, $0, s) }
+    }
+    private static var lastKey: (NSPoint, NSSize, Int)?
+    private static var lastShape = "arrow"
+
+    static func current() -> String {
+        guard let c = NSCursor.currentSystem else { return "arrow" }
+        let img = c.image
+        // Cheap check first: the same cursor object keeps the same hot spot, size and picture.
+        let key = (c.hotSpot, img.size, ObjectIdentifier(img).hashValue)
+        if let k = lastKey, k.0 == key.0, k.1 == key.1, k.2 == key.2 { return lastShape }
+        lastKey = key
+        let candidates = prints.filter { $0.0 == c.hotSpot && $0.1 == img.size }
+        if candidates.isEmpty { lastShape = "arrow"; return lastShape }
+        let tiff = img.tiffRepresentation
+        lastShape = candidates.first { $0.2 == tiff }?.3 ?? "arrow"
+        return lastShape
     }
 }
