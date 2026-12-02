@@ -64,6 +64,52 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         guide.show();
     }
     guide.watch(&window);
+    // Set up shows only while a step is still undone (checked now and every few seconds: the firewall, login start).
+    {
+        window.set_setup_needed(!guide.complete());
+        let (g, weak) = (guide.clone(), window.as_weak());
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(3), move || {
+            if let Some(w) = weak.upgrade() {
+                w.set_setup_needed(!g.complete());
+            }
+        });
+        std::mem::forget(t); // lives as long as the app
+    }
+    let settings_win = SettingsWindow::new()?;
+    {
+        let s = settings_win.as_weak();
+        window.on_open_settings(move || {
+            let Some(s) = s.upgrade() else { return };
+            let st = crate::settings::load(&net::store::default_dir());
+            s.set_autostart(platform::autostart::enabled(&platform::autostart::default_dir()));
+            s.set_capture_keyboard(st.capture_keyboard);
+            s.set_home_shortcuts(st.home_shortcuts);
+            let _ = s.show();
+        });
+        settings_win.on_set_autostart(|on| {
+            let exe = std::env::var("APPIMAGE").ok().or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
+            let _ = platform::autostart::set(&platform::autostart::default_dir(), on, &exe);
+        });
+        settings_win.on_set_capture_keyboard(|on| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.capture_keyboard = on;
+            crate::settings::save(&dir, &st);
+        });
+        settings_win.on_set_home_shortcuts(|on| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.home_shortcuts = on;
+            crate::settings::save(&dir, &st);
+        });
+        let s = settings_win.as_weak();
+        settings_win.on_done(move || {
+            if let Some(s) = s.upgrade() {
+                let _ = s.hide();
+            }
+        });
+    }
 
     // Closing the window keeps AirBridge running (devices stay connected): with a tray icon the window goes away (the
     // tray opens it again, or quits); without one it minimises.

@@ -95,6 +95,11 @@ impl GuideWindow {
         let _ = self.win.show();
     }
 
+    /// Every setup step is done (the main window then hides its Set up button).
+    pub fn complete(&self) -> bool {
+        self.steps.iter().all(|s| step_done(s.kind))
+    }
+
     /// Redraws the pairing page when a device connects while the guide is open.
     pub fn watch(&self, main: &MainWindow) {
         let me = self.clone();
