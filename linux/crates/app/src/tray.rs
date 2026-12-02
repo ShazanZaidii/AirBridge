@@ -12,7 +12,7 @@ struct AirTray {
     window: slint::Weak<MainWindow>,
 }
 
-fn show(window: &slint::Weak<MainWindow>) {
+pub fn show(window: &slint::Weak<MainWindow>) {
     let _ = window.upgrade_in_event_loop(|w| {
         let _ = w.show();
         w.window().set_minimized(false);

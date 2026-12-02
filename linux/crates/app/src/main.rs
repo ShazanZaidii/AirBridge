@@ -7,6 +7,8 @@
 //!   this computer through forwarding (a VM, a router); by default the link names the port this computer listens on.
 
 #[cfg(target_os = "linux")]
+mod instance;
+#[cfg(target_os = "linux")]
 mod tray;
 mod clip;
 mod control;
@@ -26,7 +28,18 @@ fn main() {
     let addr = service::LinkHint { addr: arg("--addr"), port: arg("--link-port").and_then(|p| p.parse().ok()) };
     if args.iter().any(|a| a == "--headless") {
         headless(addr);
-    } else if let Err(e) = ui::run(addr, args.iter().any(|a| a == "--background")) {
+        return;
+    }
+    // Started again from the app menu: the running AirBridge shows its window.
+    #[cfg(target_os = "linux")]
+    if instance::already_running() {
+        return;
+    }
+    // In every desktop's app menu and search, even as a plain binary.
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = platform::launcher::install(&platform::launcher::data_dir(), &exe.to_string_lossy());
+    }
+    if let Err(e) = ui::run(addr, args.iter().any(|a| a == "--background")) {
         eprintln!("airbridge: {e}");
         std::process::exit(1);
     }

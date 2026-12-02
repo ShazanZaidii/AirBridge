@@ -69,6 +69,11 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
     // tray opens it again, or quits); without one it minimises.
     #[cfg(target_os = "linux")]
     let tray = crate::tray::start(window.as_weak());
+    #[cfg(target_os = "linux")]
+    {
+        let weak = window.as_weak();
+        crate::instance::listen(move || crate::tray::show(&weak));
+    }
     #[cfg(not(target_os = "linux"))]
     let tray = false;
     {
