@@ -86,6 +86,8 @@ namespace AirBridge.Input
         {
             public bool Send(string peer, JsonObject msg) => PeerBus.Send(peer, msg);
             public bool SendBinary(string peer, byte[] frame) => PeerBus.SendBinary(peer, frame);
+            public bool WantsCursorShape(string peer) => PeerBus.Peers().Any(x => x.Id == peer && x.Caps.Contains("mirror_cursor"));
+
             public bool IsSink(string peer, out string name)
             {
                 var p = PeerBus.Peers().FirstOrDefault(x => x.Id == peer && x.Caps.Contains("mirror_sink"));
@@ -105,7 +107,7 @@ namespace AirBridge.Input
         public int MaxFps => 30;
         public MirrorDisplay PickDisplay() => new(0, 0, 0, 0, 0, 0);
         public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output) => null;
-        public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped) => null;
+        public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null) => null;
     }
 
     /// <summary>

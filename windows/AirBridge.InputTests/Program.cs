@@ -377,6 +377,9 @@ internal static class Program
         Check(s.Phase == PhoneMirrorPhase.Streaming && s.StreamW == 864 && s.DisplayH == 2400 && s.Corner == 110, "mirror_info sizes");
         s = PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_state\",\"control\":true,\"typing\":false,\"locked\":true}"));
         Check(s.Control && !s.Typing && s.Locked, "mirror_state flags");
+        var cur = PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_cursor\",\"shape\":\"text\"}"));
+        Check(cur.CursorShape == "text", "mirror_cursor: the shape is kept");
+        Check(PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_cursor\"}")).CursorShape == s.CursorShape, "mirror_cursor without a shape: nothing");
         var e = PhoneMirrorReducer.Apply(s, J("{\"t\":\"error\",\"code\":\"mirror_permission\",\"reason\":\"timeout\"}"));
         e = PhoneMirrorReducer.Apply(e, J("{\"t\":\"mirror_stop\",\"reason\":\"timeout\"}"));
         Check(e.Phase == PhoneMirrorPhase.Stopped && e.StopText == "Nobody allowed it on the phone", "error then stop keeps the reason");

@@ -470,7 +470,13 @@ namespace AirBridge
         private void OnMove(object sender, MouseEventArgs e)
         {
             var pos = e.GetPosition(_picture);
-            if (CanControl)
+            if (CanControl && _state.CursorShape is string shape)
+            {
+                // A computer says which cursor it shows right now: this PC's own pointer takes that shape.
+                _picture.Cursor = CursorFor(shape);
+                _pointer.Visibility = Visibility.Collapsed;
+            }
+            else if (CanControl)
             {
                 _picture.Cursor = Cursors.None;
                 _pointer.Visibility = Visibility.Visible;
@@ -481,6 +487,23 @@ namespace AirBridge
             // ≤ 120 moves/s (§8.2).
             if (_buttonDown && Environment.TickCount64 - _lastAbs >= 8) SendAbs(Point(e));
         }
+
+        /// <summary>§8.7 <c>mirror_cursor</c> shapes as Windows cursors.</summary>
+        private static Cursor CursorFor(string shape) => shape switch
+        {
+            "text" => Cursors.IBeam,
+            "pointer" => Cursors.Hand,
+            "wait" => Cursors.Wait,
+            "progress" => Cursors.AppStarting,
+            "crosshair" => Cursors.Cross,
+            "move" or "grab" or "grabbing" => Cursors.SizeAll,
+            "not-allowed" => Cursors.No,
+            "ew-resize" => Cursors.SizeWE,
+            "ns-resize" => Cursors.SizeNS,
+            "nwse-resize" => Cursors.SizeNWSE,
+            "nesw-resize" => Cursors.SizeNESW,
+            _ => Cursors.Arrow,
+        };
 
         private void OnUp(object sender, MouseButtonEventArgs e)
         {
