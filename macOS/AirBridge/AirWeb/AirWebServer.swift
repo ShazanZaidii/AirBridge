@@ -151,6 +151,9 @@ nonisolated final class AirWebServer: @unchecked Sendable {
     private var gotBy: [String: Set<Int>] = [:]
     private var gotOrder: [String] = []
     private var activeBy: [String: [Int: Int]] = [:]
+    /// Each browser's file downloads, timed: id -> (bytes sent, start, end). The page shows the live speed while one runs
+    /// and how long it took (and the average speed) once it's done.
+    private var timedBy: [String: [Int: (sent: Int64, start: Int64, end: Int64)]] = [:]
     private var sweeper: DispatchSourceTimer?
     private let slots: DispatchSemaphore
 
@@ -236,7 +239,7 @@ nonisolated final class AirWebServer: @unchecked Sendable {
         sweeper = nil
         peerMap.removeAll()
         lastPeerKey = ""
-        gotBy.removeAll(); gotOrder.removeAll(); activeBy.removeAll()
+        gotBy.removeAll(); gotOrder.removeAll(); activeBy.removeAll(); timedBy.removeAll()
         for fd in open { shutdown(fd, SHUT_RDWR) }
     }
 
@@ -428,6 +431,31 @@ nonisolated final class AirWebServer: @unchecked Sendable {
         }
     }
 
+    private static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    private func timing(_ c: String?, _ id: Int, sent: Int64? = nil, start: Bool = false, done: Bool = false) {
+        guard let c else { return }
+        lock.withLock {
+            if start {
+                if timedBy[c] == nil, timedBy.count >= limits.maxDownloadLogs, let k = timedBy.keys.first { timedBy[k] = nil }
+                if timedBy[c]?.count ?? 0 >= 64, let k = timedBy[c]?.keys.min() { timedBy[c]?[k] = nil }
+                timedBy[c, default: [:]][id] = (0, Self.nowMs(), 0)
+            }
+            if let sent { timedBy[c]?[id]?.sent = sent }
+            if done { timedBy[c]?[id]?.end = Self.nowMs() }
+        }
+    }
+
+    /// `"id":[bytes, ms so far or in all, 1 when done]` for `c`'s downloads of files still shared.
+    private func timedJSON(_ c: String, _ pool: [AirWebFile]) -> String {
+        let ids = Set(pool.map(\.id)), now = Self.nowMs()
+        return lock.withLock {
+            (timedBy[c] ?? [:]).filter { ids.contains($0.key) }.map { id, t in
+                "\"\(id)\":[\(t.sent),\((t.end > 0 ? t.end : now) - t.start),\(t.end > 0 ? 1 : 0)]"
+            }.joined(separator: ",")
+        }
+    }
+
     /// What `c` has received in full and is receiving now, for the files still in the pool.
     private func log(for c: String, _ pool: [AirWebFile]) -> (got: [Int], act: [Int]) {
         let ids = Set(pool.map(\.id))
@@ -599,7 +627,7 @@ nonisolated final class AirWebServer: @unchecked Sendable {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         var s = "{\"name\":\(AirWebHTTP.jsonString(host.deviceName())),\"free\":\(host.freeSpace()),\"now\":\(now)"
         // The page polls this often: slower the more browsers there are, so 50 of them stay cheap.
-        s += ",\"poll\":\(min(max(2_000 + 100 * peers.count, 2_000), 8_000)),\"v\":\"\(sig)\",\"gn\":\(got.count),\"act\":[\(act.map(String.init).joined(separator: ","))],\"count\":\(peers.count),\"peers\":["
+        s += ",\"poll\":\(min(max(2_000 + 100 * peers.count, 2_000), 8_000)),\"v\":\"\(sig)\",\"gn\":\(got.count),\"act\":[\(act.map(String.init).joined(separator: ","))],\"dl\":{\(c.map { timedJSON($0, pool) } ?? "")},\"count\":\(peers.count),\"peers\":["
         // With a big crowd only some names are listed; the asking page is always among them (it marks itself "you").
         var shown = Array(peers.prefix(Self.maxPeersListed))
         if let mine = peers.first(where: { $0.id == c }), !shown.contains(where: { $0.id == c }) {
@@ -649,6 +677,7 @@ nonisolated final class AirWebServer: @unchecked Sendable {
         lock.withLock { transfers += 1 }
         let client = AirWebHTTP.cleanClientId(req.query["c"])
         markActive(client, f.id, 1)
+        timing(client, f.id, start: true)
         defer { markActive(client, f.id, -1); lock.withLock { transfers -= 1 }; releaseSlot() }
         let file = Darwin.open(f.url.path, O_RDONLY | O_CLOEXEC)
         if file < 0 { try simple(fd, 410, "Gone"); return }
@@ -665,8 +694,9 @@ nonisolated final class AirWebServer: @unchecked Sendable {
             if k <= 0 { break }
             try buf.withUnsafeBytes { try Self.sendAll(fd, $0.baseAddress!, k) }
             sent += Int64(k)
+            timing(client, f.id, sent: sent)
         }
-        if f.size < 0 || sent == f.size { markGot(client, f.id); host.downloaded(f) }
+        if f.size < 0 || sent == f.size { timing(client, f.id, done: true); markGot(client, f.id); host.downloaded(f) }
     }
 
     /// Several pool files as one ZIP, streamed (see `AirWebZip`); each file counts as downloaded once it is through.
