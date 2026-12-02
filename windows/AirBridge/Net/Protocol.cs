@@ -42,6 +42,8 @@ namespace AirBridge.Net
             c.Add(ScreenTimeWire.Cap);
             c.Add(ScreenTimeWire.SourceCap);
             if (Phone.PcNotifSource.Supported) c.Add(Phone.PcNotifSource.Cap);
+            // §8.10: can grant a phone "Mirror without asking" once, when adb (platform-tools) is installed here.
+            if (Phone.MirrorTrust.Available) c.Add(Phone.MirrorTrust.Cap);
             return c.ToArray();
         }
 
