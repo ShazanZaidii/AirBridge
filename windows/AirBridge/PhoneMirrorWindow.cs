@@ -20,6 +20,8 @@ namespace AirBridge
     {
         private static readonly Dictionary<string, PhoneMirrorWindow> Open = new();
 
+        public static bool IsOpen(string peerId) => Open.ContainsKey(peerId);
+
         /// <summary>UI thread.</summary>
         public static void Show(PeerInfo peer)
         {

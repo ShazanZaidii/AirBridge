@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -43,170 +44,439 @@ namespace AirBridge.Phone
         }
     }
 
-    /// <summary>The "Phone notifications" window: recent notifications grouped by app, with reply, buttons and clear.</summary>
+    /// <summary>
+    /// The Notifications panel: a phone-sized panel that opens from the tray, above the notification area, and closes as
+    /// soon as you click anywhere else. The phone's whole shade in its own order (a Silent section for VPN, USB, music
+    /// and other quiet ones), a device picker when several devices send notifications, swipe sideways (two fingers or a
+    /// mouse drag) to clear here and on the phone, Show more on long ones, and a click opens the app in the mirror window.
+    /// </summary>
     public sealed class PhoneNotifsWindow : Window
     {
-        private static PhoneNotifsWindow? _open;
-        private readonly StackPanel _list = new();
-        private readonly StackPanel _hints = new();
-        private string? _replyingId;
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-        /// <summary>UI thread.</summary>
+        private const int WM_MOUSEHWHEEL = 0x020E;
+        /// <summary>A Pixel 9 Pro's screen in DIPs; the panel is that big where the screen allows.</summary>
+        private const double PhoneW = 412, PhoneH = 915;
+
+        private static PhoneNotifsWindow? _open;
+        private static DateTime _closedAt = DateTime.MinValue;
+
+        private readonly StackPanel _body = new();
+        private readonly ScrollViewer _scroll;
+        private readonly TextBlock _subtitle = Ui.Text("", "AB.Text.Caption");
+        private readonly Button _clearAll;
+        private readonly HashSet<string> _expandedRows = new(), _expandedGroups = new();
+        private readonly Dictionary<string, FrameworkElement> _rows = new();
+        private readonly SwipeTracker _swipe = new();
+        private readonly System.Windows.Threading.DispatcherTimer _swipeTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+        private string? _replyingId;
+        private bool _blockedOpen;
+        private bool _rebuildPending;
+        // Mouse drag on a row.
+        private Point? _pressAt;
+        private string? _pressId;
+        private bool _dragging;
+
+        /// <summary>Opens the panel (UI thread), or brings it forward. A click on the tray right after it closed doesn't reopen it.</summary>
         public static void ShowWindow()
         {
             PhoneNotifHub.Unseen = 0;
             if (_open != null) { _open.Activate(); return; }
+            if (DateTime.UtcNow - _closedAt < TimeSpan.FromMilliseconds(300)) return;
             _open = new PhoneNotifsWindow();
-            _open.Closed += (_, _) => _open = null;
             _open.Show();
             _open.Activate();
         }
 
+        public static void Toggle()
+        {
+            if (_open != null) _open.Close(); else ShowWindow();
+        }
+
+        public static void CloseIfOpen() => _open?.Close();
+
         private PhoneNotifsWindow()
         {
-            Title = "Phone notifications";
-            Width = 420; Height = 600; MinWidth = 340; MinHeight = 320;
+            Title = "Notifications";
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            Topmost = true;
+            UseLayoutRounding = true;
             Background = Ui.Res("AB.Background", Brushes.Black);
             var wa = SystemParameters.WorkArea;
-            Left = wa.Right - Width - 16; Top = wa.Bottom - Height - 16;
+            Width = Math.Min(PhoneW, wa.Width - 20);
+            Height = Math.Min(PhoneH, wa.Height - 20);
+            Left = wa.Right - Width - 10;
+            Top = wa.Bottom - Height - 10;
 
-            var sounds = new CheckBox { Content = "Sounds", IsChecked = PhoneSettings.Sounds, Foreground = Ui.Res("AB.MutedForeground", Brushes.Gray), VerticalAlignment = VerticalAlignment.Center };
-            sounds.Click += (_, _) => PhoneSettings.Sounds = sounds.IsChecked == true;
-            var header = new DockPanel { Margin = new Thickness(16, 14, 16, 6) };
-            DockPanel.SetDock(sounds, Dock.Right);
-            header.Children.Add(sounds);
-            header.Children.Add(Ui.Text("Phone notifications", "AB.Text", 16, FontWeights.SemiBold));
+            _clearAll = Ui.Button("Clear all", "AB.Button.Ghost", ClearAll);
+            _clearAll.Margin = new Thickness(0);
+            _clearAll.ToolTip = "Clear every notification here and on the phone";
+            var title = new StackPanel();
+            title.Children.Add(Ui.Text("Notifications", "AB.Text", 22, FontWeights.SemiBold));
+            _subtitle.Margin = new Thickness(0, 2, 0, 0);
+            title.Children.Add(_subtitle);
+            var header = new DockPanel { Margin = new Thickness(16, 18, 16, 10), LastChildFill = true };
+            DockPanel.SetDock(_clearAll, Dock.Right);
+            _clearAll.VerticalAlignment = VerticalAlignment.Bottom;
+            header.Children.Add(_clearAll);
+            header.Children.Add(title);
 
+            _body.Margin = new Thickness(12, 0, 12, 16);
+            _scroll = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Style = Ui.Style("AB.ScrollViewer") };
             var root = new DockPanel();
             DockPanel.SetDock(header, Dock.Top);
             root.Children.Add(header);
-            _hints.Margin = new Thickness(16, 0, 16, 6);
-            DockPanel.SetDock(_hints, Dock.Top);
-            root.Children.Add(_hints);
-            root.Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(12, 0, 12, 12) });
-            Content = root;
+            root.Children.Add(_scroll);
+            Content = new Border { BorderBrush = Ui.Res("AB.Secondary", Brushes.DimGray), BorderThickness = new Thickness(1), Child = root };
 
-            Action onChange = () => Dispatcher.BeginInvoke(new Action(Rebuild));
+            SourceInitialized += (_, _) =>
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                try { int round = 2; DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int)); } catch { } // rounded on Windows 11
+                System.Windows.Interop.HwndSource.FromHwnd(hwnd)?.AddHook(Hook);
+            };
+            // Gone as soon as something else is clicked, like the tray menu. A menu opened from here keeps it.
+            Deactivated += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                if (!IsActive && OwnedWindows.Count == 0 && !(ContextMenuService.GetContextMenu(this)?.IsOpen ?? false)) Close();
+            }));
+            PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _replyingId == null) { Close(); e.Handled = true; } };
+
+            Action onChange = () => ScheduleRebuild();
             PhoneNotifHub.Changed += onChange;
-            Closed += (_, _) => PhoneNotifHub.Changed -= onChange;
+            _swipeTimer.Tick += (_, _) => { var o = _swipe.Tick(DateTime.UtcNow); if (o != SwipeTracker.Outcome.None) Finish(o); };
+            Closed += (_, _) =>
+            {
+                PhoneNotifHub.Changed -= onChange;
+                _swipeTimer.Stop();
+                PhoneNotifHub.ClearError();
+                _open = null;
+                _closedAt = DateTime.UtcNow;
+            };
             Activated += (_, _) => PhoneNotifHub.Unseen = 0;
+            PreviewMouseMove += OnMouseMove;
+            PreviewMouseLeftButtonUp += OnMouseUp;
             Rebuild();
         }
 
+        /// <summary>Several changes in a burst (a phone's resync) rebuild once; never in the middle of a swipe.</summary>
+        private void ScheduleRebuild()
+        {
+            if (_rebuildPending) return;
+            _rebuildPending = true;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                _rebuildPending = false;
+                if (_swipe.Active || _dragging) { ScheduleRebuild(); return; }
+                Rebuild();
+            }));
+        }
+
+        private string? Device
+        {
+            get
+            {
+                var d = PhoneSettings.FocusDevice;
+                return d != null && PhoneNotifHub.Store.Devices.Contains(d) ? d : null;
+            }
+        }
+
+        private void ClearAll()
+        {
+            var d = Device;
+            foreach (var g in PhoneNotifHub.Store.Groups(false, d).Concat(PhoneNotifHub.Store.Groups(true, d)).ToList())
+                if (PhoneNotifHub.IsConnected(g.PhoneId)) PhoneNotifHub.DismissAll(g);
+        }
+
+        // ---- building
+
         private void Rebuild()
         {
-            _hints.Children.Clear();
+            double offset = _scroll.VerticalOffset;
+            _body.Children.Clear();
+            _rows.Clear();
+            var store = PhoneNotifHub.Store;
+            var devices = store.Devices;
+            string? device = Device;
+            var main = store.Groups(false, device);
+            var silent = store.Groups(true, device);
+            bool several = device == null && devices.Count > 1;
+
+            int news = main.Concat(silent).SelectMany(g => g.Items).Count(n => !n.IsStatus);
+            _subtitle.Text = device != null
+                ? (news == 0 ? PhoneNotifHub.PhoneName(device) : $"{news} from {PhoneNotifHub.PhoneName(device)}")
+                : news == 0
+                    ? (PhoneNotifHub.SourcePhones().Count == 0 ? "No phone connected" : "From " + string.Join(", ", PhoneNotifHub.SourcePhones().Select(p => p.Name)))
+                    : $"{news} from {string.Join(", ", devices.Select(PhoneNotifHub.PhoneName).OrderBy(x => x))}";
+            _clearAll.Visibility = main.Concat(silent).Any(g => PhoneNotifHub.IsConnected(g.PhoneId) && g.Items.Any(n => n.CanClear)) ? Visibility.Visible : Visibility.Collapsed;
+
+            if (devices.Count > 1 || PhoneNotifHub.SourcePhones().Count > 1) _body.Children.Add(DevicePicker(devices, device));
+            Notices();
+
+            if (main.Count == 0 && silent.Count == 0) _body.Children.Add(Empty());
+            foreach (var g in main) _body.Children.Add(GroupCard(g, several));
+            if (silent.Count > 0)
+            {
+                var eyebrow = Ui.Text("SILENT", "AB.Text.Caption", 11, FontWeights.SemiBold);
+                eyebrow.Margin = new Thickness(4, main.Count > 0 ? 8 : 0, 0, 8);
+                _body.Children.Add(eyebrow);
+                foreach (var g in silent) _body.Children.Add(GroupCard(g, several));
+            }
+            var blocked = BlockedSection();
+            if (blocked != null) _body.Children.Add(blocked);
+            _scroll.UpdateLayout();
+            _scroll.ScrollToVerticalOffset(offset);
+        }
+
+        private static Border Card(UIElement child, Thickness? padding = null) => new()
+        {
+            Background = Ui.Res("AB.Muted", Brushes.DimGray), BorderBrush = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 0, 10),
+            Padding = padding ?? new Thickness(0), Child = child,
+        };
+
+        private UIElement DevicePicker(IReadOnlyList<string> devices, string? selected)
+        {
+            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            row.Children.Add(Chip("All devices", null, selected == null, true));
+            var ids = devices.Union(PhoneNotifHub.SourcePhones().Select(p => p.Id)).Distinct();
+            foreach (var id in ids) row.Children.Add(Chip(PhoneNotifHub.PhoneName(id), id, selected == id, PhoneNotifHub.IsConnected(id)));
+            return row;
+        }
+
+        private UIElement Chip(string title, string? id, bool on, bool connected)
+        {
+            var text = new TextBlock
+            {
+                Text = connected || id == null ? title : title + " · offline", FontSize = 12, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = on ? Ui.Res("AB.Background", Brushes.Black) : Ui.Res("AB.MutedForeground", Brushes.Gray),
+            };
+            var chip = new Border
+            {
+                Child = text, CornerRadius = new CornerRadius(14), Padding = new Thickness(11, 5, 11, 6), Margin = new Thickness(0, 0, 6, 6),
+                Background = on ? Ui.Res("AB.Foreground", Brushes.White) : Ui.Res("AB.Muted", Brushes.DimGray),
+                BorderBrush = Ui.Res("AB.Secondary", Brushes.Gray), BorderThickness = new Thickness(on ? 0 : 1), Cursor = Cursors.Hand,
+                ToolTip = id == null ? "Every device together" : connected ? $"Only {title}" : $"{title} (not connected)",
+            };
+            System.Windows.Automation.AutomationProperties.SetName(chip, title);
+            chip.MouseLeftButtonUp += (_, e) => { PhoneSettings.FocusDevice = id; e.Handled = true; Rebuild(); };
+            return chip;
+        }
+
+        private void Notices()
+        {
+            void Add(string text, string? action = null, Action? onAction = null)
+            {
+                var dock = new DockPanel();
+                if (action != null && onAction != null)
+                {
+                    var b = Ui.Button(action, "AB.Button.Ghost", onAction);
+                    b.Margin = new Thickness(8, 0, 0, 0);
+                    DockPanel.SetDock(b, Dock.Right);
+                    dock.Children.Add(b);
+                }
+                var t = Ui.Text(text, "AB.Text.Caption");
+                t.VerticalAlignment = VerticalAlignment.Center;
+                dock.Children.Add(t);
+                _body.Children.Add(Card(dock, new Thickness(14, 10, 10, 10)));
+            }
             foreach (var p in PhoneNotifHub.SourcePhones())
                 if (PhoneNotifHub.States.TryGetValue(p.Id, out var st) && !st.Notifs)
-                    _hints.Children.Add(Ui.Text(st.Why == "no_access"
+                    Add(st.Why == "no_access"
                         ? $"Allow notification access for AirBridge on {p.Name} to see its notifications here."
-                        : $"Turn on “Show phone notifications on your computers” in AirBridge on {p.Name}.", "AB.Text.Caption"));
-            if (!PhoneSettings.ShowNotifs)
-                _hints.Children.Add(Ui.Text("Phone notifications are turned off on this PC (tray menu).", "AB.Text.Caption"));
+                        : $"Turn on “Show phone notifications on your computers” in AirBridge on {p.Name}.");
+            if (!PhoneSettings.ShowNotifs) Add("Phone notifications are turned off on this PC (tray menu).");
+            if (PhoneNotifHub.LastError is string err) Add(err, "Dismiss", () => { PhoneNotifHub.ClearError(); Rebuild(); });
+        }
 
-            _list.Children.Clear();
-            var groups = PhoneNotifHub.Store.Groups();
-            if (groups.Count == 0)
-            {
-                var empty = Ui.Text(PhoneNotifHub.SourcePhones().Count == 0
-                    ? "No notifications. Connect your phone and turn on notifications in AirBridge on the phone."
-                    : "No notifications. New ones from your phone show up here.", "AB.Text.Caption");
-                empty.TextAlignment = TextAlignment.Center;
-                empty.Margin = new Thickness(24, 60, 24, 0);
-                _list.Children.Add(empty);
-                return;
-            }
-            bool several = groups.Select(g => g.PhoneId).Distinct().Count() > 1;
-            foreach (var g in groups) _list.Children.Add(GroupCard(g, several));
+        private UIElement Empty()
+        {
+            var s = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24, 70, 24, 70) };
+            var bell = new TextBlock { Text = "", FontFamily = (FontFamily)Application.Current.FindResource("AB.Icons"), FontSize = 26, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Ui.Res("AB.MutedForeground", Brushes.Gray) };
+            s.Children.Add(bell);
+            var head = Ui.Text("You're all caught up", "AB.Text", 15, FontWeights.SemiBold);
+            head.TextAlignment = TextAlignment.Center; head.Margin = new Thickness(0, 10, 0, 4);
+            s.Children.Add(head);
+            var sub = Ui.Text(PhoneNotifHub.SourcePhones().Count == 0
+                ? "Connect your phone and turn on notifications in AirBridge on the phone."
+                : "New notifications from your phone show up here.", "AB.Text.Caption");
+            sub.TextAlignment = TextAlignment.Center; sub.MaxWidth = 280;
+            s.Children.Add(sub);
+            return Card(s);
         }
 
         private UIElement GroupCard(PhoneNotifStore.Group g, bool showPhone)
         {
-            var card = new Border
-            {
-                Background = Ui.Res("AB.Card", Brushes.DimGray), CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12, 10, 12, 8), Margin = new Thickness(0, 0, 0, 10),
-            };
-            var stack = new StackPanel();
-            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             bool connected = PhoneNotifHub.IsConnected(g.PhoneId);
-            if (connected)
+            bool expanded = _expandedGroups.Contains(g.Id);
+            var stack = new StackPanel();
+            var head = new DockPanel { Margin = new Thickness(14, 12, 10, 4) };
+            if (connected && g.Items.Any(n => n.CanClear))
             {
-                var clear = Ui.Button("Clear", "AB.Button.Ghost", () => { foreach (var n in g.Items.ToList()) PhoneNotifHub.Dismiss(n); }, $"Clear {g.App} notifications");
+                var clear = Ui.Button("Clear", "AB.Button.Ghost", () => PhoneNotifHub.DismissAll(g), $"Clear {g.App} notifications");
+                clear.Margin = new Thickness(0); clear.Padding = new Thickness(8, 2, 8, 2);
+                clear.ToolTip = "Clear these notifications on the phone too";
                 DockPanel.SetDock(clear, Dock.Right);
                 head.Children.Add(clear);
             }
-            else
+            else if (!connected)
             {
                 var off = Ui.Text("Not connected", "AB.Text.Caption");
+                off.VerticalAlignment = VerticalAlignment.Center;
                 DockPanel.SetDock(off, Dock.Right);
                 head.Children.Add(off);
             }
             var title = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var icon = AppIcon(g.Pkg);
-            if (icon != null) title.Children.Add(icon);
-            title.Children.Add(Ui.Text(g.App, "AB.Text", null, FontWeights.SemiBold));
-            if (showPhone) { var p = Ui.Text("  " + PhoneNotifHub.PhoneName(g.PhoneId), "AB.Text.Caption"); p.VerticalAlignment = VerticalAlignment.Center; title.Children.Add(p); }
+            title.Children.Add(AppIcon(g.Pkg, 22));
+            var app = Ui.Text(g.App, "AB.Text", 13, FontWeights.SemiBold);
+            app.TextWrapping = TextWrapping.NoWrap; app.TextTrimming = TextTrimming.CharacterEllipsis; app.VerticalAlignment = VerticalAlignment.Center;
+            title.Children.Add(app);
+            if (g.Items.Count > 1) title.Children.Add(Faint($"  {g.Items.Count}"));
+            if (showPhone) title.Children.Add(Faint("  " + PhoneNotifHub.PhoneName(g.PhoneId)));
             head.Children.Add(title);
             stack.Children.Add(head);
-            foreach (var n in g.Items.Take(5)) stack.Children.Add(Row(n, connected));
-            if (g.Items.Count > 5) stack.Children.Add(Ui.Text($"{g.Items.Count - 5} more on the phone", "AB.Text.Caption"));
-            card.Child = stack;
+
+            var shown = expanded ? g.Items : g.Items.Take(3).ToList();
+            for (int i = 0; i < shown.Count; i++)
+            {
+                stack.Children.Add(Row(shown[i], connected));
+                if (i < shown.Count - 1) stack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)), Margin = new Thickness(46, 0, 0, 0) });
+            }
+            if (g.Items.Count > 3)
+            {
+                var more = LinkText(expanded ? "Show less" : $"Show {g.Items.Count - 3} more", () =>
+                {
+                    if (!_expandedGroups.Remove(g.Id)) _expandedGroups.Add(g.Id);
+                    Rebuild();
+                });
+                more.Margin = new Thickness(46, 2, 0, 12);
+                stack.Children.Add(more);
+            }
+            var card = Card(stack);
             card.Opacity = connected ? 1 : 0.6;
             return card;
         }
 
-        private static Image? AppIcon(string pkg)
+        private static TextBlock Faint(string s)
         {
-            string path = PhoneNotifHub.IconPath(pkg);
-            if (!File.Exists(path)) return null;
-            try
-            {
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(path);
-                bmp.DecodePixelWidth = 40;
-                bmp.EndInit();
-                return new Image { Source = bmp, Width = 18, Height = 18, Margin = new Thickness(0, 0, 8, 0) };
-            }
-            catch { return null; }
+            var t = Ui.Text(s, "AB.Text.Caption", 11.5);
+            t.TextWrapping = TextWrapping.NoWrap; t.VerticalAlignment = VerticalAlignment.Center; t.Opacity = 0.75;
+            return t;
         }
 
-        private UIElement Row(PhoneNotif n, bool connected)
+        private static TextBlock LinkText(string s, Action onClick)
         {
-            var row = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
+            var t = Ui.Text(s, "AB.Text.Caption", 11.5, FontWeights.Medium);
+            t.Cursor = Cursors.Hand;
+            t.HorizontalAlignment = HorizontalAlignment.Left;
+            System.Windows.Automation.AutomationProperties.SetName(t, s);
+            // Its own press too, so the row under it doesn't take this click as "open".
+            t.MouseLeftButtonDown += (_, e) => e.Handled = true;
+            t.MouseLeftButtonUp += (_, e) => { e.Handled = true; onClick(); };
+            return t;
+        }
+
+        private static FrameworkElement AppIcon(string pkg, double size)
+        {
+            string path = PhoneNotifHub.IconPath(pkg);
+            if (File.Exists(path))
+            {
+                try
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.UriSource = new Uri(path);
+                    bmp.DecodePixelWidth = (int)(size * 2);
+                    bmp.EndInit();
+                    var img = new Image { Source = bmp, Width = size, Height = size };
+                    img.Clip = new RectangleGeometry(new Rect(0, 0, size, size), size * 0.24, size * 0.24);
+                    return new Border { Child = img, Margin = new Thickness(0, 0, 10, 0) };
+                }
+                catch { }
+            }
+            return new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.24), Background = Ui.Res("AB.Secondary", Brushes.Gray), Margin = new Thickness(0, 0, 10, 0) };
+        }
+
+        /// <summary>More than the collapsed row shows: long text or more of the conversation.</summary>
+        private static bool Expandable(PhoneNotif n) =>
+            n.Msgs.Count > 4 || n.Body.Length > 150 || n.Body.Count(c => c == '\n') >= 3 || n.Msgs.Any(m => m.Text.Length > 90);
+
+        private static Button RoundIcon(string glyph, string name, Action onClick)
+        {
+            var b = new Button
+            {
+                Content = glyph, FontFamily = (FontFamily)Application.Current.FindResource("AB.Icons"), FontSize = 8, Width = 20, Height = 20,
+                Padding = new Thickness(0), Margin = new Thickness(6, 0, 0, 0), Style = Ui.Style("AB.Button.Ghost"), ToolTip = name,
+            };
+            System.Windows.Automation.AutomationProperties.SetName(b, name);
+            b.Click += (_, e) => { e.Handled = true; onClick(); };
+            return b;
+        }
+
+        private FrameworkElement Row(PhoneNotif n, bool connected)
+        {
+            bool expanded = _expandedRows.Contains(n.Id);
+            var row = new StackPanel { Margin = new Thickness(46, 10, 14, 10) };
             var top = new DockPanel();
-            var when = Ui.Text(Ui.Ago(n.Ts), "AB.Text.Caption");
+            var block = RoundIcon("", "Don't show this again", () => PhoneNotifHub.Block(n));
+            block.ToolTip = "Don't show this exact notification on this PC again (it still shows on the phone)";
+            block.Visibility = Visibility.Hidden;
+            var clear = RoundIcon("", "Clear", () => PhoneNotifHub.Dismiss(n));
+            clear.Visibility = Visibility.Hidden;
+            DockPanel.SetDock(clear, Dock.Right); DockPanel.SetDock(block, Dock.Right);
+            top.Children.Add(clear);
+            top.Children.Add(block);
+            var when = Faint(Ui.Ago(n.Ts));
+            when.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(when, Dock.Right);
             top.Children.Add(when);
-            if (connected)
-            {
-                var x = Ui.Button("✕", "AB.Button.Ghost", () => PhoneNotifHub.Dismiss(n), "Clear");
-                x.Padding = new Thickness(6, 0, 6, 0);
-                DockPanel.SetDock(x, Dock.Right);
-                top.Children.Add(x);
-            }
-            var head = Ui.Text(n.Conv != null && n.Conv != n.Title ? $"{n.Headline} · {n.Conv}" : n.Headline, "AB.Text", null, FontWeights.Medium);
-            head.TextTrimming = TextTrimming.CharacterEllipsis; head.TextWrapping = TextWrapping.NoWrap;
+            var head = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Style = Ui.Style("AB.Text"), FontSize = 13 };
+            head.Inlines.Add(new System.Windows.Documents.Run(n.Headline) { FontWeight = FontWeights.Medium });
+            if (n.Conv != null && n.Conv != n.Title) head.Inlines.Add(new System.Windows.Documents.Run("  " + n.Conv) { FontSize = 11.5, Foreground = Ui.Res("AB.MutedForeground", Brushes.Gray) });
             top.Children.Add(head);
             row.Children.Add(top);
 
             if (n.Msgs.Count > 1)
-                foreach (var m in n.Msgs.Skip(Math.Max(0, n.Msgs.Count - 4)))
-                    row.Children.Add(Ui.Text((m.From == null ? "You: " : m.From.Length > 0 ? m.From + ": " : "") + m.Text, "AB.Text.Caption"));
+            {
+                foreach (var m in expanded ? n.Msgs : n.Msgs.Skip(Math.Max(0, n.Msgs.Count - 4)))
+                {
+                    var line = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 3, 0, 0), Style = Ui.Style("AB.Text.Caption") };
+                    string who = m.From == null ? "You  " : m.From.Length > 0 ? m.From + "  " : "";
+                    if (who.Length > 0) line.Inlines.Add(new System.Windows.Documents.Run(who) { Foreground = new SolidColorBrush(Color.FromRgb(0x7A, 0x7A, 0x80)) });
+                    line.Inlines.Add(new System.Windows.Documents.Run(m.Text));
+                    if (!expanded) { line.MaxHeight = 36; line.TextTrimming = TextTrimming.CharacterEllipsis; }
+                    row.Children.Add(line);
+                }
+            }
             else if (n.Body.Length > 0)
             {
-                var body = Ui.Text(n.Body, "AB.Text");
-                body.MaxHeight = 80; body.TextTrimming = TextTrimming.CharacterEllipsis; body.Opacity = 0.85;
+                var body = Ui.Text(n.Body, "AB.Text.Caption", 12.5);
+                body.Margin = new Thickness(0, 4, 0, 0);
+                if (!expanded) { body.MaxHeight = 70; body.TextTrimming = TextTrimming.CharacterEllipsis; }
                 row.Children.Add(body);
             }
-
-            if (!connected) return row;
-            if (_replyingId == n.Id)
+            if (Expandable(n))
             {
-                var box = new TextBox { Style = Ui.Style("AB.TextBox"), AcceptsReturn = false, MinWidth = 200, Margin = new Thickness(0, 6, 6, 0) };
-                System.Windows.Automation.AutomationProperties.SetName(box, "Reply");
+                var more = LinkText(expanded ? "Show less  " : "Show more  ", () =>
+                {
+                    if (!_expandedRows.Remove(n.Id)) _expandedRows.Add(n.Id);
+                    Rebuild();
+                });
+                more.Inlines.Clear();
+                more.Inlines.Add(new System.Windows.Documents.Run(expanded ? "Show less  " : "Show more  "));
+                more.Inlines.Add(new System.Windows.Documents.Run(expanded ? "" : "") { FontFamily = (FontFamily)Application.Current.FindResource("AB.Icons"), FontSize = 9 });
+                System.Windows.Automation.AutomationProperties.SetName(more, expanded ? "Show less" : "Show the whole notification");
+                more.Margin = new Thickness(0, 6, 0, 0);
+                row.Children.Add(more);
+            }
+
+            if (connected && _replyingId == n.Id)
+            {
+                var box = new TextBox { Style = Ui.Style("AB.TextBox"), AcceptsReturn = false, MinWidth = 180, Margin = new Thickness(0, 8, 6, 0) };
+                System.Windows.Automation.AutomationProperties.SetName(box, "Message");
                 void Send() { PhoneNotifHub.Reply(n, box.Text); _replyingId = null; Rebuild(); }
                 box.KeyDown += (_, e) =>
                 {
@@ -215,26 +485,181 @@ namespace AirBridge.Phone
                 };
                 var line = new DockPanel();
                 var send = Ui.Button("Send", "AB.Button.Secondary", Send);
-                send.Margin = new Thickness(0, 6, 0, 0);
+                send.Margin = new Thickness(0, 8, 0, 0);
                 DockPanel.SetDock(send, Dock.Right);
                 line.Children.Add(send);
                 line.Children.Add(box);
                 row.Children.Add(line);
                 Dispatcher.BeginInvoke(new Action(() => box.Focus()), System.Windows.Threading.DispatcherPriority.Input);
             }
-            else if (n.CanReply || n.Actions.Count > 0)
+            else if (connected && (n.CanReply || n.Actions.Count > 0))
             {
-                var buttons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+                var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 if (n.CanReply) buttons.Children.Add(Ui.Button(n.ReplyLabel ?? "Reply", "AB.Button.Secondary", () => { _replyingId = n.Id; Rebuild(); }));
                 foreach (var a in n.Actions) buttons.Children.Add(Ui.Button(a.Label, "AB.Button.Secondary", () => PhoneNotifHub.Act(n, a)));
                 row.Children.Add(buttons);
             }
+
+            // The whole row: hover shows its buttons, a click opens it, a drag or two-finger swipe clears it.
+            var hit = new Border { Background = Brushes.Transparent, Child = row, Tag = n.Id, RenderTransform = new TranslateTransform() };
+            hit.MouseEnter += (_, _) => { block.Visibility = Visibility.Visible; if (connected && n.CanClear) clear.Visibility = Visibility.Visible; };
+            hit.MouseLeave += (_, _) => { block.Visibility = Visibility.Hidden; clear.Visibility = Visibility.Hidden; };
+            if (connected && PhoneNotifHub.CanOpen(n)) { hit.Cursor = Cursors.Hand; hit.ToolTip = "Open in the mirror window"; }
+            hit.MouseLeftButtonDown += (_, e) =>
+            {
+                if (e.OriginalSource is DependencyObject d && IsInside<ButtonBase>(d, hit)) return;
+                if (e.OriginalSource is DependencyObject d2 && IsInside<TextBox>(d2, hit)) return;
+                _pressAt = e.GetPosition(this); _pressId = n.Id; _dragging = false;
+            };
             var menu = new ContextMenu();
-            var open = new MenuItem { Header = "Open on phone" };
-            open.Click += (_, _) => PhoneNotifHub.OpenOnPhone(n);
-            menu.Items.Add(open);
-            row.ContextMenu = menu;
-            return row;
+            void Item(string header, Action a) { var mi = new MenuItem { Header = header }; mi.Click += (_, _) => a(); menu.Items.Add(mi); }
+            if (connected && PhoneNotifHub.CanOpen(n)) { Item("Open in Mirror", () => PhoneNotifHub.OpenInMirror(n)); Item("Open on Phone", () => PhoneNotifHub.OpenOnPhone(n)); }
+            if (connected && n.CanClear) Item("Clear", () => PhoneNotifHub.Dismiss(n));
+            Item("Don't Show This Again", () => PhoneNotifHub.Block(n));
+            Item("Copy Text", () =>
+            {
+                try { Clipboard.SetText(string.Join("\n", new[] { n.Title, n.Body }.Where(x => x.Length > 0))); } catch { }
+            });
+            hit.ContextMenu = menu;
+            _rows[n.Id] = hit;
+            return hit;
+        }
+
+        private static bool IsInside<T>(DependencyObject d, DependencyObject stop) where T : DependencyObject
+        {
+            for (var cur = d; cur != null && cur != stop; cur = cur is Visual || cur is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(cur) : LogicalTreeHelper.GetParent(cur))
+                if (cur is T) return true;
+            return false;
+        }
+
+        private UIElement? BlockedSection()
+        {
+            var blocks = PhoneSettings.Blocks;
+            if (blocks.Count == 0) return null;
+            var stack = new StackPanel();
+            var head = new DockPanel { Margin = new Thickness(14, 11, 14, 11), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            var chevron = new TextBlock { Text = _blockedOpen ? "" : "", FontFamily = (FontFamily)Application.Current.FindResource("AB.Icons"), FontSize = 9, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Res("AB.MutedForeground", Brushes.Gray) };
+            DockPanel.SetDock(chevron, Dock.Right);
+            head.Children.Add(chevron);
+            var label = new TextBlock { Style = Ui.Style("AB.Text"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+            label.Inlines.Add(new System.Windows.Documents.Run("Blocked on this PC") { FontWeight = FontWeights.Medium });
+            label.Inlines.Add(new System.Windows.Documents.Run($"  {blocks.Count}") { FontSize = 11, Foreground = Ui.Res("AB.MutedForeground", Brushes.Gray) });
+            head.Children.Add(label);
+            head.MouseLeftButtonUp += (_, e) => { _blockedOpen = !_blockedOpen; e.Handled = true; Rebuild(); };
+            stack.Children.Add(head);
+            if (_blockedOpen)
+            {
+                var note = Ui.Text("Only notifications with exactly this text are blocked. Other notifications from the same app still come through, and your phone still shows these.", "AB.Text.Caption", 11.5);
+                note.Margin = new Thickness(14, 0, 14, 8);
+                stack.Children.Add(note);
+                foreach (var b in blocks)
+                {
+                    var line = new DockPanel { Margin = new Thickness(14, 10, 14, 10) };
+                    var unblock = Ui.Button("Unblock", "AB.Button.Ghost", () => PhoneNotifHub.Unblock(b));
+                    unblock.Margin = new Thickness(8, 0, 0, 0);
+                    DockPanel.SetDock(unblock, Dock.Right);
+                    line.Children.Add(unblock);
+                    var icon = AppIcon(b.Pkg, 18);
+                    icon.VerticalAlignment = VerticalAlignment.Top;
+                    DockPanel.SetDock(icon, Dock.Left);
+                    line.Children.Add(icon);
+                    var words = new StackPanel();
+                    var t = Ui.Text(b.Title.Length == 0 ? b.App : b.Title, "AB.Text", 12.5, FontWeights.Medium);
+                    t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis;
+                    words.Children.Add(t);
+                    if (b.Text.Length > 0) { var x = Ui.Text(b.Text, "AB.Text.Caption", 12); x.MaxHeight = 34; x.TextTrimming = TextTrimming.CharacterEllipsis; words.Children.Add(x); }
+                    words.Children.Add(Faint(b.App));
+                    line.Children.Add(words);
+                    stack.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)) });
+                    stack.Children.Add(line);
+                }
+            }
+            return Card(stack);
+        }
+
+        // ---- swiping
+
+        private void Move(string id, double dx)
+        {
+            if (!_rows.TryGetValue(id, out var row)) return;
+            ((TranslateTransform)row.RenderTransform).X = dx;
+            row.Opacity = 1 - Math.Min(Math.Abs(dx) / 320, 0.7);
+        }
+
+        private void Finish(SwipeTracker.Outcome o)
+        {
+            _swipeTimer.Stop();
+            string? id = _lastSwipeId;
+            if (id == null || !_rows.TryGetValue(id, out var row)) return;
+            var tt = (TranslateTransform)row.RenderTransform;
+            var n = PhoneNotifHub.Store.Items.TryGetValue(id, out var x) ? x : null;
+            bool away = o == SwipeTracker.Outcome.Away && n != null && n.CanClear && PhoneNotifHub.IsConnected(n.PhoneId);
+            double to = away ? Math.Sign(tt.X == 0 ? 1 : tt.X) * (ActualWidth + 40) : 0;
+            var anim = new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(away ? 180 : 220))
+            { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } };
+            anim.Completed += (_, _) =>
+            {
+                if (away && n != null) PhoneNotifHub.Dismiss(n);
+                else { tt.BeginAnimation(TranslateTransform.XProperty, null); tt.X = 0; row.Opacity = 1; }
+            };
+            tt.BeginAnimation(TranslateTransform.XProperty, anim);
+            if (!away)
+            {
+                row.Opacity = 1;
+                // A refused swipe on an ongoing one says why, as a click on Clear would.
+                if (o == SwipeTracker.Outcome.Away && n != null && !n.CanClear) PhoneNotifHub.Dismiss(n);
+            }
+        }
+
+        private string? _lastSwipeId;
+
+        private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg != WM_MOUSEHWHEEL) return IntPtr.Zero;
+            int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+            var id = RowUnderMouse();
+            if (id == null) return IntPtr.Zero;
+            _lastSwipeId = id;
+            Move(id, _swipe.Wheel(id, delta, DateTime.UtcNow));
+            _swipeTimer.Start();
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        private string? RowUnderMouse()
+        {
+            var p = Mouse.GetPosition(this);
+            for (var d = InputHitTest(p) as DependencyObject; d != null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                if (d is Border b && b.Tag is string id && _rows.ContainsKey(id)) return id;
+            return null;
+        }
+
+        private void OnMouseMove(object sender, MouseEventArgs e)
+        {
+            if (_pressAt is not Point start || _pressId == null || e.LeftButton != MouseButtonState.Pressed) return;
+            var now = e.GetPosition(this);
+            double dx = now.X - start.X, dy = now.Y - start.Y;
+            if (!_dragging)
+            {
+                if (Math.Abs(dy) >= 8 && Math.Abs(dy) > Math.Abs(dx)) { _pressAt = null; return; } // scrolling, not swiping
+                if (!SwipeTracker.IsSideways(dx, dy)) return;
+                _dragging = true;
+                Mouse.Capture(this);
+            }
+            _lastSwipeId = _pressId;
+            Move(_pressId, _swipe.Drag(_pressId, dx, DateTime.UtcNow));
+        }
+
+        private void OnMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            var id = _pressId;
+            bool dragged = _dragging;
+            _pressAt = null; _pressId = null; _dragging = false;
+            if (dragged) { Mouse.Capture(null); Finish(_swipe.End()); e.Handled = true; return; }
+            // A plain click opens it, like a tap in the phone's shade.
+            if (id != null && PhoneNotifHub.Store.Items.TryGetValue(id, out var n) && _replyingId == null
+                && PhoneNotifHub.IsConnected(n.PhoneId) && PhoneNotifHub.CanOpen(n))
+                PhoneNotifHub.OpenInMirror(n);
         }
     }
 }

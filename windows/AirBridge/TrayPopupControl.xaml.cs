@@ -495,7 +495,7 @@ namespace AirBridge
             Refresh();
         }
 
-        private void OpenPhoneNotifs_Click(object sender, RoutedEventArgs e) => Phone.PhoneNotifsWindow.ShowWindow();
+        private void OpenPhoneNotifs_Click(object sender, RoutedEventArgs e) { RequestClose?.Invoke(); Phone.PhoneNotifsWindow.ShowWindow(); }
 
         private void TogglePhoneNotifs_Click(object sender, RoutedEventArgs e)
         {
