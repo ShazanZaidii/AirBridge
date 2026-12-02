@@ -11,6 +11,11 @@ rust-version.workspace = true
 arboard.workspace = true
 x11rb.workspace = true
 ashpd.workspace = true
+tokio.workspace = true
+
+# PipeWire exists only on Linux; the rest of the crate also builds on a Mac for its tests.
+[target.'cfg(target_os = "linux")'.dependencies]
+pipewire.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
