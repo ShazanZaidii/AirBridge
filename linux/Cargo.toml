@@ -5,7 +5,7 @@
 #   airbridge-net       sockets: the WebSocket host, encrypted sessions, mDNS, paired devices
 #   airbridge-features  what each feature decides (clipboard echo suppression, …), pure and tested
 #   airbridge-platform  this desktop's services: clipboard (Wayland and X11), later notifications, tray, portals
-#   airbridge-app       the program: wires everything together (headless for now; the Slint UI comes next)
+#   airbridge-app       the program: wires everything together; the Slint window (src/ui), or --headless
 # Each crate keeps its unit tests next to the code and its cross-platform checks in tests/.
 [workspace]
 resolver = "2"
@@ -43,4 +43,7 @@ mdns-sd = "0.11"
 uuid = { version = "1", features = ["v4"] }
 gethostname = "0.5"
 tempfile = "3"
+slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility"] }
+slint-build = "1"
+qrcode = { version = "0.14", default-features = false }
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
