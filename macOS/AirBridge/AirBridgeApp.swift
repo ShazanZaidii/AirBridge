@@ -136,6 +136,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                let n = PhoneNotifCenter.shared.store.items.values.first(where: { $0.title == t }) {
                 PhoneNotifCenter.shared.openInMirror(n)
             }
+            // airbridge://debug/mirror_frame?to=ID&out=/path.txt — that mirror window's frame.
+            if url.path == "/mirror_frame", let to, let out = q.first(where: { $0.name == "out" })?.value {
+                try? (PhoneMirrorWindows.shared.debugFrame(to).map { NSStringFromRect($0) } ?? "none").write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            // airbridge://debug/mirror_max?to=ID — the maximise button of that phone's mirror window.
+            if url.path == "/mirror_max", let to { PhoneMirrorWindows.shared.debugMaximize(to) }
             // airbridge://debug/mirror_close?to=ID&out=/path.txt — close that phone's mirror window (writes its frame first).
             if url.path == "/mirror_close", let to {
                 if let out = q.first(where: { $0.name == "out" })?.value {

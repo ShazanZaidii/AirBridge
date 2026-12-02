@@ -98,6 +98,7 @@ nonisolated final class MirrorRenderer: @unchecked Sendable {
 
     #if DEBUG
     func debugClose(_ peerId: String) { open[peerId]?.closeWindow() }
+    func debugMaximize(_ peerId: String) { open[peerId]?.debugToggleMaximize() }
     /// The window's frame, for test rigs.
     func debugFrame(_ peerId: String) -> NSRect? { open[peerId]?.windowFrame }
     #endif
@@ -154,7 +155,7 @@ final class MirrorWindow: NSWindow {
         window.collectionBehavior = [.fullScreenNone, .managed]
         window.contentView = root
         window.delegate = self
-        window.minSize = NSSize(width: 180, height: 260)
+        window.minSize = NSSize(width: 200, height: 260) // the bar's seven buttons fit down to here
         window.center()
 
         root.bar.showPhoneButtons = !computer
@@ -162,6 +163,7 @@ final class MirrorWindow: NSWindow {
         root.screen.model = model
         root.bar.onClose = { [weak self] in self?.window.performClose(nil) }
         root.bar.onMinimize = { [weak self] in self?.window.miniaturize(nil) }
+        root.bar.onMaximize = { [weak self] in self?.toggleMaximize() }
         root.bar.onAction = { [weak self] name in self?.root.screen.sendAction(name) }
         root.bar.menuProvider = { [weak self] in self?.optionsMenu() }
         root.screen.onWindowCommand = { [weak self] cmd in self?.command(cmd) }
@@ -218,6 +220,7 @@ final class MirrorWindow: NSWindow {
     }
 
     func closeWindow() { window.performClose(nil) }
+    func debugToggleMaximize() { toggleMaximize() }
     var windowFrame: NSRect { window.frame }
 
     func bringForward(restart: Bool) {
@@ -339,6 +342,11 @@ final class MirrorWindow: NSWindow {
 
     /// New aspect (first `mirror_info`, rotation): keep the picture about as large, keep the centre, stay on screen.
     private func reshape(to a: CGFloat) {
+        if restoreFrame != nil { // maximised: refill the screen at the new shape
+            aspect = a
+            if let f = maximizedFrame() { animate(to: f) }
+            return
+        }
         let oldPhone = NSSize(width: window.frame.width, height: window.frame.height - Self.barHeight - Self.gap)
         let rotated = (a > 1) != (aspect > 1)
         aspect = a
@@ -374,6 +382,42 @@ final class MirrorWindow: NSWindow {
         }
     }
 
+    /// The size before maximising, to go back to; nil = not maximised.
+    private var restoreFrame: NSRect?
+
+    /// Maximise: as large as the screen allows at the phone's (or computer's) proportions, centred. Again: back to before.
+    private func toggleMaximize() {
+        if let back = restoreFrame {
+            restoreFrame = nil
+            root.bar.setMaximized(false)
+            root.edgeToEdge = false
+            animate(to: back)
+            return
+        }
+        guard let f = maximizedFrame() else { return }
+        restoreFrame = window.frame
+        root.bar.setMaximized(true)
+        root.edgeToEdge = true
+        animate(to: f)
+    }
+
+    /// The picture alone, as large as the screen allows at its own proportions (a 16:9 video fills the width), centred.
+    private func maximizedFrame() -> NSRect? {
+        guard let vis = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame else { return nil }
+        var h = vis.height, w = h * aspect
+        if w > vis.width { w = vis.width; h = w / aspect }
+        let size = NSSize(width: w.rounded(), height: h.rounded())
+        return NSRect(x: vis.midX - size.width / 2, y: vis.midY - size.height / 2, width: size.width, height: size.height)
+    }
+
+    private func animate(to f: NSRect) {
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+            window.animator().setFrame(f, display: true)
+        }
+    }
+
     private func scale(_ k: CGFloat) {
         let phone = NSSize(width: window.frame.width * k, height: (window.frame.height - Self.barHeight - Self.gap) * k)
         setPhoneSize(phone)
@@ -391,8 +435,10 @@ final class MirrorWindow: NSWindow {
     // MARK: NSWindowDelegate
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        // Keep the phone's aspect: the bar strip above it has a fixed height.
-        let extra = Self.barHeight + Self.gap
+        // Resized by hand while maximised: that size is the new normal.
+        if sender.inLiveResize, restoreFrame != nil { restoreFrame = nil; root.bar.setMaximized(false); root.edgeToEdge = false }
+        // Keep the phone's aspect: the bar strip above it has a fixed height (none while edge to edge).
+        let extra = root.edgeToEdge ? 0 : Self.barHeight + Self.gap
         let w = max(sender.minSize.width, frameSize.width)
         return NSSize(width: w.rounded(), height: (w / aspect + extra).rounded())
     }
@@ -446,6 +492,10 @@ final class MirrorRootView: NSView {
     private var tracking: NSTrackingArea?
     private var hovering = false
     private var hideWork: DispatchWorkItem?
+    /// Maximised: the picture takes the whole window and the bar floats over its top, showing only near the top edge.
+    var edgeToEdge = false { didSet { layoutScreen(); updateBar(animated: true) } }
+    /// How close to the top (points) the pointer has to be for the bar while edge to edge.
+    private static let barZone: CGFloat = 64
 
     init(frame: NSRect, model: PhoneMirrorModel) {
         self.model = model
@@ -473,8 +523,8 @@ final class MirrorRootView: NSView {
     }
 
     func layoutScreen() {
-        let top = PhoneMirrorWindowController.barHeight + PhoneMirrorWindowController.gap
-        bar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: PhoneMirrorWindowController.barHeight)
+        let top = edgeToEdge ? 0 : PhoneMirrorWindowController.barHeight + PhoneMirrorWindowController.gap
+        bar.frame = NSRect(x: 0, y: edgeToEdge ? 6 : 0, width: bounds.width, height: PhoneMirrorWindowController.barHeight)
         screen.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
         overlay.frame = screen.bounds
         let s = model.state
@@ -493,12 +543,20 @@ final class MirrorRootView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let t = tracking { removeTrackingArea(t) }
-        let t = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        let t = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
         addTrackingArea(t)
         tracking = t
     }
 
-    override func mouseEntered(with event: NSEvent) { hovering = true; updateBar(animated: true) }
+    override func mouseEntered(with event: NSEvent) { hovering = !edgeToEdge || nearTop(event); updateBar(animated: true) }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard edgeToEdge else { return }
+        let near = nearTop(event)
+        if near != hovering { hovering = near; updateBar(animated: true) }
+    }
+
+    private func nearTop(_ e: NSEvent) -> Bool { convert(e.locationInWindow, from: nil).y < Self.barZone }
     override func mouseExited(with event: NSEvent) { hovering = false; updateBar(animated: true) }
 
     /// The bar shows while the pointer is over the window, and always while there is no picture.
@@ -533,6 +591,7 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
 final class MirrorBarView: NSView {
     var onClose: (() -> Void)?
     var onMinimize: (() -> Void)?
+    var onMaximize: (() -> Void)?
     var onAction: ((String) -> Void)?
     /// Options menu (Pro mirroring), shown from the "…" button.
     var menuProvider: (() -> NSMenu?)?
@@ -568,6 +627,7 @@ final class MirrorBarView: NSView {
             ("circle", "Home", #selector(homeTapped)),
             ("square.on.square", "Recent apps", #selector(recentsTapped)),
             ("ellipsis", "Options", #selector(optionsTapped)),
+            ("arrow.up.left.and.arrow.down.right", "Maximise", #selector(maximizeTapped)),
         ]
         for (symbol, label, sel) in specs {
             let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage(),
@@ -598,11 +658,12 @@ final class MirrorBarView: NSView {
         let y = (h - side) / 2
         buttons[0].frame = NSRect(x: 6, y: y, width: side, height: side)
         buttons[1].frame = NSRect(x: 6 + side, y: y, width: side, height: side)
-        buttons[5].frame = NSRect(x: 6 + 2 * side, y: y, width: side, height: side)
+        buttons[6].frame = NSRect(x: 6 + 2 * side, y: y, width: side, height: side)
+        buttons[5].frame = NSRect(x: 6 + 3 * side, y: y, width: side, height: side)
         for i in 2..<5 {
             buttons[i].frame = NSRect(x: w - 6 - CGFloat(5 - i) * side, y: y, width: side, height: side)
         }
-        let left = 6 + 3 * side + 4, right = w - 6 - (showPhoneButtons ? 3 * side : 0) - 4
+        let left = 6 + 4 * side + 4, right = w - 6 - (showPhoneButtons ? 3 * side : 0) - 4
         title.frame = NSRect(x: left, y: (h - 16) / 2, width: max(0, right - left), height: 16)
         title.isHidden = right - left < 40
     }
@@ -611,6 +672,16 @@ final class MirrorBarView: NSView {
 
     @objc private func closeTapped() { onClose?() }
     @objc private func minimizeTapped() { onMinimize?() }
+    @objc private func maximizeTapped() { onMaximize?() }
+
+    /// The maximise button shows which way it goes.
+    func setMaximized(_ on: Bool) {
+        let name = on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+        let label = on ? "Restore size" : "Maximise"
+        buttons[6].image = NSImage(systemSymbolName: name, accessibilityDescription: label)
+        buttons[6].toolTip = label
+        buttons[6].setAccessibilityLabel(label)
+    }
     @objc private func backTapped() { onAction?("back") }
     @objc private func homeTapped() { onAction?("home") }
     @objc private func recentsTapped() { onAction?("recents") }
