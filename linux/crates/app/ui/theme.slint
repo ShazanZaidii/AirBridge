@@ -71,3 +71,47 @@ export component Eyebrow inherits Text {
     font-weight: 600;
     letter-spacing: 0.4px;
 }
+
+/// A round button with an icon (the settings gear).
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: area.has-hover ? #ffffff2c : #ffffff1a;
+    border-width: 1px;
+    border-color: Ink.hairline;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    Image { source: icon; width: 16px; height: 16px; colorize: Ink.text; }
+    area := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// An on/off switch: white when on, a faint track when off.
+export component Switch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+    width: 40px;
+    height: 24px;
+    border-radius: 12px;
+    background: checked ? #ffffff : #ffffff26;
+    animate background { duration: 150ms; }
+    accessible-role: checkbox;
+    accessible-checked: checked;
+    accessible-label: label;
+    accessible-action-default => { checked = !checked; toggled(checked); }
+    knob := Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        y: 3px;
+        x: checked ? parent.width - self.width - 3px : 3px;
+        background: checked ? #1c1c1e : #ffffff;
+        animate x, background { duration: 150ms; }
+    }
+    TouchArea { clicked => { checked = !checked; root.toggled(checked); } }
+}

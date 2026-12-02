@@ -1,0 +1,84 @@
+// AirBridge for Linux: Settings. Same frosted grayscale look as the main window.
+
+import { Ink, Backdrop, Glass, Pill, Eyebrow, Switch } from "theme.slint";
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        Text { text: title; color: Ink.text; font-size: 13px; font-weight: 500; }
+        Text { text: hint; color: Ink.secondary; font-size: 12px; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Switch { label: title; checked <=> root.checked; toggled(on) => { root.toggled(on); } }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: "AirBridge Settings";
+    icon: @image-url("../assets/icon-256.png");
+    preferred-width: 440px;
+    min-width: 360px;
+    background: #121214;
+    in-out property <bool> autostart;
+    in-out property <bool> capture-keyboard;
+    in-out property <bool> home-shortcuts;
+    callback set-autostart(bool);
+    callback set-capture-keyboard(bool);
+    callback set-home-shortcuts(bool);
+    callback done();
+
+    Backdrop { }
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        alignment: start;
+        Text { text: "Settings"; color: Ink.text; font-size: 22px; font-weight: 600; }
+        Glass {
+            VerticalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                HorizontalLayout { padding-left: 16px; padding-right: 16px; Eyebrow { text: "GENERAL"; } }
+                SettingRow {
+                    title: "Start when you log in";
+                    hint: "AirBridge runs in the background so your devices stay connected";
+                    checked <=> root.autostart;
+                    toggled(on) => { root.set-autostart(on); }
+                }
+            }
+        }
+        Glass {
+            VerticalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                HorizontalLayout { padding-left: 16px; padding-right: 16px; Eyebrow { text: "KEYBOARD ON OTHER COMPUTERS"; } }
+                SettingRow {
+                    title: "Capture keyboard in full screen";
+                    hint: "Every shortcut goes to the computer whose screen you're controlling. Ctrl+Alt gives it back";
+                    checked <=> root.capture-keyboard;
+                    toggled(on) => { root.set-capture-keyboard(on); }
+                }
+                SettingRow {
+                    title: "Shortcuts like this computer";
+                    hint: "Ctrl+C copies on a Mac too (sent as ⌘C). Off: keys as printed";
+                    checked <=> root.home-shortcuts;
+                    toggled(on) => { root.set-home-shortcuts(on); }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Pill { label: "Done"; prominent: true; clicked => { root.done(); } }
+        }
+    }
+}

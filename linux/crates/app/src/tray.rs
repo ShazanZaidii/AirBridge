@@ -32,7 +32,7 @@ impl ksni::Tray for AirTray {
         "AirBridge".into()
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        [22, 32, 48].into_iter().map(icon).collect()
+        [32, 64, 256].into_iter().map(icon).collect()
     }
     fn activate(&mut self, _x: i32, _y: i32) {
         show(&self.window);
@@ -76,43 +76,37 @@ pub fn start(window: slint::Weak<MainWindow>) -> Arc<AtomicBool> {
     shown
 }
 
-/// The tray icon: AirBridge's app icon (a white bridge on a charcoal rounded square), `size` px, ARGB32 (network byte
-/// order). A filled tile reads on light and dark panels alike.
+/// The tray icon: AirBridge's own app icon (the one on every other system), from its PNGs, ARGB32 (network byte order).
 fn icon(size: i32) -> ksni::Icon {
-    let s = size as f32;
-    let soft = |d: f32| (d + 0.5).clamp(0.0, 1.0); // one-pixel soft edge, d = distance inside
-    let inset = s * 0.04;
-    let radius = s * 0.24;
-    let (cx, cy) = (s / 2.0, s * 0.66);
-    let mut data = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size {
-        for x in 0..size {
-            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            // Rounded square.
-            let qx = (px - s / 2.0).abs() - (s / 2.0 - inset - radius);
-            let qy = (py - s / 2.0).abs() - (s / 2.0 - inset - radius);
-            let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - radius;
-            let tile = soft(-outside);
-            // Arch and deck.
-            let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-            let arch = if py <= cy { soft(d - s * 0.17).min(soft(s * 0.29 - d)) } else { 0.0 };
-            let deck = soft(py - cy).min(soft(cy + s * 0.08 - py)).min(soft(px - s * 0.18)).min(soft(s * 0.82 - px));
-            let mark = arch.max(deck) * tile;
-            let v = 0x1c as f32 + (255.0 - 0x1c as f32) * if tile > 0.0 { mark / tile } else { 0.0 };
-            data.extend_from_slice(&[(tile * 255.0) as u8, v as u8, v as u8, v as u8]);
-        }
-    }
-    ksni::Icon { width: size, height: size, data }
+    let png: &[u8] = match size {
+        ..=32 => include_bytes!("../assets/icon-32.png"),
+        33..=64 => include_bytes!("../assets/icon-64.png"),
+        _ => include_bytes!("../assets/icon-256.png"),
+    };
+    let (w, h, rgba) = decode(png).unwrap_or((0, 0, Vec::new()));
+    let data = rgba.chunks_exact(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
+    ksni::Icon { width: w as i32, height: h as i32, data }
+}
+
+/// A PNG as RGBA8.
+fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
+    let mut reader = dec.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    buf.truncate(info.buffer_size());
+    (info.color_type == png::ColorType::Rgba).then_some((info.width, info.height, buf))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn icon_is_square_argb() {
-        let i = super::icon(22);
-        assert_eq!(i.data.len(), 22 * 22 * 4);
-        assert!(i.data.chunks(4).any(|p| p[0] == 255), "has solid pixels");
-        assert!(i.data.chunks(4).any(|p| p[0] == 0), "and clear corners");
-        assert!(i.data.chunks(4).any(|p| p[1] == 255) && i.data.chunks(4).any(|p| p[0] == 255 && p[1] == 0x1c), "white mark on charcoal");
+    fn icon_is_the_app_icon() {
+        for size in [32, 64, 256] {
+            let i = super::icon(size);
+            assert_eq!((i.width, i.height), (size, size));
+            assert_eq!(i.data.len(), (size * size * 4) as usize);
+        }
     }
 }

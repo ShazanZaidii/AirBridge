@@ -23,11 +23,9 @@ pub fn entry(exec: &str) -> String {
     )
 }
 
-/// The app icon: a white bridge arch on a charcoal rounded square (the look of the other AirBridge apps).
-pub const ICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="8" y="8" width="112" height="112" rx="26" fill="#1c1c1e"/><rect x="8.5" y="8.5" width="111" height="111" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.12"/><path d="M30 84 A34 34 0 0 1 98 84 L84 84 A20 20 0 0 0 44 84 Z" fill="#ffffff"/><rect x="22" y="84" width="84" height="10" rx="3" fill="#ffffff"/></svg>"##;
-
-/// Writes the entry and the icon under `data` when they are missing or name another program path. True when written.
-pub fn install(data: &Path, exec: &str) -> io::Result<bool> {
+/// Writes the entry and the app icon (`icon_png`, 256 px) under `data` when the entry is missing or names another program
+/// path. True when written.
+pub fn install(data: &Path, exec: &str, icon_png: &[u8]) -> io::Result<bool> {
     let apps = data.join("applications");
     let file = apps.join(FILE_NAME);
     let want = entry(exec);
@@ -36,9 +34,13 @@ pub fn install(data: &Path, exec: &str) -> io::Result<bool> {
     }
     fs::create_dir_all(&apps)?;
     fs::write(&file, want)?;
-    let icons = data.join("icons/hicolor/scalable/apps");
+    let icons = data.join("icons/hicolor/256x256/apps");
     fs::create_dir_all(&icons)?;
-    fs::write(icons.join("airbridge.svg"), ICON_SVG)?;
+    fs::write(icons.join("airbridge.png"), icon_png)?;
+    // An older drawn icon would win over the PNG in the theme.
+    let _ = fs::remove_file(data.join("icons/hicolor/scalable/apps/airbridge.svg"));
+    // The desktop's icon cache, so menus pick the icon up now (missing tool: they rescan on their own).
+    let _ = std::process::Command::new("gtk-update-icon-cache").args(["-f", "-t"]).arg(data.join("icons/hicolor")).output();
     Ok(true)
 }
 
@@ -49,11 +51,11 @@ mod tests {
     #[test]
     fn writes_once_and_again_when_moved() {
         let d = tempfile::tempdir().unwrap();
-        assert!(install(d.path(), "/opt/AirBridge/airbridge").unwrap());
-        assert!(!install(d.path(), "/opt/AirBridge/airbridge").unwrap(), "unchanged: not written again");
+        assert!(install(d.path(), "/opt/AirBridge/airbridge", b"png").unwrap());
+        assert!(!install(d.path(), "/opt/AirBridge/airbridge", b"png").unwrap(), "unchanged: not written again");
         let text = fs::read_to_string(d.path().join("applications/airbridge.desktop")).unwrap();
         assert!(text.contains("Exec=\"/opt/AirBridge/airbridge\"\n") && text.contains("Icon=airbridge"));
-        assert!(d.path().join("icons/hicolor/scalable/apps/airbridge.svg").exists());
-        assert!(install(d.path(), "/home/me/airbridge").unwrap(), "moved: written again");
+        assert!(d.path().join("icons/hicolor/256x256/apps/airbridge.png").exists());
+        assert!(install(d.path(), "/home/me/airbridge", b"png").unwrap(), "moved: written again");
     }
 }

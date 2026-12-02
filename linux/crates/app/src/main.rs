@@ -37,7 +37,7 @@ fn main() {
     }
     // In every desktop's app menu and search, even as a plain binary.
     if let Ok(exe) = std::env::current_exe() {
-        let _ = platform::launcher::install(&platform::launcher::data_dir(), &exe.to_string_lossy());
+        let _ = platform::launcher::install(&platform::launcher::data_dir(), &exe.to_string_lossy(), include_bytes!("../assets/icon-256.png"));
     }
     if let Err(e) = ui::run(addr, args.iter().any(|a| a == "--background")) {
         eprintln!("airbridge: {e}");
