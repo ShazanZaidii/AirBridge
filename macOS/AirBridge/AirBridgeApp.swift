@@ -110,7 +110,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 closeTargetSelection()
             }
             // airbridge://debug/mirror?to=ID — open the phone mirror window for that phone (test rigs).
-            // airbridge://debug/mirror_tap?to=ID&x=0.5&y=0.5 — a click at that spot of the mirrored phone.
+            // airbridge://debug/mirror_tap?to=ID&x=0.5&y=0.5[&b=1] — a click (b=1 right) at that spot of the mirrored screen.
             // airbridge://debug/drop_send?to=ID&file=/path — what a drop on the dock does with one device
             //   (undo card, then the transfer card).
             let to = q.first(where: { $0.name == "to" })?.value
@@ -160,10 +160,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             }
             if url.path == "/mirror_tap", let peer,
                let x = Double(q.first(where: { $0.name == "x" })?.value ?? ""), let y = Double(q.first(where: { $0.name == "y" })?.value ?? "") {
+                let b = Int(q.first(where: { $0.name == "b" })?.value ?? "") ?? 0 // 0 left, 1 right, 2 middle
                 PeerBus.shared.send(to: peer.id, ["t": "ptr_abs", "x": x, "y": y])
-                PeerBus.shared.send(to: peer.id, ["t": "ptr_btn", "b": 0, "down": true])
+                PeerBus.shared.send(to: peer.id, ["t": "ptr_btn", "b": b, "down": true])
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                    PeerBus.shared.send(to: peer.id, ["t": "ptr_btn", "b": 0, "down": false])
+                    PeerBus.shared.send(to: peer.id, ["t": "ptr_btn", "b": b, "down": false])
                 }
             }
             // airbridge://debug/mirror_snapshot?out=/path.png — save the frame the mirror window shows last.
@@ -777,6 +778,7 @@ struct MenuView: View {
             switch tab {
             case .general:
                 dropSettingsSection
+                castKeyboardSection
                 if !model.screenCaptureAllowed {
                     Button { model.requestScreenCapture() } label: {
                         Label("Let phones show this Mac's screen…", systemImage: "rectangle.on.rectangle")
@@ -1053,6 +1055,22 @@ struct MenuView: View {
     }
 
     /// Phone notifications and calls (§13). The phone has its own switches; these decide what this Mac shows.
+    @AppStorage("castCaptureKeyboard") private var castCapture = true
+    @AppStorage("castKeyStyle") private var castKeyStyle = "home"
+
+    /// Another computer's screen in a window: how this Mac's keyboard works there.
+    private var castKeyboardSection: some View {
+        VStack(alignment: .leading, spacing: Theme.xs) {
+            SettingToggleRow(icon: "keyboard", title: "Capture keyboard in full screen",
+                             hint: "⌘Tab, ⌘Space and every shortcut go to the computer you're controlling", isOn: $castCapture)
+            SettingToggleRow(icon: "command", title: "Shortcuts like this Mac",
+                             hint: "⌘C copies on Windows and Linux too; off: keys as printed",
+                             isOn: Binding(get: { castKeyStyle == "home" }, set: { castKeyStyle = $0 ? "home" : "printed" }))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, Theme.xs)
+    }
+
     private var phoneSettingsSection: some View {
         VStack(alignment: .leading, spacing: Theme.xs) {
             SettingToggleRow(icon: "bell.badge", title: "Phone notifications", hint: "Show them on this Mac", isOn: $showPhoneNotifs)

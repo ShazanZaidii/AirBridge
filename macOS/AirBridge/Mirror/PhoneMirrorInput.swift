@@ -175,14 +175,41 @@ final class MirrorScreenView: NSView {
         buttonDown = false
     }
 
+    // A computer gets real right and middle clicks (a two-finger click on the trackpad is a right click, as on this
+    // Mac); a phone gets Back and Home.
     override func rightMouseDown(with e: NSEvent) {
         guard canControl else { viewOnlyHint(); return }
+        if computerPlatform != nil {
+            sendAbs(point(e))
+            send(["t": "ptr_btn", "b": 1, "down": true])
+            return
+        }
         send(["t": "action", "name": "back"])
+    }
+
+    override func rightMouseUp(with e: NSEvent) {
+        guard canControl, computerPlatform != nil else { return }
+        send(["t": "ptr_btn", "b": 1, "down": false])
+    }
+
+    override func rightMouseDragged(with e: NSEvent) {
+        guard canControl, computerPlatform != nil else { return }
+        queueAbs(point(e))
     }
 
     override func otherMouseDown(with e: NSEvent) {
         guard canControl, e.buttonNumber == 2 else { return }
+        if computerPlatform != nil {
+            sendAbs(point(e))
+            send(["t": "ptr_btn", "b": 2, "down": true])
+            return
+        }
         send(["t": "action", "name": "home"])
+    }
+
+    override func otherMouseUp(with e: NSEvent) {
+        guard canControl, e.buttonNumber == 2, computerPlatform != nil else { return }
+        send(["t": "ptr_btn", "b": 2, "down": false])
     }
 
     override func scrollWheel(with e: NSEvent) {
