@@ -6,6 +6,15 @@ nonisolated enum MirrorGeometry {
     /// slight window rounding that cuts off no pixels worth seeing (a phone gets its own screen's radius).
     static let computerCorner: CGFloat = 6
 
+    /// A mirror message written for a phone ("The phone disconnected"), with `device` (a computer's name) in its place.
+    static func wording(_ text: String, device: String) -> String {
+        var t = text
+        for (a, b) in [("The phone", device), ("the phone", device), ("this phone", device), ("Phone is", "\(device) is")] {
+            t = t.replacingOccurrences(of: a, with: b)
+        }
+        return t
+    }
+
     /// Target's `ptr_scroll px:true` gain (TargetController.GAIN on Android).
     static let targetGain = 1.6
 
