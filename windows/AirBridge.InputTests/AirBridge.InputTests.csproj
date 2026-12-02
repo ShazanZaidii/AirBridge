@@ -12,6 +12,7 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<Compile Include="../AirBridge/Input/Edge.cs" Link="Shared/Edge.cs" />
+		<Compile Include="../AirBridge/Input/EdgePush.cs" Link="Shared/EdgePush.cs" />
 		<Compile Include="../AirBridge/Input/ControlLogic.cs" Link="Shared/ControlLogic.cs" />
 		<Compile Include="../AirBridge/Input/Layout.cs" Link="Shared/Layout.cs" />
 		<Compile Include="../AirBridge/PeerBus.cs" Link="Shared/PeerBus.cs" />
