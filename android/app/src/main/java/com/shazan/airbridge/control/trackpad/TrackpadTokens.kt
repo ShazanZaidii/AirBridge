@@ -37,6 +37,8 @@ internal object Tp {
 
     val TouchTarget = 48.dp
     val BarHeight = 56.dp
+    /** Screen mode: slimmer, so the mirrored picture is as tall as it can be. */
+    val BarHeightScreen = 44.dp
     val Radius = 12.dp
 }
 
