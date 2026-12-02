@@ -33,6 +33,36 @@ pub fn activate_own(title: &str) -> bool {
     conn.flush().is_ok()
 }
 
+/// Keeps this process's window titled `title` out of the taskbar and the window switcher (the tray panel, like a menu
+/// bar app's). X11 (EWMH `_NET_WM_STATE_SKIP_TASKBAR`/`SKIP_PAGER`); false elsewhere.
+pub fn skip_taskbar(title: &str) -> bool {
+    let Ok((conn, screen)) = x11rb::connect(None) else { return false };
+    let root = conn.setup().roots[screen].root;
+    let atom = |name: &str| conn.intern_atom(false, name.as_bytes()).ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let (Some(state), Some(taskbar), Some(pager), Some(above)) =
+        (atom("_NET_WM_STATE"), atom("_NET_WM_STATE_SKIP_TASKBAR"), atom("_NET_WM_STATE_SKIP_PAGER"), atom("_NET_WM_STATE_ABOVE"))
+    else {
+        return false;
+    };
+    let Some(w) = own_window(&conn, root, title) else { return false };
+    for (a, b) in [(taskbar, pager), (above, 0)] {
+        // 1 = add, source 1 = application.
+        let ev = ClientMessageEvent::new(32, w, state, [1u32, a, b, 1, 0]);
+        let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev);
+    }
+    conn.flush().is_ok()
+}
+
+/// The X11 screen size in pixels (None on Wayland, where apps can't place windows).
+pub fn screen_size() -> Option<(i32, i32)> {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_none() {
+        return None;
+    }
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let r = &conn.setup().roots[screen];
+    Some((r.width_in_pixels as i32, r.height_in_pixels as i32))
+}
+
 /// The whole keyboard for one of this process's windows (a full-screen view of another computer): the window manager's
 /// shortcuts (Alt+Tab, Super) stop working here while it lasts, and every key comes to `on_key` as a Linux key code
 /// (evdev), from the physical key (any layout). Ends when dropped. X11 only (Wayland compositors don't allow it).
