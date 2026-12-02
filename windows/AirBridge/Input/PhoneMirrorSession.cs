@@ -15,59 +15,6 @@ namespace AirBridge.Input
     }
 
     /// <summary>
-    /// Decoder factory: the Media Foundation H.264 decoder (Input/WindowsMirrorDecode.cs). <see cref="Available"/> runs
-    /// <c>AirBridge.exe --decode-selftest</c> once, in a child process: only when this PC really decoded a test picture
-    /// does it advertise mirror_sink and offer to show a phone's or a computer's screen.
-    /// </summary>
-    public static class MirrorDecoders
-    {
-        private static readonly object Gate = new();
-        private static bool? _available;
-
-        public static bool Available
-        {
-            get
-            {
-                lock (Gate)
-                {
-                    if (_available is bool known) return known;
-                    _available = SelfTest();
-                    return _available.Value;
-                }
-            }
-        }
-
-        public static IMirrorVideoDecoder? Create(string codec)
-        {
-            if (codec != "h264" || !Available) return null;
-            var d = MfH264Decoder.Create(out var err);
-            if (d == null) AirBridge.Net.Log.Warn("mirror: " + err);
-            return d;
-        }
-
-        private static bool SelfTest()
-        {
-            if (!OperatingSystem.IsWindows() || Environment.OSVersion.Version.Build < 17763) return false;
-            string? exe = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(exe)) return false;
-            try
-            {
-                var psi = new ProcessStartInfo(exe, "--decode-selftest") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-                using var p = Process.Start(psi);
-                if (p == null) return false;
-                var read = System.Threading.Tasks.Task.Run(() => p.StandardOutput.ReadToEnd());
-                if (!p.WaitForExit(8000)) { try { p.Kill(true); } catch { } AirBridge.Net.Log.Warn("mirror: decode self-test did not finish"); return false; }
-                string said = read.Wait(1000) ? read.Result.Trim() : "";
-                if (p.ExitCode != 0) { AirBridge.Net.Log.Info("mirror: can't show other screens (" + said + ")"); return false; }
-                AirBridge.Net.Log.Info("mirror: decode self-test passed (" + said + ")");
-                var start = Vortice.MediaFoundation.MediaFactory.MFStartup(false);
-                return !start.Failure;
-            }
-            catch (Exception ex) { AirBridge.Net.Log.Warn("mirror: decode self-test could not run: " + ex.Message); return false; }
-        }
-    }
-
-    /// <summary>
     /// Phone-as-source mirroring on Windows (§8.7, PC as mirror_sink): asks the phone for its screen, feeds the
     /// 0x03 frames to the decoder and acks them. One per open window. Network callbacks on any thread.
     /// </summary>
