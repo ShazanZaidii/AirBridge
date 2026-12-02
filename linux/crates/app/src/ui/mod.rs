@@ -76,38 +76,31 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         });
         std::mem::forget(t); // lives as long as the app
     }
-    let settings_win = SettingsWindow::new()?;
+    // Settings, shown in place in the main window: filled in each time it opens.
     {
-        let s = settings_win.as_weak();
+        let w = window.as_weak();
         window.on_open_settings(move || {
-            let Some(s) = s.upgrade() else { return };
+            let Some(w) = w.upgrade() else { return };
             let st = crate::settings::load(&net::store::default_dir());
-            s.set_autostart(platform::autostart::enabled(&platform::autostart::default_dir()));
-            s.set_capture_keyboard(st.capture_keyboard);
-            s.set_home_shortcuts(st.home_shortcuts);
-            let _ = s.show();
+            w.set_autostart(platform::autostart::enabled(&platform::autostart::default_dir()));
+            w.set_capture_keyboard(st.capture_keyboard);
+            w.set_home_shortcuts(st.home_shortcuts);
         });
-        settings_win.on_set_autostart(|on| {
+        window.on_set_autostart(|on| {
             let exe = std::env::var("APPIMAGE").ok().or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
             let _ = platform::autostart::set(&platform::autostart::default_dir(), on, &exe);
         });
-        settings_win.on_set_capture_keyboard(|on| {
+        window.on_set_capture_keyboard(|on| {
             let dir = net::store::default_dir();
             let mut st = crate::settings::load(&dir);
             st.capture_keyboard = on;
             crate::settings::save(&dir, &st);
         });
-        settings_win.on_set_home_shortcuts(|on| {
+        window.on_set_home_shortcuts(|on| {
             let dir = net::store::default_dir();
             let mut st = crate::settings::load(&dir);
             st.home_shortcuts = on;
             crate::settings::save(&dir, &st);
-        });
-        let s = settings_win.as_weak();
-        settings_win.on_done(move || {
-            if let Some(s) = s.upgrade() {
-                let _ = s.hide();
-            }
         });
     }
 

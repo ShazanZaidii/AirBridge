@@ -3,7 +3,7 @@
 
 import { Ink, Backdrop, Glass, Pill, Eyebrow, IconButton } from "theme.slint";
 export { SetupWindow } from "setup.slint";
-export { SettingsWindow } from "settings.slint";
+import { SettingsPage } from "settings.slint";
 
 export struct DeviceRow {
     id: string,
@@ -69,6 +69,14 @@ export component MainWindow inherits Window {
     callback copy-link();
     callback open-setup();
     callback open-settings();
+    /// The Settings page is showing (in place of the devices).
+    in-out property <bool> settings-open: false;
+    in-out property <bool> autostart;
+    in-out property <bool> capture-keyboard;
+    in-out property <bool> home-shortcuts;
+    callback set-autostart(bool);
+    callback set-capture-keyboard(bool);
+    callback set-home-shortcuts(bool);
     /// A setup step is still undone (the Set up button shows only then).
     in property <bool> setup-needed: true;
 
@@ -91,7 +99,7 @@ export component MainWindow inherits Window {
                 spacing: 8px;
                 HorizontalLayout {
                     alignment: end;
-                    IconButton { icon: @image-url("../assets/gear.svg"); label: "Settings"; clicked => { root.open-settings(); } }
+                    IconButton { icon: @image-url("../assets/gear.svg"); label: "Settings"; clicked => { root.open-settings(); root.settings-open = true; } }
                 }
                 if setup-needed: Pill { label: "Set up"; clicked => { root.open-setup(); } }
             }
@@ -158,6 +166,17 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Settings, in place: covers the devices, back arrow or Esc returns.
+    if settings-open: SettingsPage {
+        autostart <=> root.autostart;
+        capture-keyboard <=> root.capture-keyboard;
+        home-shortcuts <=> root.home-shortcuts;
+        set-autostart(on) => { root.set-autostart(on); }
+        set-capture-keyboard(on) => { root.set-capture-keyboard(on); }
+        set-home-shortcuts(on) => { root.set-home-shortcuts(on); }
+        back => { root.settings-open = false; }
     }
 
     // A device asking to pair: the same six digits show on both.
