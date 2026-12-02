@@ -193,6 +193,9 @@ namespace AirBridge.Phone
                 case "call_presence":
                     if (PhonePresenceReport.Parse(m, DateTimeOffset.Now) is PhonePresenceReport pr) CallRinger.OnPresence(phone, pr);
                     break;
+                case "call_ring_pick":
+                    if (PhoneWire.ParseRingPick(m) is { } pk) CallRinger.OnPick(phone, pk.id, pk.ring);
+                    break;
                 case "call_beacon":
                     if (PhoneWire.ParseBeacon(m) is { } bc) BeaconWatcher.SetBeacon(phone, bc.key, bc.uuid, bc.period);
                     break;

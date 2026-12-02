@@ -315,7 +315,27 @@ namespace AirBridge.Phone
     /// </summary>
     internal static class CallRinger
     {
-        private sealed class State { public string CallId = ""; public RingSession? Session; public bool SilenceSent; public bool Dismissed; public bool Silenced; }
+        private sealed class State
+        {
+            public string CallId = ""; public RingSession? Session; public bool SilenceSent; public bool Dismissed; public bool Silenced;
+            /// <summary>§13.5 One computer rings: the phone's answer to our claim (null = not heard yet), and the last claim sent.</summary>
+            public bool? Picked; public string? LastClaim;
+        }
+
+        private static bool PhonePicks(string phone) => PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.RingPick));
+
+        /// <summary>Whether this PC would ring, by its own rules (Smart / Always / Never, and DND).</summary>
+        private static bool Wants(State s) => s.Session?.Decision.ComputerRings == true && !PcQuiet.IsOn;
+
+        /// <summary>The phone picked (or didn't pick) this PC for call <paramref name="id"/>.</summary>
+        public static void OnPick(string phone, string id, bool ring)
+        {
+            if (!Ringing.TryGetValue(phone, out var s) || s.CallId != id) return;
+            s.Picked = ring;
+            Log.Info($"call ring: {(ring ? "this PC rings" : "another device rings")}");
+            Apply(phone, s);
+            Refresh();
+        }
         private static readonly Dictionary<string, State> Ringing = new();
         private static readonly Dictionary<string, PhonePresenceReport> Presence = new();
         private static DispatcherTimer? _tick;
@@ -353,9 +373,10 @@ namespace AirBridge.Phone
             Refresh();
         }
 
-        /// <summary>During DND / Focus assist the call shows but doesn't ring here.</summary>
+        /// <summary>Rings here when this PC would (not during DND / Focus assist) and, with a phone that picks one computer,
+        /// the phone picked this PC. The call shows everywhere regardless.</summary>
         public static bool RingsHere(string phone) =>
-            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && !s.Silenced && s.Session?.Decision.ComputerRings == true && !PcQuiet.IsOn;
+            Ringing.TryGetValue(phone, out var s) && !s.Dismissed && !s.Silenced && Wants(s) && (!PhonePicks(phone) || s.Picked == true);
 
         private static RingInputs Inputs(string phone) =>
             new(PhoneSettings.RingMode, PcPresence.IdleSeconds(), PcPresence.Available(),
@@ -364,8 +385,18 @@ namespace AirBridge.Phone
         private static void Apply(string phone, State s)
         {
             if (s.Session is not RingSession rs) return;
-            // Quiet here: the phone keeps ringing (nobody would hear the call otherwise).
-            if (rs.Decision.SilencePhone && !s.SilenceSent && !PcQuiet.IsOn && PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.CallRing)))
+            // Tell the phone whether this PC would ring, so it can pick one computer across all of them; re-sent only when
+            // the answer would change, not every second.
+            if (PhonePicks(phone))
+            {
+                double? idle = PcPresence.Available() ? PcPresence.IdleSeconds() : null;
+                long? inputMs = idle is double i ? (long)Math.Round(i * 1000) : null;
+                bool near = BeaconWatcher.Proximity(phone) == Proximity.Near, w = Wants(s);
+                string key = $"{w}|{near}|{(inputMs ?? long.MaxValue) < 10_000}";
+                if (key != s.LastClaim) { s.LastClaim = key; PeerBus.Send(phone, PhoneWire.RingClaim(s.CallId, w, inputMs, near)); }
+            }
+            // Only the computer that rings asks the phone to keep quiet (nobody would hear the call otherwise).
+            if (rs.Decision.SilencePhone && !s.SilenceSent && RingsHere(phone) && PeerBus.Peers().Any(p => p.Id == phone && p.Caps.Contains(PhoneCaps.CallRing)))
             {
                 s.SilenceSent = true;
                 PeerBus.Send(phone, PhoneWire.Ring(s.CallId, true));

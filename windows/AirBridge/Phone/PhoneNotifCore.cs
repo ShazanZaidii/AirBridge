@@ -17,6 +17,8 @@ namespace AirBridge.Phone
         public const string CallSink = "call_sink";
         /// <summary>§13.5: presence, beacon and ring decisions.</summary>
         public const string CallRing = "call_ring";
+        /// <summary>§13.5 One computer rings: this PC claims, the phone picks one across all computers.</summary>
+        public const string RingPick = "call_ring_pick";
     }
 
     /// <summary>One message of a conversation. <see cref="From"/> null = the phone's user.</summary>
@@ -212,6 +214,18 @@ namespace AirBridge.Phone
             int period = (int)Math.Clamp(L(m, "period") ?? 900, 60, 86_400);
             return (true, key, S(m, "uuid") ?? BeaconCrypto.ServiceUuid, period);
         }
+
+        /// <summary>§13.5: whether this PC would ring for call <paramref name="id"/>, how recently it was used, whether the phone is near.</summary>
+        public static JsonObject RingClaim(string id, bool wants, long? inputMs, bool near)
+        {
+            var m = new JsonObject { ["t"] = "call_ring_claim", ["id"] = id, ["wants"] = wants, ["near"] = near };
+            if (inputMs is long ms) m["input_ms"] = ms;
+            return m;
+        }
+
+        /// <summary>`call_ring_pick`: (id, ring) or null.</summary>
+        public static (string id, bool ring)? ParseRingPick(JsonObject m) =>
+            S(m, "t") == "call_ring_pick" && ValidKey(S(m, "id")) is string id && B(m, "ring") is bool r ? (id, r) : null;
 
         public static JsonObject Ring(string id, bool silencePhone) => new() { ["t"] = "call_ring", ["id"] = id, ["phone"] = silencePhone ? "silent" : "ring" };
 

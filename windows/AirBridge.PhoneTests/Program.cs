@@ -25,6 +25,7 @@ internal static class Program
         Swipe();
         Routes();
         Trust();
+        Pick();
         Calls();
         Commands();
         Vectors();
@@ -183,6 +184,14 @@ internal static class Program
         var two = MirrorTrust.ParseDevices("List of devices attached\nA device model:Pixel_9_Pro\nB device model:V2404\n");
         Check(MirrorTrust.Pick(two, "V2404") == "B" && MirrorTrust.Pick(two, "Pixel 9 Pro") == "A" && MirrorTrust.Pick(two, "Galaxy") == null, "several: by model");
         Check(MirrorTrust.Pick(MirrorTrust.ParseDevices("List of devices attached\n"), "V2404") == null, "none attached");
+    }
+
+    private static void Pick()
+    {
+        Check(PhoneWire.RingClaim("c1", true, 1200, false).ToJsonString() == """{"t":"call_ring_claim","id":"c1","wants":true,"near":false,"input_ms":1200}""", "claim");
+        Check(PhoneWire.RingClaim("c1", false, null, true)["input_ms"] == null, "claim without input time (locked)");
+        Check(PhoneWire.ParseRingPick(J("""{"t":"call_ring_pick","id":"c1","ring":true}""")) is ("c1", true), "pick parsed");
+        Check(PhoneWire.ParseRingPick(J("""{"t":"call_ring_pick","id":"c1"}""")) == null, "pick without ring ignored");
     }
 
     private static void Calls()
