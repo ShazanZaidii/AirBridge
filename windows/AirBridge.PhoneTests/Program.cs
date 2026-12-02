@@ -24,6 +24,7 @@ internal static class Program
         Blocks();
         Swipe();
         Routes();
+        Trust();
         Calls();
         Commands();
         Vectors();
@@ -166,6 +167,22 @@ internal static class Program
         var (k, _) = b.Apply(J("""{"t":"call_state","id":"c4","state":"active","can":["end","mute","speaker","route"],"routes":[{"id":"phone:earpiece","kind":"earpiece"},{"id":"phone:speaker","kind":"speaker"},{"id":"phone:bt:AA","kind":"bt","name":"Galaxy Buds2"},{"id":"phone:bt:BB","kind":"bt","name":"A PC","computer":true}],"route":"phone:bt:AA"}"""), "P");
         Check(k == PhoneCallBoard.Kind.Updated, "a route change updates the call");
         Check(PhoneWire.CallRoute("c4", "phone:speaker").ToJsonString() == """{"t":"call_action","id":"c4","op":"route","dev":"phone:speaker"}""", "route command");
+    }
+
+    private static void Trust()
+    {
+        Check(MirrorTrust.ValidPackage("com.shazan.airbridge") && MirrorTrust.ValidPackage("com.shazan.airbridge.debug"), "AirBridge's own packages");
+        Check(!MirrorTrust.ValidPackage("com.evil") && !MirrorTrust.ValidPackage("com.shazan.airbridgex") && !MirrorTrust.ValidPackage("com.shazan.airbridge;rm -rf /"), "nothing else, no shell tricks");
+        Check(MirrorTrust.Command("grant", "com.shazan.airbridge") == "appops set com.shazan.airbridge PROJECT_MEDIA allow && appops get com.shazan.airbridge PROJECT_MEDIA", "grant command");
+        Check(MirrorTrust.Command("revoke", "com.shazan.airbridge").Contains("PROJECT_MEDIA default"), "revoke command");
+        Check(MirrorTrust.Succeeded("grant", "PROJECT_MEDIA: allow; time=+1s") && !MirrorTrust.Succeeded("grant", "PROJECT_MEDIA: default"), "grant checked");
+        Check(MirrorTrust.Succeeded("revoke", "PROJECT_MEDIA: default") && !MirrorTrust.Succeeded("revoke", "PROJECT_MEDIA: allow"), "revoke checked");
+        var devs = MirrorTrust.ParseDevices("List of devices attached\r\n* daemon started successfully\r\n10AD5F0123  device usb:1-1 product:PD2404 model:V2404 device:PD2404 transport_id:1\r\nZY22  unauthorized usb:1-2 transport_id:2\r\n\r\n");
+        Check(devs.Count == 2 && devs[0].Serial == "10AD5F0123" && devs[0].Model == "V2404" && devs[1].State == "unauthorized", "adb devices parsed");
+        Check(MirrorTrust.Pick(devs, "Anything") == "10AD5F0123", "the only ready phone");
+        var two = MirrorTrust.ParseDevices("List of devices attached\nA device model:Pixel_9_Pro\nB device model:V2404\n");
+        Check(MirrorTrust.Pick(two, "V2404") == "B" && MirrorTrust.Pick(two, "Pixel 9 Pro") == "A" && MirrorTrust.Pick(two, "Galaxy") == null, "several: by model");
+        Check(MirrorTrust.Pick(MirrorTrust.ParseDevices("List of devices attached\n"), "V2404") == null, "none attached");
     }
 
     private static void Calls()

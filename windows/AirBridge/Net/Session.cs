@@ -820,6 +820,8 @@ namespace AirBridge.Net
                 return;
             }
 
+            // Mirror without asking (§8.10): the phone asks this PC to grant it over adb.
+            if (t == "mirror_trust") { if (PeerId != null) Phone.MirrorTrust.Handle(PeerId, o); return; }
             // Screen time (§15): other devices' numbers to show here, and requests for this PC's.
             if (t.StartsWith("screen_time", StringComparison.Ordinal)) { _svc.OnScreenTime(this, t, o); return; }
 
