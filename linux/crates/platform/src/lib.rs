@@ -12,6 +12,7 @@
 pub mod autostart;
 pub mod capture;
 pub mod desktop;
+pub mod window;
 pub mod clipboard;
 pub mod firewall;
 pub mod input;
