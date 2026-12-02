@@ -43,17 +43,56 @@ namespace AirBridge.Phone
 
     public enum PhoneCallState { Ringing, Active, Held, Ended }
 
+    /// <summary>One place the phone can play a call (§13.5 <c>routes</c>). <see cref="Computer"/> = a computer's own
+    /// hands-free link, not offered as a phone route.</summary>
+    public sealed record PhoneRoute(string Id, string Kind, string? Name, bool Computer);
+
+    /// <summary>How the Audio menu names and draws a phone route.</summary>
+    public static class RouteText
+    {
+        /// <summary>The earpiece is the phone itself ("V2404"), the speaker "Speaker", headsets by their name.</summary>
+        public static string Name(PhoneRoute r, string phoneName) => r.Kind switch
+        {
+            "earpiece" => phoneName,
+            "speaker" => "Speaker",
+            "wired" => r.Name ?? "Headphones",
+            "usb" => r.Name ?? "USB Headset",
+            "hearing_aid" => r.Name ?? "Hearing Aid",
+            _ => r.Name ?? "Bluetooth Headset",
+        };
+
+        /// <summary>A Segoe MDL2 / Fluent glyph for the route.</summary>
+        public static string Glyph(PhoneRoute r)
+        {
+            string n = (r.Name ?? "").ToLowerInvariant();
+            return r.Kind switch
+            {
+                "earpiece" => "\uE8EA", // cell phone
+                "speaker" => "\uE767",  // volume
+                _ when n.Contains("car") || n.Contains("auto") => "\uE804",
+                _ => "\uE7F6",          // headphones
+            };
+        }
+
+        /// <summary>The phone routes for the menu: a computer's own hands-free link left out.</summary>
+        public static IReadOnlyList<PhoneRoute> MenuRoutes(IEnumerable<PhoneRoute> routes) => routes.Where(r => !r.Computer).ToList();
+    }
+
     public sealed record PhoneCall(
         string PhoneId, string Id, PhoneCallState State, string? Name, string? Number, DateTimeOffset? Since,
         bool Muted, bool Speaker, IReadOnlyCollection<string> Can)
     {
         /// <summary>The number's label in the phone's contacts ("Mobile"), §13.5.</summary>
         public string? Label { get; init; }
+        /// <summary>Where the phone can play the call and the one in use (§13.5), empty from older phones.</summary>
+        public IReadOnlyList<PhoneRoute> Routes { get; init; } = Array.Empty<PhoneRoute>();
+        public string? Route { get; init; }
 
         public string Caller => CallerText.Title(Name, Number);
 
         public bool Same(PhoneCall o) => o.Id == Id && o.State == State && o.Name == Name && o.Number == Number && o.Label == Label
                                          && o.Since == Since && o.Muted == Muted && o.Speaker == Speaker
+                                         && o.Route == Route && o.Routes.SequenceEqual(Routes)
                                          && o.Can.OrderBy(x => x).SequenceEqual(Can.OrderBy(x => x));
     }
 
@@ -137,7 +176,22 @@ namespace AirBridge.Phone
                 S(m, "number") is string nb ? Clip(nb, 40) : null, At(L(m, "since")), B(m, "muted") == true, B(m, "speaker") == true, can)
             {
                 Label = S(m, "label") is string lb && Clip(lb, 40).Length > 0 ? Clip(lb, 40) : null,
+                Routes = ParseRoutes(m["routes"]),
+                Route = S(m, "route") is string rt && rt.Length <= 80 ? rt : null,
             };
+        }
+
+        public static IReadOnlyList<PhoneRoute> ParseRoutes(JsonNode? n)
+        {
+            var list = new List<PhoneRoute>();
+            if (n is not JsonArray a) return list;
+            foreach (var e in a.Take(12))
+            {
+                if (e is not JsonObject d || S(d, "id") is not string id || id.Length == 0 || id.Length > 80 || S(d, "kind") is not string kind || kind.Length == 0) continue;
+                string? name = S(d, "name") is string nm && Clip(nm, 60).Length > 0 ? Clip(nm, 60) : null;
+                list.Add(new PhoneRoute(id, kind, name, B(d, "computer") == true));
+            }
+            return list;
         }
 
         /// <summary>`call_photo` (§13.5): JPEG bytes of the caller's photo for call `id`.</summary>
@@ -172,6 +226,7 @@ namespace AirBridge.Phone
         public static JsonObject Action(string key, int i) => new() { ["t"] = "notif_action", ["key"] = key, ["i"] = i };
         public static JsonObject Open(string key) => new() { ["t"] = "notif_open", ["key"] = key };
         public static JsonObject CallAction(string id, string op) => new() { ["t"] = "call_action", ["id"] = id, ["op"] = op };
+        public static JsonObject CallRoute(string id, string dev) => new() { ["t"] = "call_action", ["id"] = id, ["op"] = "route", ["dev"] = dev };
     }
 
     /// <summary>The notifications shown on this PC, from every phone. Not thread-safe (UI thread).</summary>

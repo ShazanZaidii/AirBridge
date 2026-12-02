@@ -23,6 +23,7 @@ internal static class Program
         Order();
         Blocks();
         Swipe();
+        Routes();
         Calls();
         Commands();
         Vectors();
@@ -152,6 +153,19 @@ internal static class Program
         t.Drag("c", -90, now);
         Check(t.End() == SwipeTracker.Outcome.Away, "drag far enough");
         Check(SwipeTracker.IsSideways(10, 2) && !SwipeTracker.IsSideways(10, 10) && !SwipeTracker.IsSideways(4, 0), "sideways drag");
+    }
+
+    private static void Routes()
+    {
+        var b = new PhoneCallBoard();
+        var (_, c) = b.Apply(J("""{"t":"call_state","id":"c4","state":"active","can":["end","mute","speaker","route"],"routes":[{"id":"phone:earpiece","kind":"earpiece"},{"id":"phone:speaker","kind":"speaker"},{"id":"phone:bt:AA","kind":"bt","name":"Galaxy Buds2"},{"id":"phone:bt:BB","kind":"bt","name":"A PC","computer":true},{"id":"","kind":"bt"}],"route":"phone:earpiece"}"""), "P");
+        Check(c!.Routes.Count == 4 && c.Route == "phone:earpiece", "routes parsed, bad one skipped");
+        var menu = RouteText.MenuRoutes(c.Routes);
+        Check(menu.Count == 3 && menu.All(r => !r.Computer), "a computer's own link isn't a phone route");
+        Check(RouteText.Name(menu[0], "V2404") == "V2404" && RouteText.Name(menu[1], "V2404") == "Speaker" && RouteText.Name(menu[2], "V2404") == "Galaxy Buds2", "route names");
+        var (k, _) = b.Apply(J("""{"t":"call_state","id":"c4","state":"active","can":["end","mute","speaker","route"],"routes":[{"id":"phone:earpiece","kind":"earpiece"},{"id":"phone:speaker","kind":"speaker"},{"id":"phone:bt:AA","kind":"bt","name":"Galaxy Buds2"},{"id":"phone:bt:BB","kind":"bt","name":"A PC","computer":true}],"route":"phone:bt:AA"}"""), "P");
+        Check(k == PhoneCallBoard.Kind.Updated, "a route change updates the call");
+        Check(PhoneWire.CallRoute("c4", "phone:speaker").ToJsonString() == """{"t":"call_action","id":"c4","op":"route","dev":"phone:speaker"}""", "route command");
     }
 
     private static void Calls()

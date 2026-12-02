@@ -175,7 +175,9 @@ namespace AirBridge.Phone
             else
             {
                 _buttons.Children.Add(Toggle("", c.Muted ? "Unmute" : "Mute", c.Muted, c.Can.Contains("mute"), () => PhoneNotifHub.CallAction(_call, _call.Muted ? "unmute" : "mute")));
-                _buttons.Children.Add(Toggle("", "Speaker", c.Speaker, c.Can.Contains("speaker"), () => PhoneNotifHub.CallAction(_call, _call.Speaker ? "speaker_off" : "speaker_on")));
+                var routes = RouteText.MenuRoutes(c.Routes);
+                if (routes.Count > 0) _buttons.Children.Add(AudioButton(routes));
+                else _buttons.Children.Add(Toggle("", "Speaker", c.Speaker, c.Can.Contains("speaker"), () => PhoneNotifHub.CallAction(_call, _call.Speaker ? "speaker_off" : "speaker_on")));
                 _buttons.Children.Add(Round("", "End", Red, c.Can.Contains("end"), () => PhoneNotifHub.CallAction(_call, "end")));
             }
         }
@@ -260,6 +262,35 @@ namespace AirBridge.Phone
             });
             var b = Plain(face, label, enabled, onClick);
             System.Windows.Automation.AutomationProperties.SetItemStatus(b, on ? "On" : "Off");
+            return b;
+        }
+
+        /// <summary>
+        /// "Audio": a menu of the phone's routes (earpiece as the phone's name, speaker, wired and Bluetooth headsets by
+        /// name) with a check on the one in use, like the Mac's. The PC itself isn't offered: no hands-free link here.
+        /// </summary>
+        private Button AudioButton(IReadOnlyList<PhoneRoute> routes)
+        {
+            var current = routes.FirstOrDefault(r => r.Id == _call.Route);
+            bool away = current != null && current.Kind != "earpiece"; // filled when the call isn't on the phone's earpiece
+            string glyph = current != null ? RouteText.Glyph(current) : "\uE767";
+            Button? b = null;
+            b = Toggle(glyph, current != null ? $"Audio: {RouteText.Name(current, PhoneNotifHub.PhoneName(_call.PhoneId))}" : "Audio", away, _call.Can.Contains("route"), () =>
+            {
+                var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+                foreach (var r in routes)
+                {
+                    var item = new MenuItem
+                    {
+                        Header = RouteText.Name(r, PhoneNotifHub.PhoneName(_call.PhoneId)), IsCheckable = false, IsChecked = r.Id == _call.Route,
+                        Icon = new TextBlock { Text = RouteText.Glyph(r), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13 },
+                    };
+                    var dev = r.Id;
+                    item.Click += (_, _) => PhoneNotifHub.CallRoute(_call, dev);
+                    menu.Items.Add(item);
+                }
+                menu.IsOpen = true;
+            });
             return b;
         }
 
