@@ -11,8 +11,19 @@ import SwiftUI
 nonisolated final class MirrorRenderer: @unchecked Sendable {
     let layer: AVSampleBufferDisplayLayer
     private var format: CMVideoFormatDescription?
+    /// Evenly spaced playback: frames that arrive in a burst are shown one refresh apart.
+    private var pacer = ArrivalPacer()
 
-    init(layer: AVSampleBufferDisplayLayer) { self.layer = layer }
+    init(layer: AVSampleBufferDisplayLayer) {
+        self.layer = layer
+        // The layer shows each frame at its timestamp on the host clock (no timebase = as soon as enqueued).
+        var tb: CMTimebase?
+        if CMTimebaseCreateWithSourceClock(allocator: nil, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &tb) == noErr, let tb {
+            CMTimebaseSetTime(tb, time: CMClockGetTime(CMClockGetHostTimeClock()))
+            CMTimebaseSetRate(tb, rate: 1)
+            layer.controlTimebase = tb
+        }
+    }
 
     #if DEBUG
     /// Last frame shown, for airbridge://debug/mirror_snapshot (test rigs only).
@@ -32,16 +43,13 @@ nonisolated final class MirrorRenderer: @unchecked Sendable {
             format = fd
         }
         guard let fd = format else { return }
-        var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+        let now = CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))
+        let at = pacer.showAt(arrival: now)
+        var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMTime(seconds: at, preferredTimescale: 1_000_000_000),
                                         decodeTimeStamp: .invalid)
         var sb: CMSampleBuffer?
         guard CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pb, formatDescription: fd,
                                                        sampleTiming: &timing, sampleBufferOut: &sb) == noErr, let sb else { return }
-        if let atts = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true), CFArrayGetCount(atts) > 0 {
-            let d = unsafeBitCast(CFArrayGetValueAtIndex(atts, 0), to: CFMutableDictionary.self)
-            CFDictionarySetValue(d, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-        }
         let r = layer.sampleBufferRenderer
         if r.status == .failed { r.flush() }
         r.enqueue(sb)
