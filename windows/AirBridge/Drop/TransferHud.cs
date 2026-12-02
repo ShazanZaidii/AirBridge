@@ -16,8 +16,10 @@ using Shapes = System.Windows.Shapes;
 namespace AirBridge.Drop
 {
     /// <summary>
-    /// Live transfer cards above the taskbar on the right, one per transfer (sending and receiving), plus the
-    /// undo-send card. Cards stay until closed unless "hide finished cards" is on. UI thread only, except
+    /// Live transfer cards in a corner of the screen (bottom right unless moved), one per transfer (sending and receiving),
+    /// plus the undo-send card. Cards stay until closed unless "hide finished cards" is on. Swipe a card sideways (two
+    /// fingers or a mouse drag) to send it to the background: off screen, the transfer keeps going, listed in the tray and
+    /// the Notifications panel, back with a click. Right-click or press and hold for its options. UI thread only, except
     /// <see cref="Start"/>'s event hook.
     /// </summary>
     internal static class TransferHud
@@ -28,6 +30,7 @@ namespace AirBridge.Drop
         private static DispatcherTimer? _clock;
         private static int _refreshQueued;
         private static Dispatcher? _ui;
+        private static int _lastBackground;
 
         /// <summary>Call once on the UI thread after the network half exists.</summary>
         public static void Start()
@@ -114,6 +117,31 @@ namespace AirBridge.Drop
             if (c.TransferKey != null) App.Peers?.Transfers.Cancel(c.TransferKey);
         }
 
+        /// <summary>The cards in the background (for the Notifications panel and the tray).</summary>
+        public static IReadOnlyList<HudCard> Backgrounded => State.Backgrounded;
+
+        /// <summary>Raised (UI thread) whenever the cards change.</summary>
+        public static event Action? CardsChanged;
+
+        public static void SendToBackground(HudCard c) { State.SendToBackground(c.Id); Changed(); }
+
+        public static void BringBack(HudCard c) { State.BringBack(c.Id, DateTime.UtcNow); Changed(); }
+
+        /// <summary>The transfer behind a tray row: its card back on screen if it is in the background.</summary>
+        public static bool BringBackTransfer(string key)
+        {
+            var c = State.Backgrounded.FirstOrDefault(x => x.TransferKey == key);
+            if (c == null) return false;
+            BringBack(c);
+            return true;
+        }
+
+        /// <summary>The close button: a finished card goes away, a running one goes to the background (the transfer keeps going).</summary>
+        public static void Close(HudCard c)
+        {
+            if (c.IsFinished) Dismiss(c); else SendToBackground(c);
+        }
+
         public static void Dismiss(HudCard c)
         {
             var gone = State.Dismiss(c.Id);
@@ -156,18 +184,37 @@ namespace AirBridge.Drop
             State.Expire(now, DropSettings.AutoHideFinished);
             try
             {
-                if (State.Cards.Count > 0)
-                {
-                    (_win ??= new HudWindow()).Sync(State.Cards);
-                    _clock?.Start();
-                }
-                else
-                {
-                    _win?.Sync(State.Cards);
-                    _clock?.Stop();
-                }
+                var visible = State.Visible;
+                if (visible.Count > 0) (_win ??= new HudWindow()).Sync(visible);
+                else _win?.Sync(visible);
+                if (State.Cards.Count > 0) _clock?.Start(); else _clock?.Stop();
             }
             catch (Exception ex) { Log.Error("Transfer cards failed to draw", ex); }
+            int bg = State.Backgrounded.Count;
+            if (bg != _lastBackground) { _lastBackground = bg; CardsChanged?.Invoke(); }
+        }
+
+        /// <summary>Right-click or press and hold on a card: its actions, Hide, Move Cards To, Close.</summary>
+        private static void ShowMenu(HudCard c, UIElement at)
+        {
+            var m = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+            void Item(string header, Action a, bool check = false) { var i = new MenuItem { Header = header, IsChecked = check }; i.Click += (_, _) => a(); m.Items.Add(i); }
+            if (c.Stage == HudStage.Countdown) Item("Undo Send", () => Undo(c));
+            else if (c.Stage == HudStage.Transfer && c.Status?.State == TransferState.Active) Item("Cancel Transfer", () => Cancel(c));
+            else if (c.IsDone && c.Incoming && c.Status?.Saved.Count > 0) { Item("Open", () => Open(c)); Item("Show in Folder", () => ShowInFolder(c)); }
+            if (c.CanRetry) Item("Retry", () => Retry(c));
+            if (m.Items.Count > 0) m.Items.Add(new Separator());
+            Item("Hide (Keep in Tray)", () => SendToBackground(c));
+            var move = new MenuItem { Header = "Move Cards To" };
+            foreach (var corner in new[] { HudCorner.TopRight, HudCorner.TopLeft, HudCorner.BottomRight, HudCorner.BottomLeft })
+            {
+                var i = new MenuItem { Header = corner.Title(), IsChecked = DropSettings.Corner == corner };
+                i.Click += (_, _) => DropSettings.Corner = corner;
+                move.Items.Add(i);
+            }
+            m.Items.Add(move);
+            if (c.IsFinished) { m.Items.Add(new Separator()); Item("Close", () => Dismiss(c)); }
+            m.IsOpen = true;
         }
 
         /// <summary>Bottom of the cards, so they sit above the drop shelf when it is shown.</summary>
@@ -189,13 +236,44 @@ namespace AirBridge.Drop
                 SizeToContent = SizeToContent.Height;
                 Content = new Border { Padding = new Thickness(12, 12, 12, 4), Child = _stack };
                 SizeChanged += (_, _) => Place();
+                SourceInitialized += (_, _) => System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(this).Handle)?.AddHook(Hook);
+                _swipeTimer.Tick += (_, _) => { if (_swipe.Tick(DateTime.UtcNow) is var o && o != Phone.SwipeTracker.Outcome.None) FinishSwipe(o); };
+            }
+
+            // Two-finger sideways swipe (WM_MOUSEHWHEEL) over a card; a mouse drag is handled by the card itself.
+            private readonly Phone.SwipeTracker _swipe = new();
+            private readonly DispatcherTimer _swipeTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+            private CardView? _swiping;
+
+            private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+            {
+                if (msg != 0x020E) return IntPtr.Zero; // WM_MOUSEHWHEEL
+                int delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+                var p = System.Windows.Input.Mouse.GetPosition(this);
+                var v = _views.Values.FirstOrDefault(cv => cv.IsVisible && new Rect(cv.TranslatePoint(new Point(0, 0), this), cv.RenderSize).Contains(p));
+                if (v == null) return IntPtr.Zero;
+                _swiping = v;
+                v.Follow(_swipe.Wheel(v.GetHashCode().ToString(), delta, DateTime.UtcNow));
+                _swipeTimer.Start();
+                handled = true;
+                return IntPtr.Zero;
+            }
+
+            private void FinishSwipe(Phone.SwipeTracker.Outcome o)
+            {
+                _swipeTimer.Stop();
+                _swiping?.Settle(o == Phone.SwipeTracker.Outcome.Away);
+                _swiping = null;
             }
 
             public void Place()
             {
                 var wa = SystemParameters.WorkArea;
-                Left = wa.Right - Width - 4;
-                Top = wa.Bottom - ActualHeight - DropShelf.ReservedHeight;
+                var corner = DropSettings.Corner;
+                Left = corner.IsLeft() ? wa.Left + 4 : wa.Right - Width - 4;
+                Top = corner.IsTop() ? wa.Top + 4
+                    : wa.Bottom - ActualHeight - (corner.IsLeft() ? 0 : DropShelf.ReservedHeight);
+                _stack.VerticalAlignment = corner.IsTop() ? VerticalAlignment.Top : VerticalAlignment.Bottom;
             }
 
             public void Sync(IReadOnlyList<HudCard> cards)
@@ -210,8 +288,8 @@ namespace AirBridge.Drop
                         if (_views.Count == 0) Hide();
                     });
                 }
-                // Newest at the bottom, next to the taskbar.
-                var ordered = cards.Reverse().ToList();
+                // Newest next to the screen edge: at the bottom by the taskbar, at the top in a top corner.
+                var ordered = DropSettings.Corner.IsTop() ? cards.ToList() : cards.Reverse().ToList();
                 for (int i = 0; i < ordered.Count; i++)
                 {
                     var c = ordered[i];
@@ -233,7 +311,8 @@ namespace AirBridge.Drop
                     foreach (var v in want) _stack.Children.Remove(v);
                     foreach (var v in want) _stack.Children.Add(v);
                 }
-                if (cards.Count > 0 && !IsVisible) { Show(); Place(); }
+                if (cards.Count > 0 && !IsVisible) Show();
+                Place();
             }
         }
 
@@ -289,7 +368,8 @@ namespace AirBridge.Drop
                     Margin = new Thickness(8, 0, 0, 0), ToolTip = "Close",
                 };
                 System.Windows.Automation.AutomationProperties.SetName(_close, "Close");
-                _close.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_card != null) Dismiss(_card); };
+                _close.MouseLeftButtonDown += (_, e) => e.Handled = true;
+                _close.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (_card != null) Close(_card); };
 
                 var row = new DockPanel { Margin = new Thickness(12, 11, 10, 11), LastChildFill = true };
                 DockPanel.SetDock(ring, Dock.Left);
@@ -306,6 +386,76 @@ namespace AirBridge.Drop
 
                 MouseEnter += (_, _) => DropUi.Animate(_close, OpacityProperty, 1, 120);
                 MouseLeave += (_, _) => { if (_card?.IsFinished != true) DropUi.Animate(_close, OpacityProperty, 0, 160); };
+
+                // Right-click, or press and hold, for the options; drag sideways to send it to the background.
+                MouseRightButtonUp += (_, e) => { e.Handled = true; if (_card != null) ShowMenu(_card, this); };
+                _hold.Tick += (_, _) => { _hold.Stop(); if (_pressAt != null && !_dragging && _card != null) { _pressAt = null; ReleaseMouseCapture(); ShowMenu(_card, this); } };
+                PreviewMouseLeftButtonDown += (_, e) =>
+                {
+                    if (e.OriginalSource is DependencyObject d && InsidePill(d)) return;
+                    _pressAt = e.GetPosition(Parent as IInputElement ?? this);
+                    _dragging = false;
+                    _hold.Start();
+                };
+                PreviewMouseMove += (_, e) =>
+                {
+                    if (_pressAt is not Point start || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+                    var now = e.GetPosition(Parent as IInputElement ?? this);
+                    double dx = now.X - start.X, dy = now.Y - start.Y;
+                    if (!_dragging)
+                    {
+                        if (Math.Abs(dx) < 4 && Math.Abs(dy) < 4) return;
+                        _hold.Stop();
+                        if (!Phone.SwipeTracker.IsSideways(dx, dy)) { _pressAt = null; return; }
+                        _dragging = true;
+                        CaptureMouse();
+                    }
+                    Follow(dx);
+                };
+                PreviewMouseLeftButtonUp += (_, e) =>
+                {
+                    _hold.Stop();
+                    bool dragged = _dragging;
+                    _pressAt = null; _dragging = false;
+                    if (!dragged) return;
+                    ReleaseMouseCapture();
+                    Settle(Math.Abs(_shift.X) >= Phone.SwipeTracker.Threshold);
+                    e.Handled = true;
+                };
+            }
+
+            private readonly DispatcherTimer _hold = new() { Interval = TimeSpan.FromMilliseconds(550) };
+            private Point? _pressAt;
+            private bool _dragging;
+
+            private bool InsidePill(DependencyObject d)
+            {
+                for (var cur = d; cur != null && cur != this; cur = cur is Visual ? VisualTreeHelper.GetParent(cur) : LogicalTreeHelper.GetParent(cur))
+                    if (cur == _close || (cur is FrameworkElement fe && fe.Parent == _actions)) return true;
+                return false;
+            }
+
+            /// <summary>The card follows the fingers or the mouse.</summary>
+            public void Follow(double dx)
+            {
+                _shift.BeginAnimation(TranslateTransform.XProperty, null);
+                _shift.X = dx;
+                Opacity = 1 - Math.Min(Math.Abs(dx) / 300, 0.7);
+            }
+
+            /// <summary>Let go: far enough flies off to the background, otherwise springs back.</summary>
+            public void Settle(bool away)
+            {
+                if (away && _card != null)
+                {
+                    var c = _card;
+                    var a = new DoubleAnimation(Math.Sign(_shift.X == 0 ? 1 : _shift.X) * (Width + 60), TimeSpan.FromMilliseconds(180)) { EasingFunction = DropUi.Out };
+                    a.Completed += (_, _) => SendToBackground(c);
+                    _shift.BeginAnimation(TranslateTransform.XProperty, a);
+                    return;
+                }
+                DropUi.Animate(_shift, TranslateTransform.XProperty, 0, 260, DropUi.Spring);
+                DropUi.Animate(this, OpacityProperty, 1, 160);
             }
 
             public void Enter()
@@ -359,7 +509,7 @@ namespace AirBridge.Drop
                         break;
                     default:
                         if (s == null) break;
-                        if (s.State == TransferState.Done) { fraction = 1; _detail.Text = $"{(c.Incoming ? "Received" : "Sent")} · {TransferText.Bytes(s.Total)}"; }
+                        if (s.State == TransferState.Done) { fraction = 1; _detail.Text = TransferText.Finished(s); }
                         else if (s.State == TransferState.Failed) { fraction = 0; _detail.Text = c.Failure ?? "Failed"; }
                         else if (s.Waiting) { spinning = true; _detail.Text = $"Waiting for {c.PeerName} to accept…"; }
                         else
@@ -389,6 +539,7 @@ namespace AirBridge.Drop
                 bool active = c.Stage == HudStage.Transfer && s?.State == TransferState.Active && !s.Waiting;
                 _bar.Width = active ? Width * s!.Fraction : 0;
                 if (c.IsFinished) _close.Opacity = 1;
+                _close.ToolTip = c.IsFinished ? "Close" : "Hide (the transfer keeps going)";
 
                 string key = ActionsKey(c);
                 if (key != _actionsKey)

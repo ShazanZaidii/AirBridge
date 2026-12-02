@@ -31,6 +31,7 @@ internal static class Program
         Files();
         Text();
         Hud();
+        Background();
         Board();
         Console.WriteLine($"{_checks} checks, {_failures} failures");
         return _failures == 0 ? 0 : 1;
@@ -175,6 +176,30 @@ internal static class Program
         for (int i = 0; i < 4; i++) hc.Ingest(View($"run-{i}"), t0);
         for (int i = 0; i < 5; i++) hc.Ingest(View($"fin-{i}", state: TransferState.Done, done: 100), t0);
         Check(hc.Cards.Count == HudState.MaxCards && hc.Cards.Count(c => !c.IsFinished) == 4 && hc.Cards[0].TransferKey == "fin-4", "cap keeps running cards, newest first");
+    }
+
+    private static void Background()
+    {
+        var st = new HudState();
+        var t0 = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var a = st.QueueSend(new[] { "a.txt" }, "P", "Phone", "a.txt", t0, TimeSpan.Zero);
+        var b = st.QueueSend(new[] { "b.txt" }, "P", "Phone", "b.txt", t0, TimeSpan.Zero);
+        st.SendToBackground(a.Id);
+        Check(st.Visible.Count == 1 && st.Visible[0].Id == b.Id && st.Backgrounded.Single().Id == a.Id, "swiped away = in the background");
+        st.BringBack(a.Id, t0);
+        Check(st.Cards[0].Id == a.Id && !a.Background, "brought back on top");
+        st.Fail(b.Id, "x", t0);
+        st.SendToBackground(b.Id);
+        st.Expire(t0.AddMinutes(10), autoHide: true);
+        Check(st.Cards.Any(c => c.Id == b.Id), "finished in the background stays listed a while");
+        st.Expire(t0.AddMinutes(31), autoHide: false);
+        Check(!st.Cards.Any(c => c.Id == b.Id), "and goes after half an hour");
+        Check(TransferText.Took(0.4) == "0.4 s" && TransferText.Took(22) == "22 s" && TransferText.Took(65) == "1 min 5 s"
+              && TransferText.Took(120) == "2 min" && TransferText.Took(3720) == "1 h 2 min" && TransferText.Took(0) == null, "took");
+        var v = new TransferView("k", "Phone", false, "a", 1_000_000_000, 1_000_000_000, TransferState.Done, null) { Elapsed = 22 };
+        Check(TransferText.Finished(v) == "Sent · 1 GB · 22 s", "finished line");
+        Check(TransferText.Finished(v with { Incoming = true, Elapsed = 0 }) == "Received · 1 GB", "no time when unknown");
+        Check(HudCorner.TopLeft.IsTop() && HudCorner.TopLeft.IsLeft() && !HudCorner.BottomRight.IsTop() && HudCorner.BottomLeft.Title() == "Bottom left", "corners");
     }
 
     private static void Board()

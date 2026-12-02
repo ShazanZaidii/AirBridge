@@ -12,6 +12,7 @@ namespace AirBridge.Drop
         {
             public bool ShelfEnabled { get; set; } = true;
             public bool AutoHideFinished { get; set; }
+            public HudCorner Corner { get; set; } = HudCorner.BottomRight;
         }
 
         private static readonly string FilePath = Path.Combine(Log.Dir, "drop.json");
@@ -33,6 +34,13 @@ namespace AirBridge.Drop
         {
             get { lock (Gate) return Load().AutoHideFinished; }
             set { lock (Gate) { Load().AutoHideFinished = value; Save(); } Changed?.Invoke(); }
+        }
+
+        /// <summary>Where the transfer cards sit.</summary>
+        public static HudCorner Corner
+        {
+            get { lock (Gate) return Load().Corner; }
+            set { lock (Gate) { Load().Corner = value; Save(); } Changed?.Invoke(); }
         }
 
         private static Stored Load()
