@@ -35,6 +35,24 @@ impl Capture {
         }
     }
 
+    /// Whether the pointer is drawn into frames (off when the viewer shows the shape with its own pointer).
+    pub fn set_draw_cursor(&self, on: bool) {
+        match self {
+            Capture::X11(c) => c.draw.store(on, std::sync::atomic::Ordering::Relaxed),
+            #[cfg(target_os = "linux")]
+            Capture::Portal(_) => {} // the portal embeds the pointer by itself
+        }
+    }
+
+    /// The name of the cursor the desktop shows right now ("xterm", "hand2", "left_side"…), when the session says.
+    pub fn cursor_name(&self) -> Option<String> {
+        match self {
+            Capture::X11(c) => c.name.lock().unwrap().clone(),
+            #[cfg(target_os = "linux")]
+            Capture::Portal(_) => None,
+        }
+    }
+
     /// The newest frame as BGRX and its stride; `None` when there is none (yet).
     pub fn grab(&self) -> Option<(Vec<u8>, usize)> {
         match self {
@@ -57,6 +75,10 @@ pub struct X11Capture {
     pub h: usize,
     /// The X server can hand out the cursor image (XFixes): GetImage leaves the pointer out, so it is drawn in.
     cursor: bool,
+    /// Draw the pointer into frames (else the viewer shows its shape itself).
+    draw: std::sync::atomic::AtomicBool,
+    /// The current cursor's name, read with every grab.
+    name: std::sync::Mutex<Option<String>>,
 }
 
 impl X11Capture {
@@ -71,7 +93,7 @@ impl X11Capture {
         }
         let (root, w, h) = (s.root, s.width_in_pixels as usize, s.height_in_pixels as usize);
         let cursor = conn.xfixes_query_version(4, 0).ok().and_then(|c| c.reply().ok()).is_some();
-        Ok(X11Capture { conn, root, w, h, cursor })
+        Ok(X11Capture { conn, root, w, h, cursor, draw: true.into(), name: Default::default() })
     }
 
     /// The whole screen as BGRX, and its stride in bytes.
@@ -83,9 +105,12 @@ impl X11Capture {
         }
         let mut px = r.data;
         if self.cursor {
-            if let Some(c) = self.conn.xfixes_get_cursor_image().ok().and_then(|c| c.reply().ok()) {
-                let pos = (c.x as i32 - c.xhot as i32, c.y as i32 - c.yhot as i32);
-                draw_cursor(&mut px, self.w, self.h, stride, pos, c.width as usize, c.height as usize, &c.cursor_image);
+            if let Some(c) = self.conn.xfixes_get_cursor_image_and_name().ok().and_then(|c| c.reply().ok()) {
+                *self.name.lock().unwrap() = Some(String::from_utf8_lossy(&c.name).into_owned());
+                if self.draw.load(std::sync::atomic::Ordering::Relaxed) {
+                    let pos = (c.x as i32 - c.xhot as i32, c.y as i32 - c.yhot as i32);
+                    draw_cursor(&mut px, self.w, self.h, stride, pos, c.width as usize, c.height as usize, &c.cursor_image);
+                }
             }
         }
         Some((px, stride))

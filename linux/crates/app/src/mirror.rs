@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 pub enum ToMirror {
-    Message { peer: String, msg: Value },
+    /// `cursor`: the sink shows the cursor shape with its own pointer (`mirror_cursor` cap), so it isn't drawn in.
+    Message { peer: String, msg: Value, cursor: bool },
     Gone { peer: String },
 }
 
@@ -39,7 +40,7 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
     let mut current: Option<Stream> = None;
     while let Some(m) = rx.recv().await {
         match m {
-            ToMirror::Message { peer, msg: m } => match m.t() {
+            ToMirror::Message { peer, msg: m, cursor } => match m.t() {
                 Some("mirror_start") => {
                     if let Some(s) = current.take() {
                         let _ = s.stop.send(Ctl::Stop);
@@ -54,7 +55,7 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
                     };
                     let (tx, ctl) = mpsc::unbounded_channel();
                     let (s, p) = (sessions.clone(), peer.clone());
-                    std::thread::Builder::new().name("mirror".into()).spawn(move || stream(s, p, req, ctl)).ok();
+                    std::thread::Builder::new().name("mirror".into()).spawn(move || stream(s, p, req, cursor, ctl)).ok();
                     current = Some(Stream { peer, stop: tx });
                 }
                 Some(t) => {
@@ -84,7 +85,7 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
 
 /// The stream itself: a grabber thread (grab + convert) feeding the encoder loop here, so a frame costs only the
 /// slower of the two stages. The grabber always hands over the newest picture; a stale one is never queued.
-fn stream(sessions: Sessions, peer: String, req: mirror::Request, mut ctl: mpsc::UnboundedReceiver<Ctl>) {
+fn stream(sessions: Sessions, peer: String, req: mirror::Request, cursor_shapes: bool, mut ctl: mpsc::UnboundedReceiver<Ctl>) {
     let fail = |code: &str, reason: &str| {
         sessions.send(&peer, msg("error").str("code", code).build());
         sessions.send(&peer, msg("mirror_stop").str("reason", reason).build());
@@ -100,6 +101,8 @@ fn stream(sessions: Sessions, peer: String, req: mirror::Request, mut ctl: mpsc:
         return fail("mirror_permission", "timeout");
     }
     let (w, h) = mirror::fit(cw as u32, ch as u32, req.max_w, req.max_h);
+    // A viewer that shows the shape with its own pointer gets the shape, not a pointer drawn into the picture.
+    cap.set_draw_cursor(!cursor_shapes);
     let fps = req.fps; // what the sink asked for (up to 60)
     let Ok(mut enc) = H264::new(w as usize, h as usize, fps, req.bitrate) else { return fail("mirror_codec", "encoder") };
     sessions.send(&peer, mirror::info(w, h, fps, cw as u32, ch as u32));
@@ -110,13 +113,24 @@ fn stream(sessions: Sessions, peer: String, req: mirror::Request, mut ctl: mpsc:
     let running = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let grabber = {
         let (slot, running) = (slot.clone(), running.clone());
+        let (sessions, peer) = (sessions.clone(), peer.clone());
         std::thread::Builder::new().name("mirror-grab".into()).spawn(move || {
+            let mut shape = "";
             while running.load(std::sync::atomic::Ordering::Relaxed) {
                 let t = Instant::now();
                 if let Some((px, stride)) = cap.grab().filter(|(px, stride)| px.len() >= stride * ch && *stride >= cw * 4) {
                     let pic = scale::bgrx_to_i420(&px, cw, ch, stride, w as usize, h as usize);
                     *slot.0.lock().unwrap() = Some(pic);
                     slot.1.notify_one();
+                    // The real cursor changed shape (a window edge, a text field, a link): tell the viewer.
+                    if cursor_shapes {
+                        let now = cap.cursor_name().map(|n| mirror::cursor_shape(&n)).unwrap_or("arrow");
+                        if now != shape {
+                            shape = now;
+                            eprintln!("airbridge: cursor shape → {shape}");
+                            sessions.send(&peer, mirror::cursor_message(shape));
+                        }
+                    }
                 }
                 if let Some(rest) = period.checked_sub(t.elapsed()) {
                     std::thread::sleep(rest);
