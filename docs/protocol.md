@@ -693,6 +693,14 @@ Rules:
   hardware encoder), each followed by `mirror_stop`.
   Touch → `ptr_abs` (normalised to the mirrored display) + `ptr_click`/`ptr_btn`; two fingers → `ptr_scroll
   px:true`; the on-screen keyboard sends `key`. Mirror input uses the normal lease rules (§8.6).
+- **Cursor shape** (cap `mirror_cursor` on the sink). A sink that shows its own pointer over the picture (a computer's
+  mirror window) advertises `mirror_cursor`. A source streaming to such a sink leaves its pointer out of the frames and
+  sends `{"t":"mirror_cursor","shape":"text"}` at the start and whenever its real cursor changes shape (read from the
+  OS: X11 cursor names, the Windows cursor handle, the macOS system cursor). `shape` is one of `arrow` `text` `pointer`
+  `wait` `progress` `crosshair` `move` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` `grab`
+  `grabbing`; anything unknown means `arrow`. The sink sets its own pointer to that shape over the picture, so there is
+  exactly one cursor, where the user's input lands, with no video lag. Sinks without the cap (phones) keep the pointer
+  drawn into the picture.
 - A source needs the OS screen-recording permission; it advertises `mirror_source` only when granted.
 - A source only answers `mirror_start` from a peer whose `hello` listed `mirror_sink`. Every message below is
   optional for peers that don't know it: unknown types are ignored (rule 1), so older sinks and sources keep working.
