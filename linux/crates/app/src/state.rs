@@ -9,6 +9,8 @@ pub struct Device {
     pub name: String,
     pub plat: String,
     pub connected: bool,
+    /// It shares its screen (`mirror_source`): this computer can show it.
+    pub can_show: bool,
 }
 
 /// A device asking to pair by numeric comparison.
@@ -38,20 +40,22 @@ impl AppState {
                 self.name = name.clone();
                 self.port = *port;
                 self.link = link.clone();
-                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false }).collect();
+                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false, can_show: false }).collect();
             }
             Notice::Prompt { conn, name, plat, digits } => {
                 self.prompts.push(Prompt { conn: *conn, name: name.clone(), plat: plat.clone(), digits: digits.clone() });
             }
             Notice::PromptDone { conn } => self.prompts.retain(|p| p.conn != *conn),
-            Notice::Ready { id, name, plat } => {
+            Notice::Ready { id, name, plat, caps } => {
+                let can_show = caps.iter().any(|c| c == protocol::consts::caps::MIRROR_SOURCE);
                 match self.devices.iter_mut().find(|d| d.id == *id) {
                     Some(d) => {
                         d.connected = true;
                         d.name = name.clone();
                         d.plat = plat.clone();
+                        d.can_show = can_show;
                     }
-                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true }),
+                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true, can_show }),
                 }
             }
             Notice::Closed { id, unpaired } => {
@@ -125,11 +129,11 @@ mod tests {
     #[test]
     fn connected_devices_come_first() {
         let mut s = started();
-        s.apply(&Notice::Ready { id: "p".into(), name: "Pixel 9".into(), plat: "android".into() });
+        s.apply(&Notice::Ready { id: "p".into(), name: "Pixel 9".into(), plat: "android".into(), caps: vec!["mirror_source".into()] });
         assert_eq!(s.devices[0].name, "Pixel 9");
         assert!(s.devices[0].connected);
         assert_eq!(s.status(), "1 device connected");
-        s.apply(&Notice::Ready { id: "new".into(), name: "Desk PC".into(), plat: "windows".into() });
+        s.apply(&Notice::Ready { id: "new".into(), name: "Desk PC".into(), plat: "windows".into(), caps: vec![] });
         assert_eq!(s.devices.len(), 3, "a new pairing is added");
         assert_eq!(s.status(), "2 devices connected");
         s.apply(&Notice::Closed { id: "p".into(), unpaired: false });

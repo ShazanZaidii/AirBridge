@@ -3,6 +3,7 @@
 
 import { Ink, Backdrop, Glass, Pill, Eyebrow, IconButton } from "theme.slint";
 export { SetupWindow } from "setup.slint";
+export { ViewerWindow } from "viewer.slint";
 import { SettingsPage } from "settings.slint";
 
 export struct DeviceRow {
@@ -10,11 +11,14 @@ export struct DeviceRow {
     name: string,
     kind: string,
     connected: bool,
+    /// It shares its screen (a phone, a Mac, a PC): "Show screen" opens it here.
+    can-show: bool,
 }
 
 component DeviceLine inherits Rectangle {
     in property <DeviceRow> device;
     callback forget(string);
+    callback show-screen(string);
     height: 56px;
     HorizontalLayout {
         padding-left: 16px;
@@ -35,6 +39,14 @@ component DeviceLine inherits Rectangle {
             spacing: 2px;
             Text { text: device.name; color: Ink.text; font-size: 13.5px; font-weight: 600; overflow: elide; }
             Text { text: device.kind + (device.connected ? " · Connected" : " · Not connected"); color: Ink.secondary; font-size: 12px; }
+        }
+        if device.can-show && device.connected: VerticalLayout {
+            alignment: center;
+            Pill {
+                label: "Show screen";
+                prominent: true;
+                clicked => { root.show-screen(device.id); }
+            }
         }
         VerticalLayout {
             alignment: center;
@@ -69,6 +81,7 @@ export component MainWindow inherits Window {
     callback copy-link();
     callback open-setup();
     callback open-settings();
+    callback show-screen(string);
     /// The Settings page is showing (in place of the devices).
     in-out property <bool> settings-open: false;
     in-out property <bool> autostart;
@@ -127,6 +140,7 @@ export component MainWindow inherits Window {
                 for d in devices: DeviceLine {
                     device: d;
                     forget(id) => { root.forget(id); }
+                    show-screen(id) => { root.show-screen(id); }
                 }
             }
         }
