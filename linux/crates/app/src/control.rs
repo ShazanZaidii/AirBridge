@@ -23,6 +23,7 @@ pub fn is_control(t: &str) -> bool {
 /// Runs until the channel closes. Without an injector, control requests are answered "unavailable".
 pub async fn run(mut injector: Option<Injector>, sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, mut rx: mpsc::UnboundedReceiver<ToControl>) {
     let mut target = Target::new(injector.as_ref().and_then(|i| i.screen()));
+    let desktop = platform::desktop::Desktop::detect();
     let start = Instant::now();
     let now = || start.elapsed().as_millis() as u64;
     let mut tick = tokio::time::interval(Duration::from_millis(100));
@@ -70,9 +71,29 @@ pub async fn run(mut injector: Option<Injector>, sessions: Sessions, notify: Arc
                     eprintln!("airbridge: {}", s.as_deref().map(|n| format!("controlled by {n}")).unwrap_or_else(|| "control released".into()));
                     notify(Notice::Controlled { by: s })
                 }
+                Do::Action(name) => {
+                    // What the shortcut means on this desktop: its own keys or its own tool.
+                    match platform::desktop::action(desktop, &name, &platform::desktop::installed) {
+                        Some(platform::desktop::Act::Run(cmd)) => {
+                            platform::desktop::spawn(&cmd);
+                        }
+                        Some(platform::desktop::Act::Keys(keys)) => {
+                            if let Some(inj) = injector.as_mut() {
+                                for &k in &keys {
+                                    inj.key(k, true).await;
+                                }
+                                for &k in keys.iter().rev() {
+                                    inj.key(k, false).await;
+                                }
+                            }
+                        }
+                        None => eprintln!("airbridge: no {name} on this desktop"),
+                    }
+                }
                 Do::Inject(i) => {
                     let Some(inj) = injector.as_mut() else { continue };
                     match i {
+                        Input::Pause { ms } => tokio::time::sleep(Duration::from_millis(ms)).await,
                         Input::Move { dx, dy } => inj.move_rel(dx, dy).await,
                         Input::Warp { x, y } => inj.warp(x, y).await,
                         Input::Button { code, down } => inj.button(code, down).await,
