@@ -1,7 +1,7 @@
 import Foundation
 
 /// Whether a push against a screen edge means "go to the device over there" (protocol.md §8.2 Capture intent). Pure, so
-/// tools/edgecheck can test it. Fed with the outward motion of each event while the cursor is pinned on the edge.
+/// the tests in macOS/Tests can test it. Fed with the outward motion of each event while the cursor is pinned on the edge.
 ///
 /// Two ways through, so a deliberate push always crosses (issue #6):
 /// - fast: `threshold` points of outward motion within half a second (a flick into the edge);

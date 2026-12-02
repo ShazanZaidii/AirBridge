@@ -1,7 +1,7 @@
 import Foundation
 
 // Phone notifications and calls on this Mac (protocol.md §13): message parsing and the list/call state,
-// without AppKit or the network so tools/notifcheck can test it on its own.
+// without AppKit or the network so the tests in macOS/Tests can test it on its own.
 
 nonisolated enum PhoneNotifCaps {
     static let notifSource = "notif_source"

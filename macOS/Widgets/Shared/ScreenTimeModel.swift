@@ -1,7 +1,7 @@
 import Foundation
 
 // Screen time from every device AirBridge knows (docs/protocol.md §15). The app writes it, the AirBridge widget reads it,
-// through the shared app group container. Everything here is plain value types and pure functions, so tools/screentimecheck
+// through the shared app group container. Everything here is plain value types and pure functions, so the tests in macOS/Tests
 // can check it without the app or the widget.
 
 /// Where the shared screen-time data lives.

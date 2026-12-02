@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 // Where a phone call rings, and who is calling (protocol.md §13.4). Pure: no AppKit, no network, no clocks of its
-// own, so tools/callcheck can test it on its own.
+// own, so the tests in macOS/Tests can test it on its own.
 
 /// "Ring on this Mac" (Settings).
 nonisolated enum RingMode: String, CaseIterable, Sendable {
@@ -297,6 +297,28 @@ nonisolated enum CallerText {
 }
 
 // MARK: Phone audio routes
+
+/// §13.5 One computer rings: what this Mac tells the phone, and whether it rings once the phone has answered.
+nonisolated enum RingPick {
+    struct Claim: Equatable {
+        let wants: Bool
+        /// ms since the last input here; nil while locked or unknown.
+        let inputMs: Int?
+        let near: Bool
+        /// Changes only when the phone's pick could change (not with every second of idle time).
+        var key: String { "\(wants)|\(near)|\((inputMs ?? Int.max) < 10_000)" }
+    }
+
+    static func claim(wants: Bool, macIdle: Double?, macAvailable: Bool, proximity: Proximity) -> Claim {
+        let ms = macAvailable ? macIdle.map { Int(($0 * 1000).rounded()) } : nil
+        return Claim(wants: wants, inputMs: ms, near: proximity == .near)
+    }
+
+    /// Rings here when it would and, with a phone that picks one computer, the phone picked this one (nil = not heard yet).
+    static func ringsHere(wants: Bool, phonePicks: Bool, picked: Bool?) -> Bool {
+        wants && (!phonePicks || picked == true)
+    }
+}
 
 nonisolated enum RouteText {
     /// How a phone route is called in the audio menu: the earpiece is the phone itself ("V2404"), as a Mac calls it "iPhone".

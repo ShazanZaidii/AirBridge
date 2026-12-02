@@ -1,7 +1,7 @@
 import Foundation
 
 // The pure half of screen time on the Mac (docs/protocol.md §15): adding up time per app, hour and day, and turning it into
-// (and back out of) the wire message. No AppKit, no clock of its own: tools/screentimecheck checks it.
+// (and back out of) the wire message. No AppKit, no clock of its own: the tests in macOS/Tests check it.
 
 /// Time spent in apps, per day, per hour, per app. Codable so the Mac's own tracking survives restarts.
 nonisolated struct STAccumulator: Codable, Equatable {

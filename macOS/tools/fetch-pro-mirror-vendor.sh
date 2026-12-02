@@ -5,7 +5,7 @@
 # Updating scrcpy: the client protocol is version-locked. Change SCRCPY_VERSION and SCRCPY_SHA256 here, rename
 # the file, then update Scrcpy.version / serverResource / serverSHA256 / devicePath in ScrcpyProtocol.swift,
 # re-check the wire format against the new tag's doc/develop.md and app/tests/test_control_msg_serialize.c,
-# and run tools/promirrorcheck/run.sh and tools/promirrorstream/run.sh.
+# and run the tests in macOS/Tests.
 set -e
 SCRCPY_VERSION=5.0.1
 SCRCPY_SHA256=764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536
