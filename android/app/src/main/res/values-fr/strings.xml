@@ -404,6 +404,8 @@
     <string name="tp_natural_desc">Défilement naturel</string>
     <string name="tp_hide_kb">Masquer le clavier</string>
     <string name="tp_show_kb">Afficher le clavier</string>
+    <string name="tp_full_screen">Plein écran</string>
+    <string name="tp_exit_full_screen">Quitter le plein écran</string>
     <string name="tp_close">Fermer</string>
     <string name="tp_chip_desc">%1$s. Touchez pour choisir un appareil</string>
     <string name="tp_controlling">Contrôle de %1$s</string>

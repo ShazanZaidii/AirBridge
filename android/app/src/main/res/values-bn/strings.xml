@@ -395,6 +395,8 @@
     <string name="tp_natural_desc">ন্যাচারাল স্ক্রলিং</string>
     <string name="tp_hide_kb">কীবোর্ড লুকান</string>
     <string name="tp_show_kb">কীবোর্ড দেখান</string>
+    <string name="tp_full_screen">পূর্ণ স্ক্রিন</string>
+    <string name="tp_exit_full_screen">পূর্ণ স্ক্রিন থেকে বেরোন</string>
     <string name="tp_close">বন্ধ করুন</string>
     <string name="tp_chip_desc">%1$s। ডিভাইস বেছে নিতে ট্যাপ করুন</string>
     <string name="tp_controlling">%1$s নিয়ন্ত্রণ করা হচ্ছে</string>
