@@ -109,6 +109,8 @@ class MirrorSink {
     private val outputs = ArrayList<Pair<Int, Long>>()
     private var drainPosted = false
     private var rendered = 0L
+    /** Shows each frame at its moment on the display's refresh (Wi-Fi delivers them unevenly). */
+    private val pacer = FramePacer()
     private var received = 0L
     private var computer = "computer"
     /** The source is another phone (§8.7 phone as source): its own consent and wording. */
@@ -136,6 +138,7 @@ class MirrorSink {
             computer = computerLabel
             phoneSource = sourceIsPhone
             stoppedBy = null
+            pacer.reset() // a new stream: a new clock
             if (peerId != null && peerId != peer) PeerBus.send(peerId!!, JSONObject().put("t", "mirror_stop"))
             peerId = peer
             resetDecoder()
@@ -263,6 +266,7 @@ class MirrorSink {
 
     private fun enqueue(f: Frame) {
         lastArrivalPts = f.pts
+        pacer.arrived(f.pts, System.nanoTime())
         // Flow control (§8.7, agreed with the Mac source): ack every 10 *received* frames or every
         // 500 ms, whichever comes first, independent of decoding.
         received++
@@ -369,15 +373,27 @@ class MirrorSink {
         }
     }
 
-    /** Render only the newest decoded frame; older ones are released unrendered. */
+    /**
+     * Each decoded frame goes to the display at its own moment ([FramePacer]): the surface shows it on the refresh
+     * nearest that time, so playback is evenly spaced. A frame already a frame late gives way to a newer one.
+     */
     private fun drain(gen: Int) {
         drainPosted = false
         if (gen != generation) { outputs.clear(); return }
         val c = codec ?: run { outputs.clear(); return }
         if (outputs.isEmpty()) return
         val last = outputs.size - 1
+        val nowNs = System.nanoTime()
+        val frameNs = 1_000_000_000L / (_info.value?.fps?.coerceAtLeast(1) ?: FPS)
         try {
-            for ((i, o) in outputs.withIndex()) c.releaseOutputBuffer(o.first, i == last)
+            for ((i, o) in outputs.withIndex()) {
+                val at = pacer.showAt(o.second)
+                when {
+                    i != last && (at == 0L || at < nowNs - frameNs) -> c.releaseOutputBuffer(o.first, false)
+                    at == 0L || at <= nowNs -> c.releaseOutputBuffer(o.first, true)
+                    else -> c.releaseOutputBuffer(o.first, at)
+                }
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "releaseOutputBuffer failed", t)
         }
