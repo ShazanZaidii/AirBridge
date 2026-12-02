@@ -2,6 +2,10 @@ import AppKit
 
 /// Pure mapping from the mirror view to the phone (§8.2 conventions), kept separate for tests.
 nonisolated enum MirrorGeometry {
+    /// Corner radius (points) for a computer's screen in the mirror window: a computer screen is square, so only a
+    /// slight window rounding that cuts off no pixels worth seeing (a phone gets its own screen's radius).
+    static let computerCorner: CGFloat = 6
+
     /// Target's `ptr_scroll px:true` gain (TargetController.GAIN on Android).
     static let targetGain = 1.6
 
