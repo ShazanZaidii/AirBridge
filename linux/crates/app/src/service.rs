@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
-const CAPS: &[&str] = &[caps::CLIP];
+/// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
+const CAPS: &[&str] = &[caps::CLIP, caps::MIRROR_SINK, caps::MIRROR_CURSOR];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -24,7 +25,7 @@ pub enum Notice {
     /// A device wants to pair: show the digits, answer with [`Command::Decide`].
     Prompt { conn: u64, name: String, plat: String, digits: String },
     PromptDone { conn: u64 },
-    Ready { id: String, name: String, plat: String },
+    Ready { id: String, name: String, plat: String, caps: Vec<String> },
     Closed { id: String, unpaired: bool },
     Forgotten { id: String },
     /// Being controlled by this device now (`None` = not controlled).
@@ -37,6 +38,8 @@ pub enum Command {
     Decide { conn: u64, accept: bool },
     /// Unpair: tell the device if it is connected, then delete its key.
     Forget { id: String },
+    /// A message to a ready device (the viewer's requests, acks and input).
+    Send { peer: String, msg: serde_json::Value },
 }
 
 /// What to put in the pairing link instead of what this computer sees itself: an address and port other devices
@@ -119,9 +122,18 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
-                        notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat });
+                        notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    // A device whose screen is shown here: its messages and frames go to its window. A mirror_stop
+                    // also reaches this computer's own screen sharing below, when that peer is watching it.
+                    Event::Message { peer, msg }
+                        if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::viewer::is_view_message)
+                            && crate::viewer::message(&peer, &msg)
+                            && msg.get("t").and_then(|t| t.as_str()) != Some("mirror_stop") => {}
+                    Event::Binary { peer, frame } if frame.first() == Some(&features::mirror::KIND_VIDEO) => {
+                        crate::viewer::frame(&peer, frame);
+                    }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::mirror::is_mirror) => {
                         // §8.7: only a peer that said it shows screens may start one.
                         let (sink, cursor) = peer_caps.lock().unwrap().get(&peer).map_or((false, false), |c| {
@@ -137,6 +149,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     }
                     Event::Message { .. } | Event::Binary { .. } => {} // not handled by this build yet
                     Event::Closed { peer, unpaired } => {
+                        crate::viewer::gone(&peer);
                         peer_caps.lock().unwrap().remove(&peer);
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
@@ -149,6 +162,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Some(Command::Decide { conn, accept }) => {
                         sessions.decide(conn, accept);
                         notify(Notice::PromptDone { conn });
+                    }
+                    Some(Command::Send { peer, msg }) => {
+                        sessions.send(&peer, msg);
                     }
                     Some(Command::Forget { id }) => {
                         // §3.5: tell it first if it is connected, then forget locally.

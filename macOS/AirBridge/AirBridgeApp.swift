@@ -778,12 +778,12 @@ struct MenuView: View {
             switch tab {
             case .general:
                 dropSettingsSection
-                castKeyboardSection
                 if !model.screenCaptureAllowed {
                     Button { model.requestScreenCapture() } label: {
                         Label("Let phones show this Mac's screen…", systemImage: "rectangle.on.rectangle")
                     }
                 }
+            case .computers: castKeyboardSection
             case .phone: phoneSettingsSection
             case .screenTime: screenTimeSettingsSection
             }

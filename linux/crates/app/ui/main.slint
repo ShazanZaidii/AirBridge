@@ -1,19 +1,24 @@
 // AirBridge for Linux: the main window. Grayscale frosted glass, like the Mac and Windows apps (ui/theme.slint).
 // Pure layout: the data comes from src/state.rs through src/ui/mod.rs.
 
-import { Ink, Backdrop, Glass, Pill, Eyebrow } from "theme.slint";
+import { Ink, Backdrop, Glass, Pill, Eyebrow, IconButton } from "theme.slint";
 export { SetupWindow } from "setup.slint";
+export { ViewerWindow } from "viewer.slint";
+import { SettingsPage } from "settings.slint";
 
 export struct DeviceRow {
     id: string,
     name: string,
     kind: string,
     connected: bool,
+    /// It shares its screen (a phone, a Mac, a PC): "Show screen" opens it here.
+    can-show: bool,
 }
 
 component DeviceLine inherits Rectangle {
     in property <DeviceRow> device;
     callback forget(string);
+    callback show-screen(string);
     height: 56px;
     HorizontalLayout {
         padding-left: 16px;
@@ -35,6 +40,14 @@ component DeviceLine inherits Rectangle {
             Text { text: device.name; color: Ink.text; font-size: 13.5px; font-weight: 600; overflow: elide; }
             Text { text: device.kind + (device.connected ? " · Connected" : " · Not connected"); color: Ink.secondary; font-size: 12px; }
         }
+        if device.can-show && device.connected: VerticalLayout {
+            alignment: center;
+            Pill {
+                label: "Show screen";
+                prominent: true;
+                clicked => { root.show-screen(device.id); }
+            }
+        }
         VerticalLayout {
             alignment: center;
             Pill {
@@ -47,6 +60,7 @@ component DeviceLine inherits Rectangle {
 
 export component MainWindow inherits Window {
     title: "AirBridge";
+    icon: @image-url("../assets/icon-256.png");
     preferred-width: 440px;
     preferred-height: 680px;
     min-width: 360px;
@@ -66,6 +80,18 @@ export component MainWindow inherits Window {
     callback forget(string);
     callback copy-link();
     callback open-setup();
+    callback open-settings();
+    callback show-screen(string);
+    /// The Settings page is showing (in place of the devices).
+    in-out property <bool> settings-open: false;
+    in-out property <bool> autostart;
+    in-out property <bool> capture-keyboard;
+    in-out property <bool> home-shortcuts;
+    callback set-autostart(bool);
+    callback set-capture-keyboard(bool);
+    callback set-home-shortcuts(bool);
+    /// A setup step is still undone (the Set up button shows only then).
+    in property <bool> setup-needed: true;
 
     Backdrop { }
 
@@ -83,7 +109,12 @@ export component MainWindow inherits Window {
             Rectangle { }
             VerticalLayout {
                 alignment: center;
-                Pill { label: "Set up"; clicked => { root.open-setup(); } }
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: end;
+                    IconButton { icon: @image-url("../assets/gear.svg"); label: "Settings"; clicked => { root.open-settings(); root.settings-open = true; } }
+                }
+                if setup-needed: Pill { label: "Set up"; clicked => { root.open-setup(); } }
             }
         }
 
@@ -109,6 +140,7 @@ export component MainWindow inherits Window {
                 for d in devices: DeviceLine {
                     device: d;
                     forget(id) => { root.forget(id); }
+                    show-screen(id) => { root.show-screen(id); }
                 }
             }
         }
@@ -148,6 +180,17 @@ export component MainWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Settings, in place: covers the devices, back arrow or Esc returns.
+    if settings-open: SettingsPage {
+        autostart <=> root.autostart;
+        capture-keyboard <=> root.capture-keyboard;
+        home-shortcuts <=> root.home-shortcuts;
+        set-autostart(on) => { root.set-autostart(on); }
+        set-capture-keyboard(on) => { root.set-capture-keyboard(on); }
+        set-home-shortcuts(on) => { root.set-home-shortcuts(on); }
+        back => { root.settings-open = false; }
     }
 
     // A device asking to pair: the same six digits show on both.

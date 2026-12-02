@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Settings {
     /// The first-run guide was shown (finished or skipped).
     #[serde(default)]
@@ -11,6 +11,22 @@ pub struct Settings {
     /// The user opened the firewall from the guide.
     #[serde(default)]
     pub firewall_opened: bool,
+    /// Full screen on another computer's screen takes the whole keyboard.
+    #[serde(default = "yes")]
+    pub capture_keyboard: bool,
+    /// Shortcuts keep this computer's meaning there (Ctrl+C is ⌘C on a Mac); off: keys as printed.
+    #[serde(default = "yes")]
+    pub home_shortcuts: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { setup_shown: false, firewall_opened: false, capture_keyboard: true, home_shortcuts: true }
+    }
 }
 
 pub fn path(dir: &Path) -> PathBuf {
@@ -36,7 +52,8 @@ mod tests {
     fn round_trip_and_defaults() {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(load(d.path()), Settings::default());
-        save(d.path(), &Settings { setup_shown: true, firewall_opened: false });
+        assert!(load(d.path()).capture_keyboard && load(d.path()).home_shortcuts, "keyboard choices default to on");
+        save(d.path(), &Settings { setup_shown: true, ..Settings::default() });
         assert!(load(d.path()).setup_shown);
         std::fs::write(path(d.path()), b"{not json").unwrap();
         assert_eq!(load(d.path()), Settings::default(), "a broken file means defaults");

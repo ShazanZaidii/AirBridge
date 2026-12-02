@@ -27,6 +27,16 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         window.on_forget(move |id| {
             let _ = c.send(Command::Forget { id: id.to_string() });
         });
+        // Another device's screen in its own window.
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_show_screen(move |id| {
+            let st = s.lock().unwrap();
+            if let Some(d) = st.devices.iter().find(|d| d.id == id.as_str()) {
+                let (id, name, plat) = (d.id.clone(), d.name.clone(), d.plat.clone());
+                drop(st);
+                crate::viewer::open(&id, &name, &plat, c.clone());
+            }
+        });
         let s = state.clone();
         window.on_copy_link(move || {
             let link = s.lock().unwrap().link.clone();
@@ -64,17 +74,61 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         guide.show();
     }
     guide.watch(&window);
+    // Set up shows only while a step is still undone (checked now and every few seconds: the firewall, login start).
+    {
+        window.set_setup_needed(!guide.complete());
+        let (g, weak) = (guide.clone(), window.as_weak());
+        let t = slint::Timer::default();
+        t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(3), move || {
+            if let Some(w) = weak.upgrade() {
+                w.set_setup_needed(!g.complete());
+            }
+        });
+        std::mem::forget(t); // lives as long as the app
+    }
+    // Settings, shown in place in the main window: filled in each time it opens.
+    {
+        let w = window.as_weak();
+        window.on_open_settings(move || {
+            let Some(w) = w.upgrade() else { return };
+            let st = crate::settings::load(&net::store::default_dir());
+            w.set_autostart(platform::autostart::enabled(&platform::autostart::default_dir()));
+            w.set_capture_keyboard(st.capture_keyboard);
+            w.set_home_shortcuts(st.home_shortcuts);
+        });
+        window.on_set_autostart(|on| {
+            let exe = std::env::var("APPIMAGE").ok().or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
+            let _ = platform::autostart::set(&platform::autostart::default_dir(), on, &exe);
+        });
+        window.on_set_capture_keyboard(|on| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.capture_keyboard = on;
+            crate::settings::save(&dir, &st);
+        });
+        window.on_set_home_shortcuts(|on| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.home_shortcuts = on;
+            crate::settings::save(&dir, &st);
+        });
+    }
 
     // Closing the window keeps AirBridge running (devices stay connected): with a tray icon the window goes away (the
     // tray opens it again, or quits); without one it minimises.
     #[cfg(target_os = "linux")]
     let tray = crate::tray::start(window.as_weak());
+    #[cfg(target_os = "linux")]
+    {
+        let weak = window.as_weak();
+        crate::instance::listen(move || crate::tray::show(&weak));
+    }
     #[cfg(not(target_os = "linux"))]
-    let tray = false;
+    let tray = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     {
         let weak = window.as_weak();
         window.window().on_close_requested(move || {
-            if tray {
+            if tray.load(std::sync::atomic::Ordering::Relaxed) {
                 return slint::CloseRequestResponse::HideWindow;
             }
             if let Some(w) = weak.upgrade() {
@@ -95,7 +149,7 @@ fn draw(w: &MainWindow, s: &AppState) {
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), connected: d.connected })
+        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), connected: d.connected, can_show: d.can_show })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
     if w.get_link() != s.link.as_str() {

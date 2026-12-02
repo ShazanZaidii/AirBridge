@@ -1,6 +1,9 @@
 //! The tray icon (StatusNotifierItem over D-Bus): shown by KDE, Xfce, Cinnamon, MATE and Ubuntu's GNOME (stock GNOME with
 //! the AppIndicator extension). AirBridge keeps running behind it with its window closed, so devices stay connected.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use ksni::blocking::TrayMethods;
 use ksni::menu::StandardItem;
 
@@ -12,7 +15,7 @@ struct AirTray {
     window: slint::Weak<MainWindow>,
 }
 
-fn show(window: &slint::Weak<MainWindow>) {
+pub fn show(window: &slint::Weak<MainWindow>) {
     let _ = window.upgrade_in_event_loop(|w| {
         let _ = w.show();
         w.window().set_minimized(false);
@@ -29,7 +32,7 @@ impl ksni::Tray for AirTray {
         "AirBridge".into()
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        [22, 32, 48].into_iter().map(icon).collect()
+        [32, 64, 256].into_iter().map(icon).collect()
     }
     fn activate(&mut self, _x: i32, _y: i32) {
         show(&self.window);
@@ -50,55 +53,60 @@ impl ksni::Tray for AirTray {
     }
 }
 
-/// Puts AirBridge in the tray. False when the desktop shows no tray (the window then minimises instead of closing).
-pub fn start(window: slint::Weak<MainWindow>) -> bool {
-    match (AirTray { window }).spawn() {
-        Ok(handle) => {
-            std::mem::forget(handle); // lives as long as the app
-            true
+/// Puts AirBridge in the tray, now or as soon as the desktop's tray appears (at login AirBridge can start before the
+/// panel). The flag says whether it is there (the window then hides on close instead of minimising).
+pub fn start(window: slint::Weak<MainWindow>) -> Arc<AtomicBool> {
+    let shown = Arc::new(AtomicBool::new(false));
+    let flag = shown.clone();
+    let _ = std::thread::Builder::new().name("tray".into()).spawn(move || {
+        // Every 3 s for 2 minutes, then give up quietly (a desktop without a tray: GNOME without AppIndicator).
+        for attempt in 0..40 {
+            match (AirTray { window: window.clone() }).spawn() {
+                Ok(handle) => {
+                    flag.store(true, Ordering::Relaxed);
+                    std::mem::forget(handle); // lives as long as the app
+                    return;
+                }
+                Err(e) if attempt == 0 => eprintln!("airbridge: no tray yet ({e}); trying again for a while"),
+                Err(_) => {}
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
         }
-        Err(e) => {
-            eprintln!("airbridge: no tray on this desktop ({e})");
-            false
-        }
-    }
+    });
+    shown
 }
 
-/// The tray icon: a charcoal bridge arch over a deck with a thin white edge (it reads on light and dark panels alike),
-/// `size` px square, ARGB32 (network byte order).
+/// The tray icon: AirBridge's own app icon (the one on every other system), from its PNGs, ARGB32 (network byte order).
 fn icon(size: i32) -> ksni::Icon {
-    let s = size as f32;
-    let (cx, cy) = (s / 2.0, s * 0.72);
-    // Coverage of the shape grown by `g` px, with a one-pixel soft edge.
-    let cover = |px: f32, py: f32, g: f32| -> f32 {
-        let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-        let arch = if py <= cy + g { (d - (s * 0.27 - g) + 0.5).clamp(0.0, 1.0).min((s * 0.41 + g - d + 0.5).clamp(0.0, 1.0)) } else { 0.0 };
-        let top = s * 0.70 - g;
-        let deck = (py - top + 0.5).clamp(0.0, 1.0).min((s * 0.82 + g - py + 0.5).clamp(0.0, 1.0))
-            * (px - (s * 0.06 - g)).clamp(0.0, 1.0).min((s * 0.94 + g - px).clamp(0.0, 1.0));
-        arch.max(deck)
+    let png: &[u8] = match size {
+        ..=32 => include_bytes!("../assets/icon-32.png"),
+        33..=64 => include_bytes!("../assets/icon-64.png"),
+        _ => include_bytes!("../assets/icon-256.png"),
     };
-    let edge = (s / 22.0).max(1.0);
-    let mut data = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size {
-        for x in 0..size {
-            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            let (g, h) = (cover(px, py, 0.0), cover(px, py, edge));
-            let a = g.max(h);
-            let v = if a > 0.0 { (0x2a as f32 * g + 255.0 * (a - g)) / a } else { 0.0 };
-            data.extend_from_slice(&[(a * 255.0) as u8, v as u8, v as u8, v as u8]);
-        }
-    }
-    ksni::Icon { width: size, height: size, data }
+    let (w, h, rgba) = decode(png).unwrap_or((0, 0, Vec::new()));
+    let data = rgba.chunks_exact(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
+    ksni::Icon { width: w as i32, height: h as i32, data }
+}
+
+/// A PNG as RGBA8.
+fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
+    let mut reader = dec.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    buf.truncate(info.buffer_size());
+    (info.color_type == png::ColorType::Rgba).then_some((info.width, info.height, buf))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn icon_is_square_argb() {
-        let i = super::icon(22);
-        assert_eq!(i.data.len(), 22 * 22 * 4);
-        assert!(i.data.chunks(4).any(|p| p[0] == 255), "has solid pixels");
-        assert!(i.data.chunks(4).any(|p| p[0] == 0), "and clear ones");
+    fn icon_is_the_app_icon() {
+        for size in [32, 64, 256] {
+            let i = super::icon(size);
+            assert_eq!((i.width, i.height), (size, size));
+            assert_eq!(i.data.len(), (size * size * 4) as usize);
+        }
     }
 }

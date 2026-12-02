@@ -1,0 +1,526 @@
+//! Another device's screen in a window (protocol.md §8.7, this computer as `mirror_sink`): a phone, a Mac or a PC.
+//! One window per device. Frames are decoded off the UI thread and only the newest picture is drawn; every frame is
+//! acked so the source keeps the picture live. Clicks, scrolling and keys go back as ordinary control traffic; to a
+//! computer, shortcuts keep their meaning (features::chords) and full screen can capture the whole keyboard.
+
+use std::collections::HashMap;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use features::chords::KeyChords;
+use features::view::{self, Phase, View};
+use serde_json::{json, Value};
+use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::service::Command;
+use crate::ui::ViewerWindow;
+
+enum In {
+    Message(Value),
+    Frame(Vec<u8>),
+    Gone,
+}
+
+/// The open viewers, by device id: where the service hands their messages and frames.
+static OPEN: Mutex<Option<HashMap<String, mpsc::Sender<In>>>> = Mutex::new(None);
+
+fn with_open<R>(f: impl FnOnce(&mut HashMap<String, mpsc::Sender<In>>) -> R) -> R {
+    f(OPEN.lock().unwrap().get_or_insert_with(HashMap::new))
+}
+
+/// A message from `peer` for its viewer; false when no viewer is open for it.
+pub fn message(peer: &str, m: &Value) -> bool {
+    with_open(|o| o.get(peer).map(|tx| tx.send(In::Message(m.clone())).is_ok())).unwrap_or(false)
+}
+
+/// A binary frame from `peer`; false when no viewer is open for it.
+pub fn frame(peer: &str, f: Vec<u8>) -> bool {
+    with_open(|o| o.get(peer).map(|tx| tx.send(In::Frame(f)).is_ok())).unwrap_or(false)
+}
+
+/// `peer`'s session ended.
+pub fn gone(peer: &str) {
+    with_open(|o| {
+        if let Some(tx) = o.get(peer) {
+            let _ = tx.send(In::Gone);
+        }
+    });
+}
+
+/// The source messages a viewer takes.
+pub fn is_view_message(t: &str) -> bool {
+    matches!(t, "mirror_info" | "mirror_wait" | "mirror_state" | "mirror_cursor" | "mirror_stop" | "error")
+}
+
+thread_local! {
+    static WINDOWS: std::cell::RefCell<HashMap<String, ViewerWindow>> = std::cell::RefCell::new(HashMap::new());
+}
+
+/// Opens (or brings forward) the window showing `peer`'s screen. UI thread.
+pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Command>) {
+    if let Some(w) = WINDOWS.with(|ws| ws.borrow().get(peer).map(|w| w.as_weak())) {
+        if let Some(w) = w.upgrade() {
+            let _ = w.show();
+            platform::window::activate_own(name);
+            return;
+        }
+    }
+    let Ok(win) = ViewerWindow::new() else { return };
+    let computer = plat != "android";
+    win.set_device_name(name.into());
+    win.set_computer(computer);
+    win.set_aspect(if computer { 1.6 } else { 0.46 });
+    let (tx, rx) = mpsc::channel();
+    with_open(|o| o.insert(peer.to_string(), tx));
+    let device = if computer { name.to_string() } else { "the phone".to_string() };
+    let send = {
+        let (c, p) = (commands.clone(), peer.to_string());
+        move |m: Value| {
+            let _ = c.send(Command::Send { peer: p.clone(), msg: m });
+        }
+    };
+    send(view::start(1920, 1200));
+    spawn_decoder(win.as_weak(), rx, send.clone(), device.clone(), computer);
+
+    let input = Rc::new(std::cell::RefCell::new(Input::new(plat, computer)));
+    {
+        let (s, i) = (send.clone(), input.clone());
+        win.on_pointer(move |kind, button, x, y| {
+            let mut i = i.borrow_mut();
+            let (x, y) = (x.clamp(0.0, 1.0) as f64, y.clamp(0.0, 1.0) as f64);
+            if kind == 0 {
+                i.held = true;
+                s(json!({"t":"ptr_abs","x":x,"y":y}));
+                s(json!({"t":"ptr_btn","b":button,"down":true}));
+            } else {
+                i.held = false;
+                s(json!({"t":"ptr_abs","x":x,"y":y}));
+                s(json!({"t":"ptr_btn","b":button,"down":false}));
+            }
+        });
+    }
+    {
+        let (s, i) = (send.clone(), input.clone());
+        win.on_moved(move |x, y| {
+            let mut i = i.borrow_mut();
+            // A computer's pointer follows the mouse (hover, cursor shapes); a phone's only while pressed. ≤ 120/s.
+            if !(i.computer || i.held) || i.last_move.elapsed() < Duration::from_millis(8) {
+                return;
+            }
+            i.last_move = Instant::now();
+            s(json!({"t":"ptr_abs","x":x.clamp(0.0, 1.0),"y":y.clamp(0.0, 1.0)}));
+        });
+    }
+    {
+        let s = send.clone();
+        // Slint: positive delta-y = content down (wheel up); the protocol: positive dy = scroll down.
+        win.on_scroll(move |dx, dy| s(json!({"t":"ptr_scroll","dx":-dx,"dy":-dy,"px":true})));
+    }
+    {
+        let (s, i) = (send.clone(), input.clone());
+        win.on_key(move |text, down, repeat| {
+            let Some(hid) = keys::hid(&text) else { return };
+            let printable = keys::printable(&text);
+            for m in i.borrow_mut().key(hid, down, repeat, printable) {
+                s(m);
+            }
+        });
+    }
+    let grab: Rc<std::cell::RefCell<Option<platform::window::KeyboardGrab>>> = Rc::default();
+    let suspended = Rc::new(std::cell::Cell::new(false));
+    // Full screen on a computer: capture the whole keyboard (when switched on in Settings); Ctrl+Alt gives it back.
+    let update_capture = {
+        let (w, grab, suspended, s, i, name) = (win.as_weak(), grab.clone(), suspended.clone(), send.clone(), input.clone(), name.to_string());
+        Rc::new(move || {
+            let Some(w) = w.upgrade() else { return };
+            let want = computer && w.get_full() && !suspended.get() && crate::settings::load(&net::store::default_dir()).capture_keyboard;
+            let have = grab.borrow().is_some();
+            if want && !have {
+                for m in i.borrow_mut().release_all() {
+                    s(m);
+                }
+                let (s2, weak) = (s.clone(), w.as_weak());
+                let mut chords = Input::new_chords(&i.borrow().plat);
+                let mut ctrl_alt = CtrlAlt::default();
+                let g = platform::window::KeyboardGrab::start(&name, move |evdev, down| {
+                    let Some(hid) = keys::from_evdev(evdev) else { return };
+                    let out = match &mut chords {
+                        Some(c) => c.key(hid, down).into_iter().map(|(h, d)| json!({"t":"key","hid":h,"down":d,"mods":c.mods()})).collect(),
+                        None => vec![json!({"t":"key","hid":hid,"down":down,"mods":0})],
+                    };
+                    for m in out {
+                        s2(m);
+                    }
+                    if ctrl_alt.key(hid, down) {
+                        if let Some(c) = &mut chords {
+                            for (h, _) in c.release_all() {
+                                s2(json!({"t":"key","hid":h,"down":false,"mods":0}));
+                            }
+                        }
+                        let _ = weak.upgrade_in_event_loop(|w| w.invoke_release_keyboard());
+                    }
+                });
+                match g {
+                    Some(g) => {
+                        *grab.borrow_mut() = Some(g);
+                        flash(&w, "Keyboard captured: every shortcut goes there. Press Ctrl+Alt to give it back");
+                    }
+                    None => flash(&w, "This desktop doesn't let apps capture the keyboard; shortcuts stay here"),
+                }
+            } else if !want && have {
+                grab.borrow_mut().take();
+            }
+        })
+    };
+    {
+        let (u, suspended, w) = (update_capture.clone(), suspended.clone(), win.as_weak());
+        win.on_release_keyboard(move || {
+            suspended.set(true);
+            u();
+            if let Some(w) = w.upgrade() {
+                flash(&w, "Keyboard given back. Click the screen to capture it again");
+            }
+        });
+    }
+    {
+        let (w, u, suspended) = (win.as_weak(), update_capture.clone(), suspended.clone());
+        win.on_toggle_full(move || {
+            if let Some(w) = w.upgrade() {
+                w.set_full(!w.get_full());
+                suspended.set(false);
+                u();
+            }
+        });
+    }
+    {
+        // A click takes the keyboard again after Ctrl+Alt gave it back.
+        let (u, suspended) = (update_capture.clone(), suspended.clone());
+        win.on_clicked(move || {
+            if suspended.get() {
+                suspended.set(false);
+                u();
+            }
+        });
+    }
+    {
+        let s = send.clone();
+        win.on_retry(move || s(view::start(1920, 1200)));
+    }
+    {
+        let (s, i, p, grab) = (send.clone(), input.clone(), peer.to_string(), grab.clone());
+        win.window().on_close_requested(move || {
+            grab.borrow_mut().take();
+            for m in i.borrow_mut().release_all() {
+                s(m);
+            }
+            s(view::stop());
+            with_open(|o| o.remove(&p));
+            let p = p.clone();
+            WINDOWS.with(|ws| ws.borrow_mut().remove(&p));
+            slint::CloseRequestResponse::HideWindow
+        });
+    }
+    let _ = win.show();
+    WINDOWS.with(|ws| ws.borrow_mut().insert(peer.to_string(), win));
+}
+
+use std::rc::Rc;
+
+fn flash(w: &ViewerWindow, text: &str) {
+    w.set_hint(text.into());
+    let weak = w.as_weak();
+    let shown = text.to_string();
+    slint::Timer::single_shot(Duration::from_secs(4), move || {
+        if let Some(w) = weak.upgrade() {
+            if w.get_hint() == shown.as_str() {
+                w.set_hint("".into());
+            }
+        }
+    });
+}
+
+/// Ctrl+Alt pressed and released with nothing else: give the keyboard back.
+#[derive(Default)]
+struct CtrlAlt {
+    ctrl: bool,
+    alt: bool,
+    armed: bool,
+}
+
+impl CtrlAlt {
+    fn key(&mut self, hid: u32, down: bool) -> bool {
+        let (is_ctrl, is_alt) = (matches!(hid, 0xE0 | 0xE4), matches!(hid, 0xE2 | 0xE6));
+        if down {
+            if is_ctrl {
+                self.ctrl = true;
+            } else if is_alt {
+                self.alt = true;
+            } else {
+                self.armed = false;
+            }
+            if self.ctrl && self.alt && (is_ctrl || is_alt) {
+                self.armed = true;
+            }
+            return false;
+        }
+        if is_ctrl {
+            self.ctrl = false;
+        } else if is_alt {
+            self.alt = false;
+        }
+        if self.armed && !self.ctrl && !self.alt {
+            self.armed = false;
+            return true;
+        }
+        false
+    }
+}
+
+/// Keys from the window (not captured): through the mapping to a computer, as they are to a phone.
+struct Input {
+    plat: String,
+    computer: bool,
+    held: bool,
+    last_move: Instant,
+    chords: Option<KeyChords>,
+    down: Vec<u32>,
+}
+
+impl Input {
+    fn new(plat: &str, computer: bool) -> Input {
+        Input { plat: plat.into(), computer, held: false, last_move: Instant::now(), chords: Self::new_chords(plat), down: Vec::new() }
+    }
+
+    fn new_chords(plat: &str) -> Option<KeyChords> {
+        KeyChords::for_target(plat, crate::settings::load(&net::store::default_dir()).home_shortcuts)
+    }
+
+    fn key(&mut self, hid: u32, down: bool, repeat: bool, printable: Option<String>) -> Vec<Value> {
+        if down && !repeat {
+            if !self.down.contains(&hid) {
+                self.down.push(hid);
+            }
+        } else if !down {
+            self.down.retain(|h| *h != hid);
+        }
+        let pairs: Vec<(u32, bool)> = match &mut self.chords {
+            Some(c) => c.key(hid, down),
+            None => vec![(hid, down)],
+        };
+        let mods = match &self.chords {
+            Some(c) => c.mods(),
+            None => mods_of(&self.down),
+        };
+        pairs
+            .into_iter()
+            .map(|(h, d)| {
+                let mut m = json!({"t":"key","hid":h,"down":d,"mods":mods});
+                if repeat && h == hid {
+                    m["rep"] = json!(true);
+                }
+                if !self.computer {
+                    m["mirror"] = json!(true);
+                    // A phone types the character (no Ctrl/Super held).
+                    if d && h == hid && mods & (2 | 8) == 0 {
+                        if let Some(t) = &printable {
+                            m["text"] = json!(t);
+                        }
+                    }
+                }
+                m
+            })
+            .collect()
+    }
+
+    fn release_all(&mut self) -> Vec<Value> {
+        let mut out: Vec<Value> = match &mut self.chords {
+            Some(c) => c.release_all().into_iter().map(|(h, _)| json!({"t":"key","hid":h,"down":false,"mods":0})).collect(),
+            None => self.down.iter().map(|h| json!({"t":"key","hid":h,"down":false,"mods":0})).collect(),
+        };
+        if self.chords.is_some() {
+            out.dedup();
+        }
+        self.down.clear();
+        out
+    }
+}
+
+fn mods_of(down: &[u32]) -> u32 {
+    let has = |a, b| down.contains(&a) || down.contains(&b);
+    (has(0xE1, 0xE5) as u32) | (has(0xE0, 0xE4) as u32) << 1 | (has(0xE2, 0xE6) as u32) << 2 | (has(0xE3, 0xE7) as u32) << 3
+}
+
+/// Decodes frames and keeps the window's status current. Only the newest picture is drawn.
+fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: impl Fn(Value) + Send + Clone + 'static, device: String, computer: bool) {
+    let _ = std::thread::Builder::new().name("viewer".into()).spawn(move || {
+        let mut dec = match media::decode::H264Decoder::new() {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("airbridge: no video decoder: {e}");
+                return;
+            }
+        };
+        let mut v = View::new(computer);
+        let latest: Arc<Mutex<Option<media::decode::Picture>>> = Arc::default();
+        let mut broken = false;
+        let push_state = |v: &View| {
+            let v = v.clone();
+            let _ = win.upgrade_in_event_loop(move |w| apply_view(&w, &v));
+        };
+        while let Ok(m) = rx.recv() {
+            match m {
+                In::Message(msg) => {
+                    v.apply(&msg, &device);
+                    push_state(&v);
+                    if matches!(v.phase, Phase::Stopped(_)) {
+                        broken = true;
+                    }
+                }
+                In::Gone => {
+                    v.gone(&device);
+                    push_state(&v);
+                }
+                In::Frame(f) => {
+                    let Some(fr) = view::parse_frame(&f) else { continue };
+                    send(view::ack(fr.pts));
+                    if broken && !fr.key {
+                        continue; // wait for a keyframe
+                    }
+                    match dec.decode(fr.annex_b) {
+                        Ok(Some(pic)) => {
+                            broken = false;
+                            // Only the newest picture is drawn; older ones are replaced before the UI gets to them.
+                            let first = latest.lock().unwrap().replace(pic).is_none();
+                            if first {
+                                let l = latest.clone();
+                                let _ = win.upgrade_in_event_loop(move |w| {
+                                    if let Some(p) = l.lock().unwrap().take() {
+                                        let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&p.rgba, p.w, p.h);
+                                        w.set_frame(slint::Image::from_rgba8(buf));
+                                        w.set_aspect(p.w as f32 / p.h.max(1) as f32);
+                                        w.set_streaming(true);
+                                    }
+                                });
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(_) => {
+                            broken = true;
+                            send(view::want_key());
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+fn apply_view(w: &ViewerWindow, v: &View) {
+    w.set_cursor_shape(v.cursor.as_str().into());
+    match &v.phase {
+        Phase::Connecting => {
+            w.set_streaming(false);
+            w.set_status_title("Connecting…".into());
+            w.set_status_sub("".into());
+            w.set_can_retry(false);
+        }
+        Phase::Waiting => {
+            w.set_streaming(false);
+            w.set_status_title("Allow on your phone".into());
+            w.set_status_sub("Tap Start now on the phone to show its screen here.".into());
+            w.set_can_retry(false);
+        }
+        Phase::Streaming => {
+            if v.w > 0 && v.h > 0 {
+                w.set_aspect(v.w as f32 / v.h as f32);
+            }
+            if !v.control {
+                flash(w, "View only: turn on AirBridge Universal Control on the phone to control it");
+            }
+        }
+        Phase::Stopped(text) => {
+            w.set_streaming(false);
+            w.set_status_title(text.as_str().into());
+            w.set_status_sub("".into());
+            w.set_can_retry(true);
+        }
+    }
+}
+
+/// Slint key text to USB HID usages (Slint gives the character or a named key, not a key code).
+pub mod keys {
+    /// The HID usage of the key that typed `text` (shifted characters map to their key: Shift is sent separately).
+    pub fn hid(text: &str) -> Option<u32> {
+        let mut chars = text.chars();
+        let c = chars.next()?;
+        if chars.next().is_some() {
+            return None;
+        }
+        Some(match c {
+            'a'..='z' => 0x04 + (c as u32 - 'a' as u32),
+            'A'..='Z' => 0x04 + (c as u32 - 'A' as u32),
+            '1'..='9' => 0x1E + (c as u32 - '1' as u32),
+            '0' => 0x27,
+            '!' => 0x1E, '@' => 0x1F, '#' => 0x20, '$' => 0x21, '%' => 0x22, '^' => 0x23, '&' => 0x24, '*' => 0x25, '(' => 0x26, ')' => 0x27,
+            '\n' | '\r' => 0x28,
+            '\u{1b}' => 0x29,
+            '\u{8}' => 0x2A,
+            '\t' | '\u{19}' => 0x2B,
+            ' ' => 0x2C,
+            '-' | '_' => 0x2D, '=' | '+' => 0x2E, '[' | '{' => 0x2F, ']' | '}' => 0x30, '\\' | '|' => 0x31,
+            ';' | ':' => 0x33, '\'' | '"' => 0x34, '`' | '~' => 0x35, ',' | '<' => 0x36, '.' | '>' => 0x37, '/' | '?' => 0x38,
+            '\u{14}' => 0x39,
+            '\u{F704}'..='\u{F70F}' => 0x3A + (c as u32 - 0xF704), // F1–F12
+            '\u{F727}' => 0x49, '\u{F729}' => 0x4A, '\u{F72C}' => 0x4B, '\u{7f}' => 0x4C, '\u{F72B}' => 0x4D, '\u{F72D}' => 0x4E,
+            '\u{F703}' => 0x4F, '\u{F702}' => 0x50, '\u{F701}' => 0x51, '\u{F700}' => 0x52,
+            '\u{F735}' => 0x65,
+            '\u{11}' => 0xE0, '\u{10}' => 0xE1, '\u{12}' => 0xE2, '\u{17}' => 0xE3,
+            '\u{16}' => 0xE4, '\u{15}' => 0xE5, '\u{13}' => 0xE6, '\u{18}' => 0xE7,
+            _ => return None,
+        })
+    }
+
+    /// The character a key typed, when it is one (for a phone's text field).
+    pub fn printable(text: &str) -> Option<String> {
+        let c = text.chars().next()?;
+        (text.chars().count() == 1 && !c.is_control() && !('\u{E000}'..='\u{F8FF}').contains(&c)).then(|| text.to_string())
+    }
+
+    /// A Linux key code (from the keyboard grab) to its HID usage.
+    pub fn from_evdev(code: u16) -> Option<u32> {
+        (0u32..=0xE7).find(|h| features::keys::hid_to_evdev(*h) == Some(code))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn keys_map() {
+            assert_eq!(hid("a"), Some(0x04));
+            assert_eq!(hid("A"), Some(0x04), "Shift is its own key");
+            assert_eq!(hid("!"), Some(0x1E));
+            assert_eq!(hid("\n"), Some(0x28));
+            assert_eq!(hid("\u{F700}"), Some(0x52), "up arrow");
+            assert_eq!(hid("\u{F70F}"), Some(0x45), "F12");
+            assert_eq!(hid("\u{11}"), Some(0xE0), "Control");
+            assert_eq!(hid("\u{17}"), Some(0xE3), "Super");
+            assert_eq!(hid("ab"), None);
+            assert_eq!(printable("é"), Some("é".into()));
+            assert_eq!(printable("\u{F700}"), None);
+            assert_eq!(from_evdev(30), Some(0x04), "KEY_A");
+            assert_eq!(from_evdev(29), Some(0xE0), "KEY_LEFTCTRL");
+        }
+
+        #[test]
+        fn ctrl_alt_alone_gives_the_keyboard_back() {
+            let mut c = super::super::CtrlAlt::default();
+            assert!(!c.key(0xE0, true) && !c.key(0xE2, true) && !c.key(0xE2, false));
+            assert!(c.key(0xE0, false), "both released, nothing else pressed");
+            assert!(!c.key(0xE0, true) && !c.key(0xE2, true) && !c.key(0x17, true) && !c.key(0x17, false) && !c.key(0xE2, false));
+            assert!(!c.key(0xE0, false), "Ctrl+Alt+T is a shortcut, not a release");
+        }
+    }
+}
