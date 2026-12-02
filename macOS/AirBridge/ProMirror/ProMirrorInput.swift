@@ -2,7 +2,7 @@ import Foundation
 
 /// Turns the mirror window's input (the same JSON vocabulary as normal mirroring: `ptr_abs`, `ptr_btn`,
 /// `ptr_scroll`, `key`, `action`, §8.2–8.5) into scrcpy control messages. Pure state machine, no I/O, so the
-/// window's input code stays shared and this mapping is unit-tested (tools/promirrorcheck).
+/// window's input code stays shared and this mapping is unit-tested (the tests in macOS/Tests).
 ///
 /// - A click is a real finger: DOWN at the press, MOVEs while dragging, UP at the release, with the user's
 ///   own timing (long press, swipes and flings work like on the glass).

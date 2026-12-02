@@ -342,11 +342,13 @@ import SwiftUI
     /// Whether this Mac would ring, by its own rules (Smart / Always / Never, and a Focus or DND).
     private func wants(_ l: Live) -> Bool { (l.ring?.decision.macRings ?? false) && !MacFocus.isOn }
 
+    private func phonePicks(_ phone: String) -> Bool {
+        PeerBus.shared.peers().contains { $0.id == phone && $0.caps.contains(PhoneNotifCaps.ringPick) }
+    }
+
     /// Rings here only if it would and, with a phone that picks one computer, the phone picked this Mac.
     private func shouldRing(_ l: Live, phone: String) -> Bool {
-        guard wants(l) else { return false }
-        let picks = PeerBus.shared.peers().contains { $0.id == phone && $0.caps.contains(PhoneNotifCaps.ringPick) }
-        return picks ? l.picked == true : true
+        RingPick.ringsHere(wants: wants(l), phonePicks: phonePicks(phone), picked: l.picked)
     }
 
     private func applyRing(_ l: Live, phone: String) {
@@ -354,15 +356,12 @@ import SwiftUI
         let focus = MacFocus.isOn
         let i = inputs(phone)
         // Tell the phone whether this Mac would ring, so it can pick one computer across all of them.
-        if PeerBus.shared.peers().contains(where: { $0.id == phone && $0.caps.contains(PhoneNotifCaps.ringPick) }) {
-            let inputMs = i.macAvailable ? i.macIdle.map { Int(($0 * 1000).rounded()) } : nil
-            let near = i.proximity == .near
-            let w = wants(l)
+        if phonePicks(phone) {
+            let c = RingPick.claim(wants: wants(l), macIdle: i.macIdle, macAvailable: i.macAvailable, proximity: i.proximity)
             // Re-sent when the answer would change, not on every second's idle count.
-            let key = "\(w)|\(near)|\((inputMs ?? -1) < 10_000)"
-            if key != l.lastClaim {
-                l.lastClaim = key
-                PeerBus.shared.send(to: phone, PhoneNotifWire.ringClaim(l.ui.call.id, wants: w, inputMs: inputMs, near: near))
+            if c.key != l.lastClaim {
+                l.lastClaim = c.key
+                PeerBus.shared.send(to: phone, PhoneNotifWire.ringClaim(l.ui.call.id, wants: c.wants, inputMs: c.inputMs, near: c.near))
             }
         }
         // A Focus or DND on the Mac: the call still shows here but doesn't ring, and the phone isn't silenced either, so it

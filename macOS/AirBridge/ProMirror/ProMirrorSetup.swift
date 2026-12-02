@@ -58,7 +58,7 @@ extension Notification.Name {
     nonisolated static let proMirrorRecordsChanged = Notification.Name("AirBridgeProMirrorRecordsChanged")
 }
 
-/// The setup wizard as a pure state machine (tools/promirrorcheck drives it). The window feeds it events from
+/// The setup wizard as a pure state machine (the tests in macOS/Tests drive it). The window feeds it events from
 /// the user, mDNS and the phone app; it answers with the next step and side effects for the window to run.
 nonisolated enum ProSetup {
     enum Step: Equatable {
