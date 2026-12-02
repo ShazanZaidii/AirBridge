@@ -12,10 +12,11 @@ notifications and the tray use the freedesktop D-Bus standards, and releases shi
 | `crates/airbridge-net` | Sockets and files: the WebSocket host (ports 47632–47641, `/v2`), the encrypted session with pings, mDNS, paired devices in `~/.config/airbridge` (0600). |
 | `crates/airbridge-features` | What each feature decides, pure and tested: clipboard sync (new copies, echo suppression, limits). |
 | `crates/airbridge-platform` | This desktop's services behind small types: the clipboard (Wayland data-control, X11). |
-| `crates/airbridge-app` | The program. `airbridge --headless` hosts without a window and prints its pairing link. |
+| `crates/airbridge-app` | The program: the service (`src/service.rs`), what the window shows as tested plain data (`src/state.rs`), the Slint window (`ui/main.slint`, `src/ui`). `airbridge --headless` runs without a window. |
 
 Tests: `cargo test` in this folder. Each crate has unit tests next to its code and cross-platform checks in `tests/`
 (the handshake is checked byte for byte against `docs/test-vectors/handshake.json`, made by the Windows app).
 
 Verified with the real Mac app: it pairs with `airbridge --headless` through the link, reconnects with the stored key,
-and the clipboard syncs both ways. Next: the Slint UI, then files, notifications, input and screen sharing.
+and the clipboard syncs both ways; the window shows it connected. Next: files, notifications, the tray, input and
+screen sharing, then the AppImage and Flatpak.
