@@ -426,8 +426,10 @@ class TrackpadActivity : ComponentActivity() {
                             val platform = active?.platform ?: "macos"
                             val left = remember(platform) { ScreenShortcuts.left(platform) }
                             val right = remember(platform) { ScreenShortcuts.right(platform) }
+                            val exitFullTile = remember { listOf(com.shazan.airbridge.control.screen.Shortcut(com.shazan.airbridge.control.screen.EXIT_FULL, getString(R.string.tp_exit_full_short), Icons.Default.FullscreenExit, getString(R.string.tp_exit_full_screen))) }
                             val onShortcut: (String) -> Unit = { a ->
-                                if (a == com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) {
+                                if (a == com.shazan.airbridge.control.screen.EXIT_FULL) screenFull = false
+                                else if (a == com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) {
                                     if (screenKeyboard) keyboard.releaseAll()
                                     screenKeyboard = !screenKeyboard
                                 } else sender.action(a) // logged by the gesture trace
@@ -451,35 +453,45 @@ class TrackpadActivity : ComponentActivity() {
                                     .then(if (screenKeyboard) Modifier.windowInsetsPadding(safeSides.only(WindowInsetsSides.Horizontal)) else Modifier),
                             ) {
                                 val aspect = mirrorInfo?.let { it.w.toFloat() / it.h } ?: (16f / 10f)
-                                if (full) Box(Modifier.fillMaxSize()) {
-                                    // Full screen: just the picture, fitted at its own shape, above the swipe-home strip.
-                                    picture(Modifier.fillMaxSize().then(if (screenKeyboard) Modifier else Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))))
-                                    FullScreenPill(
+                                if (full) {
+                                    // Full screen: the picture as large as it can be at its own shape first. Only the room
+                                    // left beside it is used: shortcut rails when it is wide enough, else a small pill.
+                                    val bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin
+                                    val pw = minOf(maxWidth, (maxHeight - bottom) * aspect)
+                                    val ph = pw / aspect
+                                    val side = (maxWidth - pw) / 2
+                                    val rails = side >= 64.dp
+                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
+                                        if (rails) ShortcutRail(left, side.coerceAtMost(112.dp), active != null, onShortcut, active = activeTiles)
+                                        picture(Modifier.width(pw).height(ph))
+                                        if (rails) ShortcutRail(right + exitFullTile, side.coerceAtMost(112.dp), active != null, onShortcut, active = activeTiles)
+                                    }
+                                    if (!rails) FullScreenPill(
                                         screenKeyboard = screenKeyboard,
+                                        vertical = side >= 44.dp,
                                         onKeyboard = { onShortcut(com.shazan.airbridge.control.screen.KEYBOARD_TOGGLE) },
                                         onExit = { screenFull = false },
-                                        modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(8.dp),
+                                        modifier = Modifier.align(if (side >= 44.dp) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp),
                                     )
                                 } else if (maxWidth > maxHeight) {
                                     // The picture is letterboxed left and right: the shortcuts fill those bands. It ends
                                     // above Android's swipe-home strip, so its width comes from the height left above it.
-                                    val gesture = with(LocalDensity.current) { WindowInsets.mandatorySystemGestures.getBottom(this).toDp() }
-                                    val pictureH = maxHeight - (if (screenKeyboard) 0.dp else gesture)
+                                    val pictureH = maxHeight - (if (screenKeyboard) 0.dp else Tp.SwipeMargin)
                                     // The rails sit right against the picture; any width left over goes to the outer
                                     // (curved) edges, never to a black band between the rails and the picture.
                                     val pictureW = minOf(pictureH * aspect, maxWidth - 64.dp * 2)
                                     val railW = ((maxWidth - pictureW) / 2).coerceIn(64.dp, 112.dp)
                                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
                                         ShortcutRail(left, railW, active != null, onShortcut, active = activeTiles)
-                                        // Not into the strip Android keeps for its own swipe-home gesture: touches there
-                                        // never reach the app (a dock at the bottom of the mirrored screen was untappable).
-                                        picture(Modifier.width(pictureW).fillMaxHeight().then(if (screenKeyboard) Modifier else Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))))
+                                        // A thin margin above the bottom edge, so a drag near it isn't taken as swipe-home
+                                        // (taps there do reach the app).
+                                        picture(Modifier.width(pictureW).fillMaxHeight().padding(bottom = if (screenKeyboard) 0.dp else Tp.SwipeMargin))
                                         ShortcutRail(right, railW, active != null, onShortcut, active = activeTiles)
                                     }
                                 } else Column(Modifier.fillMaxSize()) {
                                     picture(Modifier.fillMaxWidth().weight(1f))
                                     ShortcutStrip(left + right, active != null, onShortcut, active = activeTiles,
-                                        modifier = Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)))
+                                        modifier = Modifier.padding(bottom = Tp.SwipeMargin))
                                 }
                             }
                             if (screenKeyboard) KeyboardPanel(active, Modifier.fillMaxWidth().fillMaxHeight(0.5f), safeSides)
@@ -608,11 +620,8 @@ class TrackpadActivity : ComponentActivity() {
 
     /** Full-screen Screen mode: a small translucent pill to bring the keyboard up or leave full screen. */
     @Composable
-    private fun FullScreenPill(screenKeyboard: Boolean, onKeyboard: () -> Unit, onExit: () -> Unit, modifier: Modifier) {
-        Row(
-            modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    private fun FullScreenPill(screenKeyboard: Boolean, vertical: Boolean, onKeyboard: () -> Unit, onExit: () -> Unit, modifier: Modifier) {
+        val content: @Composable () -> Unit = {
             IconButton(onClick = onKeyboard, modifier = Modifier.size(40.dp)) {
                 Icon(if (screenKeyboard) Icons.Default.KeyboardHide else Icons.Default.Keyboard,
                     contentDescription = stringResource(if (screenKeyboard) R.string.tp_hide_kb else R.string.tp_show_kb),
@@ -623,6 +632,10 @@ class TrackpadActivity : ComponentActivity() {
                     tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
             }
         }
+        // Stands up in the side space when there is some, else lies along the top corner.
+        val shape = modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.45f))
+        if (vertical) Column(shape.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
+        else Row(shape.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() }
     }
 
     /** Non-blocking hint: only its own buttons take touches; the pad around it keeps working. */
