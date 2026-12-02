@@ -441,6 +441,9 @@ internal static class Program
         var mac = KeyChords.For("macos", "windows", KeyStyle.Home)!;
         Check(Seq(mac, (lg, true), (tab, true), (tab, false), (lg, false)) == "E2↓ 2B↓ 2B↑ E2↑", "chords: a Mac's ⌘Tab is Alt+Tab (same rules as the Mac app)");
         Check(KeyChords.GuideRows("macos", KeyStyle.Home).Any(r => r.There.Contains("Spotlight")), "chords: the guide names Spotlight");
+        Check(PhoneMirrorReducer.Wording("The phone disconnected", "airbridge-linux") == "airbridge-linux disconnected"
+              && PhoneMirrorReducer.Wording("Phone is locked", "Office PC") == "Office PC is locked"
+              && PhoneMirrorReducer.Wording("Stopped on the phone", "Mac") == "Stopped on Mac", "mirror: a computer's own name in its messages");
     }
 }
 

@@ -71,6 +71,10 @@ namespace AirBridge.Input
     /// <summary>Pure message handling for the sink side of phone mirroring. Platform-free (AirBridge.InputTests).</summary>
     public static class PhoneMirrorReducer
     {
+        /// <summary>A mirror message written for a phone ("The phone disconnected"), with <paramref name="device"/> (a computer's name) in its place.</summary>
+        public static string Wording(string text, string device) =>
+            text.Replace("The phone", device).Replace("the phone", device).Replace("this phone", device).Replace("Phone is", device + " is");
+
         public static string StopText(string? reason) => reason switch
         {
             "user" => "Stopped on the phone",
