@@ -127,7 +127,15 @@ object ScreenShortcuts {
             Shortcut("vol_down", t(com.shazan.airbridge.R.string.ss_vol_down), Icons.AutoMirrored.Outlined.VolumeDown, t(com.shazan.airbridge.R.string.ss_volume_down_d)),
             Shortcut("lock", t(com.shazan.airbridge.R.string.ss_lock), Icons.Outlined.Lock, t(com.shazan.airbridge.R.string.ss_lock_screen_d)),
         )
-        "windows", "linux" -> listOf(
+        // Linux: search, the desktop's settings / control panel, notifications, screenshot, lock.
+        "linux" -> listOf(
+            Shortcut("spotlight", t(com.shazan.airbridge.R.string.ss_search), Icons.Outlined.Search),
+            Shortcut("quick_settings", t(com.shazan.airbridge.R.string.ss_settings), Icons.Outlined.Tune),
+            Shortcut("notifications", t(com.shazan.airbridge.R.string.ss_alerts), Icons.Outlined.Notifications, t(com.shazan.airbridge.R.string.ss_notifications_d)),
+            Shortcut("screenshot", t(com.shazan.airbridge.R.string.ss_capture), Icons.Outlined.Crop, t(com.shazan.airbridge.R.string.ss_screenshot_d)),
+            Shortcut("lock", t(com.shazan.airbridge.R.string.ss_lock), Icons.Outlined.Lock, t(com.shazan.airbridge.R.string.ss_lock_screen_d)),
+        )
+        "windows" -> listOf(
             Shortcut("spotlight", t(com.shazan.airbridge.R.string.ss_search), Icons.Outlined.Search),
             Shortcut("notifications", t(com.shazan.airbridge.R.string.ss_alerts), Icons.Outlined.Notifications, t(com.shazan.airbridge.R.string.ss_notifications_d)),
             Shortcut("screenshot", t(com.shazan.airbridge.R.string.ss_capture), Icons.Outlined.Crop, t(com.shazan.airbridge.R.string.ss_screenshot_d)),
