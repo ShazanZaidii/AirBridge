@@ -1,11 +1,15 @@
 //! What each feature decides, with no desktop and no sockets: the app feeds in what happened and does what comes out.
 //!
+//! - [`chords`]: shortcuts that keep their meaning on another system (Ctrl+C is ⌘C on a Mac).
 //! - [`clip`]: clipboard sync (§5): what to send, what to set, and never echoing a copy back.
 //! - [`control`]: being controlled (§8): the lease, entering and leaving through an edge, what to inject.
 //! - [`keys`]: HID usage IDs to Linux key codes.
 //! - [`mirror`]: sharing this screen (§8.7): the request, sizes, frames, flow control.
+//! - [`view`]: showing another device's screen here (§8.7 as sink): the request, frames, acks, what to show.
 
+pub mod chords;
 pub mod clip;
 pub mod control;
 pub mod keys;
 pub mod mirror;
+pub mod view;
