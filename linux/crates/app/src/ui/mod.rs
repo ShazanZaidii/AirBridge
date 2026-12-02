@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 slint::include_modules!();
 
-pub fn run(addr: Option<String>, background: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(AppState::default()));
     let (commands, rx) = mpsc::unbounded_channel::<Command>();

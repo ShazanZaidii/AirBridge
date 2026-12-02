@@ -39,7 +39,15 @@ pub enum Command {
     Forget { id: String },
 }
 
-pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + 'static, mut commands: mpsc::UnboundedReceiver<Command>) -> Result<(), Box<dyn std::error::Error>> {
+/// What to put in the pairing link instead of what this computer sees itself: an address and port other devices
+/// can reach (behind port forwarding, a VM's NAT, …). Both optional.
+#[derive(Debug, Clone, Default)]
+pub struct LinkHint {
+    pub addr: Option<String>,
+    pub port: Option<u16>,
+}
+
+pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static, mut commands: mpsc::UnboundedReceiver<Command>) -> Result<(), Box<dyn std::error::Error>> {
     let notify: Arc<dyn Fn(Notice) + Send + Sync> = Arc::new(notify);
     let store = Store::open(&default_dir())?;
     // §8: input injection. On Wayland the desktop asks once (the guide's "Control" step); a saved permission opens silently.
@@ -72,7 +80,7 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
     rand::rngs::OsRng.fill_bytes(&mut secret);
     let (listener, port) = bind().await?;
     let _advert = Advert::start(&me.id, &me.name, port).map_err(|e| eprintln!("airbridge: mDNS unavailable: {e}")).ok();
-    let link = PairLink { id: me.id.clone(), name: me.name.clone(), plat: PLATFORM.into(), addr, port: Some(port), secret };
+    let link = PairLink { id: me.id.clone(), name: me.name.clone(), plat: PLATFORM.into(), addr: hint.addr, port: Some(hint.port.unwrap_or(port)), secret };
     notify(Notice::Started { name: me.name.clone(), port, link: link.to_url(), paired });
 
     let store = Arc::new(Mutex::new(store));
