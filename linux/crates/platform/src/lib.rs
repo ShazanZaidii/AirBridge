@@ -1,0 +1,15 @@
+//! The desktop services AirBridge uses, behind small types so the rest of the app never touches a toolkit or a
+//! display server directly. Each works the same on any distribution: the standards (Wayland protocols, X11,
+//! freedesktop D-Bus, xdg-desktop-portal), never a distro-specific tool.
+//!
+//! - [`clipboard`]: read and write text on Wayland (data-control) and X11, polled for changes
+//! - [`autostart`]: start at login (freedesktop autostart)
+//! - [`firewall`]: open AirBridge's ports in firewalld or ufw through polkit
+//! - [`capture`]: grabbing the screen for sharing (X11 now, the ScreenCast portal next)
+//! - [`input`]: injecting pointer and keyboard input (XTest on X11, the RemoteDesktop portal on Wayland)
+
+pub mod autostart;
+pub mod capture;
+pub mod clipboard;
+pub mod firewall;
+pub mod input;

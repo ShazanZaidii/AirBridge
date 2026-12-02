@@ -1,0 +1,11 @@
+[package]
+name = "media"
+description = "AirBridge media: scaling screen pictures and encoding them to H.264 (OpenH264, built from source)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+openh264.workspace = true

@@ -280,7 +280,9 @@ namespace AirBridge
             double w = _phone.ActualWidth, h = _phone.ActualHeight;
             if (w <= 0 || h <= 0) return;
             double shortSide = Math.Min(w, h), dispShort = Math.Min(_state.DisplayW, _state.DisplayH);
-            double r = _state.Corner > 0 && dispShort > 0 ? _state.Corner * shortSide / dispShort : shortSide * 0.1;
+            // A computer's screen is square: only a slight window rounding, so nothing of it is cut off.
+            double r = PhoneMirrorHub.IsComputer(_peer) ? 6
+                : _state.Corner > 0 && dispShort > 0 ? _state.Corner * shortSide / dispShort : shortSide * 0.1;
             r = Math.Min(r, shortSide / 4);
             _phone.CornerRadius = new CornerRadius(r);
             _picture.Clip = new RectangleGeometry(new Rect(0, 0, Math.Max(0, w - 2), Math.Max(0, h - 2)), Math.Max(0, r - 1), Math.Max(0, r - 1));

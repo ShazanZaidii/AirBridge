@@ -1,0 +1,73 @@
+// The AirBridge look, shared by every Linux window: grayscale, frosted glass. The same palette as the Mac (Charcoal)
+// and Windows (Theme.xaml) apps. Panels are translucent white over a deep charcoal gradient with a soft highlight,
+// a hairline border and a soft shadow, so they read as frosted glass on any desktop (a real blur behind the window
+// isn't something every Linux desktop offers).
+
+export global Ink {
+    out property <color> text: #f4f4f6;
+    out property <color> secondary: #a1a1a8;
+    out property <color> tertiary: #6e6e76;
+    out property <color> hairline: #ffffff1f;
+    out property <color> glass: #ffffff0f;
+    out property <color> glass-hover: #ffffff17;
+    out property <color> pill: #f2f2f3;
+    out property <color> on-pill: #1c1d20;
+    out property <length> radius: 16px;
+    out property <brush> backdrop: @linear-gradient(160deg, #1d1d21 0%, #121214 55%, #0b0b0c 100%);
+}
+
+/// The window's backdrop: the charcoal gradient with a soft light from the top left, like light through frosted glass.
+export component Backdrop inherits Rectangle {
+    background: Ink.backdrop;
+    Rectangle {
+        background: @radial-gradient(circle, #ffffff12 0%, #ffffff00 70%);
+        width: parent.width * 1.2;
+        height: parent.width * 1.2;
+        x: -parent.width * 0.45;
+        y: -parent.width * 0.55;
+    }
+}
+
+/// A frosted glass panel.
+export component Glass inherits Rectangle {
+    background: @linear-gradient(170deg, #ffffff14 0%, #ffffff09 100%);
+    border-radius: Ink.radius;
+    border-width: 1px;
+    border-color: Ink.hairline;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #00000059;
+    drop-shadow-offset-y: 6px;
+}
+
+/// A rounded button: quiet (glass) or prominent (white pill).
+export component Pill inherits Rectangle {
+    in property <string> label;
+    in property <bool> prominent: false;
+    callback clicked;
+    height: 32px;
+    min-width: t.preferred-width + 28px;
+    border-radius: 16px;
+    background: prominent ? (area.has-hover ? #ffffff : Ink.pill) : (area.has-hover ? #ffffff2c : #ffffff1a);
+    border-width: prominent ? 0 : 1px;
+    border-color: Ink.hairline;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    t := Text {
+        text: label;
+        color: prominent ? Ink.on-pill : Ink.text;
+        font-size: 13px;
+        font-weight: prominent ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    area := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Small grey capitals above a section.
+export component Eyebrow inherits Text {
+    color: Ink.tertiary;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+}

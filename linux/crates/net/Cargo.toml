@@ -1,0 +1,26 @@
+[package]
+name = "net"
+description = "AirBridge networking for Linux: the WebSocket host, encrypted sessions, mDNS and the paired-device store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+protocol.workspace = true
+crypto.workspace = true
+session.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+rand.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+mdns-sd.workspace = true
+uuid.workspace = true
+gethostname.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
