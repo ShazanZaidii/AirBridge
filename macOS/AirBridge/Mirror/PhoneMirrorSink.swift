@@ -82,7 +82,7 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
             }
             // H.264 first: every Android encoder does it with low latency; HEVC is only taken when listed first.
             PeerBus.shared.send(to: peer, ["t": "mirror_start", "codecs": ["h264", "hevc"], "maxW": maxSide, "maxH": maxSide,
-                                           "fps": 60, "bitrate": 12_000_000, "ackEvery": Self.ackEvery])
+                                           "fps": 60, "bitrate": 30_000_000, "ackEvery": Self.ackEvery])
             startWatchdog()
         }
     }
