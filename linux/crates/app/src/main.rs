@@ -7,6 +7,7 @@
 
 mod clip;
 mod control;
+mod mirror;
 mod service;
 mod settings;
 mod setup;

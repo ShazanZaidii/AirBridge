@@ -1,6 +1,8 @@
 //! XTest injection against a real X server. Runs only where `DISPLAY` is set (a desktop, or Xvfb in CI); skipped
 //! elsewhere.
 
+#![cfg(target_os = "linux")]
+
 use platform::input::X11;
 
 #[test]
