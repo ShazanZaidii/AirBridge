@@ -3,6 +3,7 @@
 //! - `airbridge`: the window (Slint) with the service running behind it.
 //! - `airbridge --headless`: no window; prints the pairing link and refuses numeric pairing (nobody to ask).
 //! - `--background`: started at login; the window opens without the first-run guide.
+//! - `--show <device id>`: opens that device's screen as soon as it connects (desktop shortcuts, scripts).
 //! - `--addr <ip>`, `--link-port <port>`: the address and port to put in the pairing link, when other devices reach
 //!   this computer through forwarding (a VM, a router); by default the link names the port this computer listens on.
 
@@ -40,7 +41,7 @@ fn main() {
     if let Ok(exe) = std::env::current_exe() {
         let _ = platform::launcher::install(&platform::launcher::data_dir(), &exe.to_string_lossy(), include_bytes!("../assets/icon-256.png"));
     }
-    if let Err(e) = ui::run(addr, args.iter().any(|a| a == "--background")) {
+    if let Err(e) = ui::run(addr, args.iter().any(|a| a == "--background"), arg("--show")) {
         eprintln!("airbridge: {e}");
         std::process::exit(1);
     }

@@ -45,8 +45,12 @@ mdns-sd = "0.11"
 uuid = { version = "1", features = ["v4"] }
 gethostname = "0.5"
 tempfile = "3"
-slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility"] }
+slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility", "raw-window-handle-06", "unstable-winit-030"] }
 slint-build = "1"
+# Wayland: asking the compositor to let a full-screen view of another computer have every shortcut.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 qrcode = { version = "0.14", default-features = false }
 openh264 = "0.8"
 pipewire = "0.8"

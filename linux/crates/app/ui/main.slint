@@ -1,59 +1,196 @@
-// AirBridge for Linux: the main window. Grayscale frosted glass, like the Mac and Windows apps (ui/theme.slint).
+// AirBridge for Linux: the panel (from the tray icon, like the Mac's menu bar app) or the window (no tray). The same
+// arrangement as the Mac app: header, this computer's name, pairing requests, Devices, Add a device in place, the
+// action tiles, then Settings (in place, with tabs) and Quit. Grayscale frosted glass (ui/theme.slint).
 // Pure layout: the data comes from src/state.rs through src/ui/mod.rs.
 
-import { Ink, Backdrop, Glass, Pill, Eyebrow, IconButton } from "theme.slint";
+import { Ink, Backdrop, Pill, Switch } from "theme.slint";
 export { SetupWindow } from "setup.slint";
 export { ViewerWindow } from "viewer.slint";
-import { SettingsPage } from "settings.slint";
 
 export struct DeviceRow {
     id: string,
     name: string,
     kind: string,
+    plat: string,
     connected: bool,
-    /// It shares its screen (a phone, a Mac, a PC): "Show screen" opens it here.
+    /// It shares its screen (a phone, a Mac, a PC): "Show Screen" opens it here.
     can-show: bool,
 }
 
+/// Small grey capitals above a section ("DEVICES"), like the Mac's section headers.
+component SectionHeader inherits Text {
+    color: Ink.secondary;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+}
+
+/// A whole-width row that highlights on hover (Settings, Quit, menu items).
+component MenuRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> chevron: false;
+    in property <bool> expanded: false;
+    in property <bool> danger: false;
+    callback clicked;
+    height: 34px;
+    border-radius: 8px;
+    background: area.has-hover ? #ffffff14 : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    area := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 9px;
+        if root.icon.width > 0: Image { source: root.icon; width: 16px; height: 16px; colorize: Ink.text; y: (parent.height - self.height) / 2; }
+        Text { text: root.label; color: root.danger ? #ff8a80 : Ink.text; font-size: 13px; vertical-alignment: center; }
+        Rectangle { }
+        if root.chevron: Image {
+            source: root.expanded ? @image-url("../assets/chevron-down.svg") : @image-url("../assets/chevron.svg");
+            width: 11px;
+            height: 11px;
+            colorize: Ink.secondary;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+/// One of the big buttons under the devices ("Mirror phone", "Add device"), like the Mac's action tiles.
+component ActionTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 58px;
+    border-radius: 9px;
+    background: area.has-hover && root.enabled ? #ffffff1a : #ffffff0f;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { if (root.enabled) { clicked(); } }
+    area := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        HorizontalLayout { alignment: center; Image { source: root.icon; width: 19px; height: 19px; colorize: Ink.text; } }
+        Text { text: root.label; color: Ink.text; font-size: 11.5px; horizontal-alignment: center; }
+    }
+}
+
+/// A device: its kind and a status dot, the name, Connected / Not connected, and the "⋯" menu.
 component DeviceLine inherits Rectangle {
     in property <DeviceRow> device;
     callback forget(string);
     callback show-screen(string);
-    height: 56px;
+    callback disconnect(string);
+    height: 46px;
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 12px;
-        spacing: 12px;
-        alignment: stretch;
-        VerticalLayout {
-            alignment: center;
+        spacing: 10px;
+        Rectangle {
+            width: 28px;
+            Image {
+                source: device.plat == "android" ? @image-url("../assets/phone.svg")
+                    : device.plat == "macos" ? @image-url("../assets/laptop.svg")
+                    : @image-url("../assets/desktop.svg");
+                width: 20px;
+                height: 20px;
+                colorize: device.connected ? Ink.text : Ink.secondary;
+            }
             Rectangle {
+                x: parent.width - 9px;
+                y: parent.height / 2 + 4px;
                 width: 8px;
                 height: 8px;
                 border-radius: 4px;
+                border-width: 1.5px;
+                border-color: #16161a;
                 background: device.connected ? Ink.text : Ink.tertiary;
             }
         }
         VerticalLayout {
             alignment: center;
-            spacing: 2px;
-            Text { text: device.name; color: Ink.text; font-size: 13.5px; font-weight: 600; overflow: elide; }
-            Text { text: device.kind + (device.connected ? " · Connected" : " · Not connected"); color: Ink.secondary; font-size: 12px; }
+            spacing: 1px;
+            Text { text: device.name; color: Ink.text; font-size: 13px; overflow: elide; }
+            Text { text: device.connected ? "Connected" : "Not connected"; color: device.connected ? Ink.text : Ink.secondary; font-size: 11px; opacity: device.connected ? 0.75 : 1; }
         }
-        if device.can-show && device.connected: VerticalLayout {
-            alignment: center;
-            Pill {
-                label: "Show screen";
-                prominent: true;
-                clicked => { root.show-screen(device.id); }
+        Rectangle {
+            width: 28px;
+            more := TouchArea {
+                clicked => { menu.show(); }
+            }
+            Image { source: @image-url("../assets/ellipsis.svg"); width: 17px; height: 17px; colorize: more.has-hover ? Ink.text : Ink.secondary; }
+            accessible-role: button;
+            accessible-label: "Options for " + device.name;
+        }
+    }
+    menu := PopupWindow {
+        x: root.width - 190px;
+        y: root.height - 4px;
+        width: 190px;
+        Rectangle {
+            background: #232327;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Ink.hairline;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000080;
+            VerticalLayout {
+                padding: 5px;
+                if device.can-show && device.connected: MenuRow { label: "Show Screen"; clicked => { root.show-screen(device.id); } }
+                if device.connected: MenuRow { label: "Disconnect"; clicked => { root.disconnect(device.id); } }
+                MenuRow { label: "Forget Device"; danger: true; clicked => { root.forget(device.id); } }
             }
         }
+    }
+}
+
+/// A setting: the whole row toggles it, the switch shows the state.
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    min-height: 48px;
+    border-radius: 8px;
+    background: row.has-hover ? #ffffff0d : transparent;
+    accessible-role: checkbox;
+    accessible-checked: checked;
+    accessible-label: title;
+    accessible-description: hint;
+    accessible-action-default => { checked = !checked; toggled(checked); }
+    row := TouchArea { clicked => { root.checked = !root.checked; root.toggled(root.checked); } }
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
         VerticalLayout {
             alignment: center;
-            Pill {
-                label: "Forget";
-                clicked => { root.forget(device.id); }
-            }
+            spacing: 2px;
+            Text { text: title; color: Ink.text; font-size: 12.5px; }
+            Text { text: hint; color: Ink.secondary; font-size: 11px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; Switch { label: title; checked <=> root.checked; toggled(on) => { root.toggled(on); } } }
+    }
+}
+
+/// The settings tabs, like the Mac's: the highlight sits under the chosen one.
+component Tabs inherits Rectangle {
+    in property <[string]> titles;
+    in-out property <int> selected;
+    height: 28px;
+    border-radius: 8px;
+    background: #ffffff0d;
+    HorizontalLayout {
+        padding: 2px;
+        for t[i] in root.titles: Rectangle {
+            border-radius: 6px;
+            background: i == root.selected ? #ffffff26 : transparent;
+            animate background { duration: 150ms; }
+            accessible-role: tab;
+            accessible-label: t;
+            TouchArea { clicked => { root.selected = i; } }
+            Text { text: t; color: Ink.text; font-size: 11.5px; font-weight: i == root.selected ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
         }
     }
 }
@@ -61,13 +198,19 @@ component DeviceLine inherits Rectangle {
 export component MainWindow inherits Window {
     title: "AirBridge";
     icon: @image-url("../assets/icon-256.png");
-    preferred-width: 440px;
-    preferred-height: 680px;
-    min-width: 360px;
-    min-height: 480px;
-    default-font-family: "Inter, Cantarell, Noto Sans, Ubuntu, sans-serif";
+    /// Opened from the tray icon like a menu bar app's panel: no title bar, closes when you click elsewhere or press Esc.
+    in property <bool> panel: false;
+    no-frame: panel;
+    preferred-width: 340px;
+    min-width: 320px;
+    // As tall as what it shows (no dead space); the window follows when Settings or Add a device open.
+    preferred-height: body.preferred-height;
+    out property <length> content-height: body.preferred-height;
+    callback fit();
+    changed content-height => { root.fit(); }
 
     in property <string> device-name;
+    in property <string> address;
     in property <string> status;
     in property <[DeviceRow]> devices;
     in property <image> qr;
@@ -76,143 +219,181 @@ export component MainWindow inherits Window {
     in property <int> prompt-conn;
     in property <string> prompt-title;
     in property <string> prompt-digits;
+    /// A setup step is still undone ("Set Up AirBridge…" shows in Settings only then).
+    in property <bool> setup-needed: true;
+    in property <bool> phone-connected;
+    in-out property <bool> autostart;
+    in-out property <bool> capture-keyboard;
+    in-out property <bool> home-shortcuts;
+    /// Add a device, open in place (from the tile, or when nothing is paired yet).
+    in-out property <bool> adding: false;
+    in-out property <bool> settings-open: false;
+    in-out property <int> settings-tab: 0;
     callback decide(int, bool);
     callback forget(string);
+    callback disconnect(string);
     callback copy-link();
     callback open-setup();
     callback open-settings();
     callback show-screen(string);
-    /// The Settings page is showing (in place of the devices).
-    in-out property <bool> settings-open: false;
-    in-out property <bool> autostart;
-    in-out property <bool> capture-keyboard;
-    in-out property <bool> home-shortcuts;
+    callback mirror-phone();
     callback set-autostart(bool);
     callback set-capture-keyboard(bool);
     callback set-home-shortcuts(bool);
-    /// A setup step is still undone (the Set up button shows only then).
-    in property <bool> setup-needed: true;
+    callback dismiss();
+    callback quit();
 
     Backdrop { }
+    esc := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape && root.panel) { root.dismiss(); return accept; }
+            reject
+        }
+    }
+    /// Keyboard focus to the panel (so Esc closes it) each time it opens.
+    public function focus-keys() { esc.focus(); }
+    if panel: Rectangle { border-width: 1px; border-color: Ink.hairline; }
 
-    VerticalLayout {
-        padding: 20px;
-        spacing: 16px;
+    body := VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
         alignment: start;
 
+        // Header: the name of the app, and where this computer listens.
         HorizontalLayout {
-            VerticalLayout {
-                spacing: 3px;
-                Text { text: "AirBridge"; color: Ink.text; font-size: 26px; font-weight: 600; }
-                Text { text: device-name + " · " + status; color: Ink.secondary; font-size: 13px; }
-            }
+            Text { text: "AirBridge"; color: Ink.text; font-size: 15px; font-weight: 600; vertical-alignment: center; }
             Rectangle { }
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                HorizontalLayout {
-                    alignment: end;
-                    IconButton { icon: @image-url("../assets/gear.svg"); label: "Settings"; clicked => { root.open-settings(); root.settings-open = true; } }
-                }
-                if setup-needed: Pill { label: "Set up"; clicked => { root.open-setup(); } }
-            }
-        }
-
-        Glass {
-            VerticalLayout {
-                padding-top: 8px;
-                padding-bottom: 8px;
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    Eyebrow { text: "DEVICES"; }
-                }
-                if devices.length == 0: HorizontalLayout {
-                    padding: 16px;
-                    padding-top: 8px;
-                    Text {
-                        text: "Nothing paired yet. Scan the code below with the AirBridge app on your phone, or open the link on a computer.";
-                        color: Ink.secondary;
-                        font-size: 12.5px;
-                        wrap: word-wrap;
-                    }
-                }
-                for d in devices: DeviceLine {
-                    device: d;
-                    forget(id) => { root.forget(id); }
-                    show-screen(id) => { root.show-screen(id); }
-                }
-            }
-        }
-
-        Glass {
             HorizontalLayout {
-                padding: 16px;
-                spacing: 16px;
+                spacing: 4px;
+                if root.address != "": Image { source: @image-url("../assets/wifi.svg"); width: 12px; height: 12px; colorize: Ink.secondary; y: (parent.height - self.height) / 2; }
+                Text { text: root.address != "" ? root.address : "Starting…"; color: Ink.secondary; font-size: 11px; vertical-alignment: center; }
+            }
+        }
+
+        // This computer, as other devices see it.
+        Text { text: root.device-name + " · " + root.status; color: Ink.secondary; font-size: 12px; overflow: elide; }
+
+        // A device asking to pair: the same six digits show on both.
+        if root.prompt-visible: Rectangle {
+            border-radius: 10px;
+            background: #ffffff0f;
+            border-width: 1px;
+            border-color: Ink.hairline;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { text: root.prompt-title; color: Ink.text; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                Text { text: root.prompt-digits; color: Ink.text; font-size: 28px; font-weight: 600; letter-spacing: 4px; horizontal-alignment: center; }
+                Text { text: "Accept only if the other device shows the same digits."; color: Ink.secondary; font-size: 11px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Pill { label: "Reject"; clicked => { root.decide(root.prompt-conn, false); } }
+                    Pill { label: "Accept"; prominent: true; clicked => { root.decide(root.prompt-conn, true); } }
+                }
+            }
+        }
+
+        // Devices.
+        VerticalLayout {
+            spacing: 6px;
+            SectionHeader { text: "DEVICES"; }
+            if root.devices.length == 0: Text { text: "No devices yet. Use Add device below."; color: Ink.secondary; font-size: 11.5px; }
+            for d in root.devices: DeviceLine {
+                device: d;
+                forget(id) => { root.forget(id); }
+                show-screen(id) => { root.show-screen(id); }
+                disconnect(id) => { root.disconnect(id); }
+            }
+        }
+
+        // Add a device, in place.
+        if root.adding || root.devices.length == 0: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                SectionHeader { text: "ADD A DEVICE"; vertical-alignment: center; }
+                Rectangle { }
+                if root.devices.length > 0: Rectangle {
+                    width: 20px;
+                    height: 20px;
+                    close := TouchArea { clicked => { root.adding = false; } }
+                    Image { source: @image-url("../assets/close.svg"); width: 11px; height: 11px; colorize: close.has-hover ? Ink.text : Ink.secondary; }
+                    accessible-role: button;
+                    accessible-label: "Close";
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
                 Rectangle {
-                    width: 132px;
-                    height: 132px;
-                    background: white;
+                    width: 116px;
+                    height: 116px;
+                    background: #ffffff;
                     border-radius: 10px;
-                    Image {
-                        source: qr;
-                        width: 120px;
-                        height: 120px;
-                        image-rendering: pixelated;
-                        accessible-role: image;
-                        accessible-label: "Pairing code";
-                    }
+                    Image { source: root.qr; width: 100px; height: 100px; image-rendering: pixelated; }
                 }
                 VerticalLayout {
                     spacing: 8px;
-                    alignment: start;
-                    Text { text: "Add a device"; color: Ink.text; font-size: 15px; font-weight: 600; }
-                    Text {
-                        text: "Scan this with AirBridge on a phone. On a Mac or PC, open the link, or pick this computer from its list and compare the six digits.";
-                        color: Ink.secondary;
-                        font-size: 12.5px;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        alignment: start;
-                        Pill { label: "Copy link"; clicked => { root.copy-link(); } }
-                    }
+                    alignment: center;
+                    Text { text: "Scan this with AirBridge on a phone. On a Mac or PC, open the link, or pick this computer from its list and compare the six digits."; color: Ink.secondary; font-size: 11.5px; wrap: word-wrap; }
+                    HorizontalLayout { alignment: start; Pill { label: "Copy link"; clicked => { root.copy-link(); } } }
                 }
             }
         }
-    }
 
-    // Settings, in place: covers the devices, back arrow or Esc returns.
-    if settings-open: SettingsPage {
-        autostart <=> root.autostart;
-        capture-keyboard <=> root.capture-keyboard;
-        home-shortcuts <=> root.home-shortcuts;
-        set-autostart(on) => { root.set-autostart(on); }
-        set-capture-keyboard(on) => { root.set-capture-keyboard(on); }
-        set-home-shortcuts(on) => { root.set-home-shortcuts(on); }
-        back => { root.settings-open = false; }
-    }
+        // The things people do most, one click each.
+        HorizontalLayout {
+            spacing: 8px;
+            ActionTile { icon: @image-url("../assets/phone.svg"); label: "Mirror phone"; enabled: root.phone-connected; clicked => { root.mirror-phone(); } }
+            ActionTile { icon: @image-url("../assets/plus.svg"); label: "Add device"; clicked => { root.adding = !root.adding; } }
+        }
 
-    // A device asking to pair: the same six digits show on both.
-    if prompt-visible: Rectangle {
-        background: #000000b3;
-        TouchArea {}
-        Glass {
-            width: min(parent.width - 40px, 360px);
-            height: 210px;
-            VerticalLayout {
-                padding: 22px;
-                spacing: 12px;
-                Text { text: prompt-title; color: Ink.text; font-size: 15px; font-weight: 600; wrap: word-wrap; horizontal-alignment: center; }
-                Text { text: prompt-digits; color: Ink.text; font-size: 34px; font-weight: 600; letter-spacing: 4px; horizontal-alignment: center; }
-                Text { text: "Accept only if the other device shows the same digits."; color: Ink.secondary; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: center;
-                    Pill { label: "Reject"; clicked => { root.decide(prompt-conn, false); } }
-                    Pill { label: "Accept"; prominent: true; clicked => { root.decide(prompt-conn, true); } }
+        Rectangle { height: 1px; background: Ink.hairline; }
+
+        // Settings, in place, and Quit.
+        VerticalLayout {
+            spacing: 0px;
+            MenuRow {
+                icon: @image-url("../assets/gear-line.svg");
+                label: "Settings";
+                chevron: true;
+                expanded: root.settings-open;
+                clicked => {
+                    root.settings-open = !root.settings-open;
+                    if (root.settings-open) { root.open-settings(); }
                 }
             }
+            if root.settings-open: VerticalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 4px;
+                Tabs { titles: ["General", "Computers"]; selected <=> root.settings-tab; }
+                if root.settings-tab == 0: VerticalLayout {
+                    SettingRow {
+                        title: "Start when you log in";
+                        hint: "AirBridge runs in the background so your devices stay connected";
+                        checked <=> root.autostart;
+                        toggled(on) => { root.set-autostart(on); }
+                    }
+                    if root.setup-needed: MenuRow { label: "Set Up AirBridge…"; clicked => { root.open-setup(); } }
+                }
+                if root.settings-tab == 1: VerticalLayout {
+                    SettingRow {
+                        title: "Capture keyboard in full screen";
+                        hint: "Every shortcut goes to the computer you're controlling. Ctrl+Alt gives it back";
+                        checked <=> root.capture-keyboard;
+                        toggled(on) => { root.set-capture-keyboard(on); }
+                    }
+                    SettingRow {
+                        title: "Shortcuts like this computer";
+                        hint: "Ctrl+C copies on a Mac too (sent as ⌘C). Off: keys as printed";
+                        checked <=> root.home-shortcuts;
+                        toggled(on) => { root.set-home-shortcuts(on); }
+                    }
+                }
+            }
+            MenuRow { icon: @image-url("../assets/power.svg"); label: "Quit AirBridge"; clicked => { root.quit(); } }
         }
     }
 }

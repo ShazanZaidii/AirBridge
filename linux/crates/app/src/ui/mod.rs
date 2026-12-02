@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 
 slint::include_modules!();
 
-pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(AppState::default()));
     let (commands, rx) = mpsc::unbounded_channel::<Command>();
@@ -26,6 +26,32 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         let c = commands.clone();
         window.on_forget(move |id| {
             let _ = c.send(Command::Forget { id: id.to_string() });
+        });
+        // Disconnect a device (it reconnects when it comes back or the user picks it again).
+        let c = commands.clone();
+        window.on_disconnect(move |id| {
+            let _ = c.send(Command::Disconnect { id: id.to_string() });
+        });
+        // Mirror phone: the connected phone's screen (the first, when there are several).
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_mirror_phone(move || {
+            let st = s.lock().unwrap();
+            if let Some(d) = st.devices.iter().find(|d| d.connected && d.plat == "android") {
+                let (id, name, plat) = (d.id.clone(), d.name.clone(), d.plat.clone());
+                drop(st);
+                crate::viewer::open(&id, &name, &plat, c.clone());
+            }
+        });
+        // The panel is as tall as what it shows: Settings or Add a device opening make it taller.
+        let w = window.as_weak();
+        window.on_fit(move || {
+            if let Some(w) = w.upgrade() {
+                let size = w.window().size().to_logical(w.window().scale_factor());
+                w.window().set_size(slint::LogicalSize::new(size.width, w.get_content_height()));
+            }
+        });
+        window.on_quit(|| {
+            let _ = slint::quit_event_loop();
         });
         // Another device's screen in its own window.
         let (c, s) = (commands.clone(), state.clone());
@@ -46,6 +72,7 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
 
     let weak = window.as_weak();
     let shared = state.clone();
+    let (show_wanted, commands_for_show) = (show, commands.clone());
     std::thread::Builder::new().name("service".into()).spawn(move || {
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         let notify = move |n: Notice| {
@@ -53,6 +80,17 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
             st.apply(&n);
             let snapshot = st.clone();
             drop(st);
+            // --show: that device's screen opens once it is connected and shares it.
+            let open_now = matches!((&n, &show_wanted), (Notice::Ready { id, caps, .. }, Some(want)) if id == want && caps.iter().any(|c| c == "mirror_source"));
+            if open_now {
+                let (c, s) = (commands_for_show.clone(), snapshot.clone());
+                let id = show_wanted.clone().unwrap_or_default();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(d) = s.devices.iter().find(|d| d.id == id) {
+                        crate::viewer::open(&d.id, &d.name, &d.plat, c.clone());
+                    }
+                });
+            }
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {
@@ -138,18 +176,31 @@ pub fn run(addr: service::LinkHint, background: bool) -> Result<(), Box<dyn std:
         });
     }
     draw(&window, &state.lock().unwrap().clone());
-    window.show()?;
+    panel_setup(&window);
+    {
+        let w = window.as_weak();
+        window.on_dismiss(move || {
+            if let Some(w) = w.upgrade() {
+                let _ = w.hide();
+            }
+        });
+    }
+    if !background {
+        window.show()?;
+    }
     slint::run_event_loop_until_quit()?;
     Ok(())
 }
 
 fn draw(w: &MainWindow, s: &AppState) {
+    w.set_address(local_address(s.port).into());
+    w.set_phone_connected(s.devices.iter().any(|d| d.connected && d.plat == "android"));
     w.set_device_name(SharedString::from(s.name.as_str()));
     w.set_status(SharedString::from(s.status()));
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), connected: d.connected, can_show: d.can_show })
+        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), plat: d.plat.as_str().into(), connected: d.connected, can_show: d.can_show })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
     if w.get_link() != s.link.as_str() {
@@ -166,5 +217,147 @@ fn draw(w: &MainWindow, s: &AppState) {
             w.set_prompt_visible(true);
         }
         None => w.set_prompt_visible(false),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ the tray panel
+
+use std::cell::RefCell;
+use std::time::Instant;
+
+thread_local! {
+    static PANEL: RefCell<Panel> = RefCell::new(Panel::default());
+}
+
+/// The main window as the tray's panel (like a menu bar app's): no title bar, out of the taskbar, under the tray icon,
+/// gone when it loses focus.
+#[derive(Default)]
+struct Panel {
+    win: Option<slint::Weak<MainWindow>>,
+    on: bool,
+    /// When focus loss last hid it: the click on the tray icon that caused that must not reopen it.
+    hidden_at: Option<Instant>,
+    /// It has had focus since it was shown (a new window reports "not focused" before it ever was).
+    had_focus: bool,
+}
+
+/// Remembers the main window and closes the panel when it loses focus. UI thread, once.
+fn panel_setup(w: &MainWindow) {
+    use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
+    PANEL.with(|p| p.borrow_mut().win = Some(w.as_weak()));
+    let weak = w.as_weak();
+    w.window().on_winit_window_event(move |_, ev| {
+        if let WindowEvent::Focused(true) = ev {
+            PANEL.with(|p| p.borrow_mut().had_focus = true);
+        }
+        if let WindowEvent::Focused(false) = ev {
+            let (on, had) = PANEL.with(|p| {
+                let p = p.borrow();
+                (p.on, p.had_focus)
+            });
+            if on && had {
+                PANEL.with(|p| p.borrow_mut().had_focus = false);
+                if let Some(w) = weak.upgrade() {
+                    let _ = w.hide();
+                }
+                PANEL.with(|p| p.borrow_mut().hidden_at = Some(Instant::now()));
+            }
+        }
+        EventResult::Propagate
+    });
+}
+
+/// The tray is there: the window becomes its panel. UI thread.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // the tray is Linux-only
+pub fn panel_mode() {
+    PANEL.with(|p| {
+        let mut p = p.borrow_mut();
+        p.on = true;
+        if let Some(w) = p.win.as_ref().and_then(|w| w.upgrade()) {
+            w.set_panel(true);
+        }
+    });
+}
+
+/// The tray icon was clicked at `(x, y)` (screen pixels; 0, 0 when the desktop doesn't say): open or close the panel.
+/// UI thread.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // the tray is Linux-only
+pub fn panel_toggle(x: i32, y: i32) {
+    let (win, on, recently_hidden) = PANEL.with(|p| {
+        let p = p.borrow();
+        (p.win.clone(), p.on, p.hidden_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(400)))
+    });
+    let Some(w) = win.and_then(|w| w.upgrade()) else { return };
+    if on && w.window().is_visible() && !w.window().is_minimized() {
+        let _ = w.hide();
+        return;
+    }
+    if on && recently_hidden {
+        return; // that click is what took focus away and closed it
+    }
+    panel_show(&w, x, y);
+}
+
+/// Shows the panel (or the window, without a tray), under the tray icon when the desktop says where that is.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // the tray is Linux-only
+pub fn panel_show(w: &MainWindow, x: i32, y: i32) {
+    let on = PANEL.with(|p| {
+        let mut p = p.borrow_mut();
+        p.had_focus = false;
+        p.on
+    });
+    let _ = w.show();
+    w.window().set_minimized(false);
+    if on {
+        if let Some((sw, sh)) = platform::window::screen_size() {
+            let sf = w.window().scale_factor();
+            let size = w.window().size();
+            let (pw, ph) = (size.width.max((340.0 * sf) as u32) as i32, size.height as i32);
+            let (px, py) = panel_position((x, y), (pw, ph), (sw, sh));
+            w.window().set_position(slint::PhysicalPosition::new(px, py));
+        }
+        // Out of the taskbar and kept above, once the window manager has it.
+        slint::Timer::single_shot(std::time::Duration::from_millis(80), || {
+            platform::window::skip_taskbar("AirBridge");
+        });
+    }
+    platform::window::activate_own("AirBridge");
+    w.invoke_focus_keys();
+}
+
+/// Where the panel goes: centred under (or above, for a bottom panel) the tray icon, kept on screen; top right when
+/// the click position is unknown.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // the tray is Linux-only
+fn panel_position(click: (i32, i32), size: (i32, i32), screen: (i32, i32)) -> (i32, i32) {
+    let ((cx, cy), (pw, ph), (sw, sh)) = (click, size, screen);
+    let margin = 8;
+    if cx == 0 && cy == 0 {
+        return ((sw - pw - margin).max(0), 36);
+    }
+    let x = (cx - pw / 2).clamp(margin, (sw - pw - margin).max(margin));
+    let y = if cy < sh / 2 { cy + 24 } else { cy - ph - 24 };
+    (x, y.clamp(margin, (sh - ph - margin).max(margin)))
+}
+
+/// "192.168.1.20:47632": this computer's address on the network and its port, for the header (as the Mac shows).
+fn local_address(port: u16) -> String {
+    if port == 0 {
+        return String::new();
+    }
+    // Connecting a UDP socket sends nothing; it only picks the interface a packet would leave from.
+    let ip = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr())).map(|a| a.ip().to_string());
+    match ip {
+        Ok(ip) => format!("{ip}:{port}"),
+        Err(_) => format!("port {port}"),
+    }
+}
+
+#[cfg(test)]
+mod panel_tests {
+    #[test]
+    fn the_panel_sits_under_the_tray_icon_and_on_screen() {
+        assert_eq!(super::panel_position((1776, 14), (440, 680), (1920, 1080)), (1472, 38), "top panel, right edge");
+        assert_eq!(super::panel_position((300, 1070), (440, 680), (1920, 1080)), (80, 366), "bottom panel");
+        assert_eq!(super::panel_position((0, 0), (440, 680), (1920, 1080)), (1472, 36), "unknown: top right");
     }
 }

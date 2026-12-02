@@ -38,6 +38,8 @@ pub enum Command {
     Decide { conn: u64, accept: bool },
     /// Unpair: tell the device if it is connected, then delete its key.
     Forget { id: String },
+    /// Close the session with a device (it stays paired).
+    Disconnect { id: String },
     /// A message to a ready device (the viewer's requests, acks and input).
     Send { peer: String, msg: serde_json::Value },
 }
@@ -163,6 +165,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         sessions.decide(conn, accept);
                         notify(Notice::PromptDone { conn });
                     }
+                    Some(Command::Disconnect { id }) => sessions.disconnect(&id),
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
                     }
