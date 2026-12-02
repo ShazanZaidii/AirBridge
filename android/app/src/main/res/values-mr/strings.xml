@@ -398,6 +398,8 @@
     <string name="tp_full_screen">पूर्ण स्क्रीन</string>
     <string name="tp_exit_full_screen">पूर्ण स्क्रीनमधून बाहेर</string>
     <string name="tp_exit_full_short">बाहेर</string>
+    <string name="tp_layout_hybrid">चित्रासोबत ट्रॅकपॅड</string>
+    <string name="tp_layout_rails">चित्रासोबत शॉर्टकट</string>
     <string name="tp_close">बंद करा</string>
     <string name="tp_chip_desc">%1$s. डिव्हाइस निवडण्यासाठी टॅप करा</string>
     <string name="tp_controlling">%1$s नियंत्रित करत आहे</string>
