@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 fn id(name: &str, plat: &str) -> Identity {
-    Identity { id: format!("{name}-id"), name: name.into(), plat: plat.into(), app: "3.3.0".into(), caps: vec!["clip".into()] }
+    Identity { id: format!("{name}-id"), name: name.into(), plat: plat.into(), app: "3.3.0".into(), caps: vec!["clip".into()], screen: None }
 }
 
 async fn start() -> (u16, mpsc::UnboundedReceiver<Event>, Sessions, Arc<Mutex<Store>>, tempfile::TempDir) {

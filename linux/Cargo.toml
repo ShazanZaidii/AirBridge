@@ -46,4 +46,6 @@ tempfile = "3"
 slint = { version = "1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility"] }
 slint-build = "1"
 qrcode = { version = "0.14", default-features = false }
+x11rb = { version = "0.13", features = ["xtest", "randr"] }
+ashpd = { version = "0.10", default-features = false, features = ["tokio"] }
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }

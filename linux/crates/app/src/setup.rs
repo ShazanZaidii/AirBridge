@@ -12,6 +12,8 @@ pub const SLIDES: [(&str, &str); 4] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepKind {
     Firewall,
+    /// Wayland: the desktop's permission for remote input (RemoteDesktop portal).
+    Control,
     Autostart,
 }
 
@@ -24,8 +26,9 @@ pub struct Step {
     pub action: &'static str,
 }
 
-/// The steps that apply to this computer: the firewall only when one is installed.
-pub fn steps(has_firewall: bool) -> Vec<Step> {
+/// The steps that apply to this computer: the firewall only when one is installed, control only on Wayland
+/// (X11 needs no permission).
+pub fn steps(has_firewall: bool, wayland: bool) -> Vec<Step> {
     let mut v = Vec::new();
     if has_firewall {
         v.push(Step {
@@ -34,6 +37,15 @@ pub fn steps(has_firewall: bool) -> Vec<Step> {
             why: "Lets your phone and other computers find this computer and connect to it.",
             without: "Devices on this network can't reach this computer.",
             action: "Allow AirBridge",
+        });
+    }
+    if wayland {
+        v.push(Step {
+            kind: StepKind::Control,
+            title: "Let your devices control this computer",
+            why: "Your Mac, PC or phone can move the pointer and type here, from its own keyboard and mouse or as a trackpad. Your desktop asks once.",
+            without: "Other devices see this computer but can't control it.",
+            action: "Allow",
         });
     }
     v.push(Step {
@@ -103,7 +115,7 @@ mod tests {
 
     #[test]
     fn walks_slides_steps_then_pairing() {
-        let mut g = Guide::new(steps(true).len());
+        let mut g = Guide::new(steps(true, false).len());
         assert_eq!(g.page(), Page::Slide(0));
         assert_eq!(g.next_label(), "Next");
         for _ in 0..3 {
@@ -126,7 +138,8 @@ mod tests {
 
     #[test]
     fn skip_intro_and_no_firewall() {
-        let s = steps(false);
+        assert_eq!(steps(true, true).iter().map(|s| s.kind).collect::<Vec<_>>(), vec![StepKind::Firewall, StepKind::Control, StepKind::Autostart]);
+        let s = steps(false, false);
         assert_eq!(s.len(), 1);
         assert_eq!(s[0].kind, StepKind::Autostart);
         let mut g = Guide::new(s.len());

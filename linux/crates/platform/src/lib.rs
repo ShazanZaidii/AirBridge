@@ -5,7 +5,9 @@
 //! - [`clipboard`]: read and write text on Wayland (data-control) and X11, polled for changes
 //! - [`autostart`]: start at login (freedesktop autostart)
 //! - [`firewall`]: open AirBridge's ports in firewalld or ufw through polkit
+//! - [`input`]: injecting pointer and keyboard input (XTest on X11, the RemoteDesktop portal on Wayland)
 
 pub mod autostart;
 pub mod clipboard;
 pub mod firewall;
+pub mod input;

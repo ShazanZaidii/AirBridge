@@ -6,6 +6,7 @@
 //! - `--addr <ip>`: the address to put in the pairing link (else devices find this one over mDNS).
 
 mod clip;
+mod control;
 mod service;
 mod settings;
 mod setup;
@@ -37,6 +38,7 @@ fn headless(addr: Option<String>) {
         }
         Notice::Ready { name, plat, .. } => println!("Connected: {name} ({plat})"),
         Notice::Closed { id, unpaired } => println!("{id} {}", if unpaired { "unpaired" } else { "disconnected" }),
+        Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } => {}
     };
     if let Err(e) = rt.block_on(service::run(addr, notify, rx)) {

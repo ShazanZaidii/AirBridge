@@ -10,8 +10,8 @@ notifications and the tray use the freedesktop D-Bus standards, and releases shi
 | `crates/crypto` | The handshake math (pairing keys, digits, MACs, session keys) and the encrypted channel (§3). |
 | `crates/session` | The handshake itself (hello, QR and confirm pairing, auth) as a pure state machine. |
 | `crates/net` | Sockets and files: the WebSocket host (ports 47632–47641, `/v2`), the encrypted session with pings, mDNS, paired devices in `~/.config/airbridge` (0600). |
-| `crates/features` | What each feature decides, pure and tested: clipboard sync (new copies, echo suppression, limits). |
-| `crates/platform` | This desktop's services behind small types: the clipboard (Wayland data-control, X11), start at login (freedesktop autostart), the firewall (firewalld or ufw through polkit). |
+| `crates/features` | What each feature decides, pure and tested: clipboard sync (new copies, echo suppression, limits), being controlled (the lease, edges, held keys), HID to Linux key codes. |
+| `crates/platform` | This desktop's services behind small types: the clipboard (Wayland data-control, X11), start at login (freedesktop autostart), the firewall (firewalld or ufw through polkit), input injection (XTest on X11, the RemoteDesktop portal on Wayland). |
 | `crates/app` | The program: the service (`src/service.rs`), what the window shows as tested plain data (`src/state.rs`), the Slint windows (`ui/`: the shared glass theme, the main window, the first-run guide; `src/ui`), the guide as tested plain data (`src/setup.rs`). `airbridge --headless` runs without a window. |
 
 Tests: `cargo test` in this folder. Each crate has unit tests next to its code and cross-platform checks in `tests/`
