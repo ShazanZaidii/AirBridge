@@ -153,7 +153,8 @@ final class MirrorWindow: NSWindow {
         window.backgroundColor = .clear
         window.hasShadow = true
         window.title = "\(peer.name)"
-        window.collectionBehavior = [.fullScreenNone, .managed]
+        // A computer's screen goes truly full screen, like any Mac app; a phone's maximises to its own shape.
+        window.collectionBehavior = computer ? [.fullScreenPrimary, .managed] : [.fullScreenNone, .managed]
         window.contentView = root
         window.delegate = self
         window.minSize = NSSize(width: 200, height: 260) // the bar's seven buttons fit down to here
@@ -388,6 +389,7 @@ final class MirrorWindow: NSWindow {
 
     /// Maximise: as large as the screen allows at the phone's (or computer's) proportions, centred. Again: back to before.
     private func toggleMaximize() {
+        if root.computer { window.toggleFullScreen(nil); return }
         if let back = restoreFrame {
             restoreFrame = nil
             root.bar.setMaximized(false)
@@ -435,7 +437,28 @@ final class MirrorWindow: NSWindow {
 
     // MARK: NSWindowDelegate
 
+    // MARK: full screen (a computer's screen)
+
+    private var inFullScreen = false
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        inFullScreen = true
+        root.bar.setMaximized(true)
+        root.fullScreen = true
+        root.edgeToEdge = true
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        inFullScreen = false
+        root.bar.setMaximized(false)
+        root.fullScreen = false
+        root.edgeToEdge = false
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification)) }
+
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        if inFullScreen || sender.styleMask.contains(.fullScreen) { return frameSize }
         // Resized by hand while maximised: that size is the new normal.
         if sender.inLiveResize, restoreFrame != nil { restoreFrame = nil; root.bar.setMaximized(false); root.edgeToEdge = false }
         // Keep the phone's aspect: the bar strip above it has a fixed height (none while edge to edge).
@@ -497,6 +520,10 @@ final class MirrorRootView: NSView {
     private var hideWork: DispatchWorkItem?
     /// Maximised: the picture takes the whole window and the bar floats over its top, showing only near the top edge.
     var edgeToEdge = false { didSet { layoutScreen(); updateBar(animated: true) } }
+    /// macOS full screen (a computer's screen): the picture at its own shape, centred on black, square corners.
+    var fullScreen = false {
+        didSet { layer?.backgroundColor = fullScreen ? NSColor.black.cgColor : .clear; layoutScreen() }
+    }
     /// How close to the top (points) the pointer has to be for the bar while edge to edge.
     private static let barZone: CGFloat = 64
 
@@ -527,10 +554,20 @@ final class MirrorRootView: NSView {
 
     func layoutScreen() {
         let top = edgeToEdge ? 0 : PhoneMirrorWindowController.barHeight + PhoneMirrorWindowController.gap
-        bar.frame = NSRect(x: 0, y: edgeToEdge ? 6 : 0, width: bounds.width, height: PhoneMirrorWindowController.barHeight)
+        // Full screen: the menu bar slides down over the top edge, so the bar shows just below it.
+        let barY: CGFloat = fullScreen ? (NSApp.mainMenu?.menuBarHeight ?? 24) + 6 : edgeToEdge ? 6 : 0
+        bar.frame = NSRect(x: 0, y: barY, width: bounds.width, height: PhoneMirrorWindowController.barHeight)
         screen.frame = NSRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
-        overlay.frame = screen.bounds
         let s = model.state
+        if fullScreen, s.streamW > 0, s.streamH > 0 {
+            // The screen's shape rarely matches the other computer's: fit the picture, so a touch maps where it lands.
+            let a = CGFloat(s.streamW) / CGFloat(s.streamH)
+            var w = bounds.width, h = w / a
+            if h > bounds.height { h = bounds.height; w = h * a }
+            screen.frame = NSRect(x: ((bounds.width - w) / 2).rounded(), y: ((bounds.height - h) / 2).rounded(), width: w.rounded(), height: h.rounded())
+        }
+        overlay.frame = screen.bounds
+        if fullScreen { screen.setCorner(0); window?.invalidateShadow(); return }
         let short = min(screen.bounds.width, screen.bounds.height)
         let dispShort = CGFloat(min(s.displayW, s.displayH))
         let r = computer ? MirrorGeometry.computerCorner
@@ -560,7 +597,9 @@ final class MirrorRootView: NSView {
         if near != hovering { hovering = near; updateBar(animated: true) }
     }
 
-    private func nearTop(_ e: NSEvent) -> Bool { convert(e.locationInWindow, from: nil).y < Self.barZone }
+    private func nearTop(_ e: NSEvent) -> Bool {
+        convert(e.locationInWindow, from: nil).y < Self.barZone + (fullScreen ? (NSApp.mainMenu?.menuBarHeight ?? 24) : 0)
+    }
     override func mouseExited(with event: NSEvent) { hovering = false; updateBar(animated: true) }
 
     /// The bar shows while the pointer is over the window, and always while there is no picture.
