@@ -194,6 +194,24 @@ class AirWebServer(initialToken: String, private val host: Host, private val lim
         if (c != null) synchronized(logLock) { gotBy.getOrPut(c) { HashSet() }.add(id) }
     }
 
+    /**
+     * Each browser's file downloads, timed: id -> [bytes sent, start ms, end ms (0 while it runs)]. The page shows the
+     * live speed from it while a download runs and how long it took (and the average speed) once it's done.
+     */
+    private val timedBy = HashMap<String, LinkedHashMap<Int, LongArray>>()
+
+    private fun startTiming(c: String?, id: Int): LongArray? {
+        if (c == null) return null
+        val t = longArrayOf(0, System.currentTimeMillis(), 0)
+        synchronized(logLock) {
+            val m = timedBy.getOrPut(c) { LinkedHashMap() }
+            m.remove(id); m[id] = t
+            while (m.size > 64) m.remove(m.keys.first())
+            while (timedBy.size > limits.maxDownloadLogs) timedBy.remove(timedBy.keys.first())
+        }
+        return t
+    }
+
     private fun markActive(c: String?, id: Int, delta: Int) {
         if (c == null) return
         synchronized(logLock) {
@@ -525,10 +543,20 @@ class AirWebServer(initialToken: String, private val host: Host, private val lim
         // What this browser has received in full (and is receiving now), so the page can grey those files out.
         val got: List<Int>
         val act: List<Int>
+        val timed = StringBuilder()
         if (c == null) { got = emptyList(); act = emptyList() } else synchronized(logLock) {
             val ids = pool.mapTo(HashSet()) { it.id }
             got = gotBy[c]?.also { it.retainAll(ids) }?.sorted().orEmpty()
             act = activeBy[c]?.keys?.filter { it in ids }?.sorted().orEmpty()
+            // "dl": {"id":[bytes, ms so far or in all, 1 when done]} for this browser's downloads of files still shared.
+            val now = System.currentTimeMillis()
+            timedBy[c]?.forEach { (id, t) ->
+                if (id !in ids) return@forEach
+                if (timed.isNotEmpty()) timed.append(',')
+                val done = t[2] > 0
+                timed.append('"').append(id).append("\":[").append(t[0]).append(',').append((if (done) t[2] else now) - t[1])
+                    .append(',').append(if (done) 1 else 0).append(']')
+            }
         }
         val sb = StringBuilder(256 + if (same) 0 else pool.size * 120)
         sb.append("{\"name\":").append(AirWebHttp.jsonString(host.deviceName()))
@@ -540,6 +568,7 @@ class AirWebServer(initialToken: String, private val host: Host, private val lim
             .append(",\"v\":\"").append(sig).append('"')
             .append(",\"gn\":").append(got.size)
             .append(",\"act\":[").append(act.joinToString(",")).append(']')
+            .append(",\"dl\":{").append(timed).append('}')
             .append(",\"count\":").append(peers.size)
             .append(",\"peers\":[")
         // With a big crowd only some names are listed; the asking page is always among them (it marks itself "you").
@@ -595,6 +624,7 @@ class AirWebServer(initialToken: String, private val host: Host, private val lim
         if (!acquireSlot(conn)) { busy(out); return }
         val client = AirWebHttp.cleanClientId(req.query["c"])
         markActive(client, f.id, 1)
+        val timing = startTiming(client, f.id)
         try {
             val stream: InputStream? = try { host.open(f) } catch (_: Exception) { null }
             if (stream == null) { simple(out, 410, "Gone"); return } // the sharing app took its grant back
@@ -612,10 +642,14 @@ class AirWebServer(initialToken: String, private val host: Host, private val lim
                     if (k <= 0) break
                     out.write(buf, 0, k)
                     sent += k
+                    timing?.set(0, sent)
                     conn.touch()
                 }
                 out.flush()
-                if (f.size < 0 || sent == f.size) { markGot(client, f.id); try { host.onDownloaded(f) } catch (_: Throwable) {} }
+                if (f.size < 0 || sent == f.size) {
+                    timing?.set(2, System.currentTimeMillis())
+                    markGot(client, f.id); try { host.onDownloaded(f) } catch (_: Throwable) {}
+                }
             }
         } finally {
             markActive(client, f.id, -1)

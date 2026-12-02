@@ -324,6 +324,22 @@
     do { n = n / 1024; i++; } while (n >= 1024 && i < u.length - 1);
     return (n < 10 ? n.toFixed(1) : Math.round(n)) + " " + u[i];
   }
+  // "62 MB/s": bytes over milliseconds.
+  function rate(bytes, ms) {
+    if (!(ms > 0) || !(bytes > 0)) return "";
+    return size(bytes * 1000 / ms) + "/s";
+  }
+  // "4.2 s", "22 s", "1 min 5 s", "2 min", "1 h 2 min": how long it took, like the apps' transfer cards.
+  function took(ms) {
+    var s = ms / 1000;
+    if (s < 10) return Math.max(0.1, s).toFixed(1) + " s";
+    s = Math.round(s);
+    if (s < 60) return s + " s";
+    var m = Math.floor(s / 60), r = s % 60;
+    if (m < 60) return r ? m + " min " + r + " s" : m + " min";
+    var h = Math.floor(m / 60), mm = m % 60;
+    return mm ? h + " h " + mm + " min" : h + " h";
+  }
 
   // "Now", "10 sec ago", "1 min ago", "2 hr ago", then the date. Times are local-clock ms.
   var skew = 0; // host clock minus this device's clock
@@ -415,6 +431,9 @@
   var rows = {};         // id -> {li, name, sub, btn, btnText, cb, f, own}
   var sel = {};          // id -> true: ticked (only while selecting)
   var got = {};          // id -> true: this browser has downloaded it in full (the host tells us)
+  var dl = {};           // id -> [bytes, ms, done]: the host's timing of this browser's downloads
+  var dlSeen = {};       // id -> [bytes, time]: the previous reading, for the live speed
+  var dlSpeed = {};      // id -> "52 MB/s" between the last two readings
   var act = {};          // id -> true: being sent to this browser right now
   var gotCount = 0;      // the host's count of "got", sent back so it only resends the list when it changed
   var lastList = "";
@@ -461,6 +480,17 @@
     r.btn.title = isGot ? "Download again" : "Download";
     var pre = (f.size >= 0 ? size(f.size) + " · " : "") + (f.by ? "From " + f.by : "From " + host) + " · ";
     var suffix = isAct ? " · Downloading…" : (isGot ? " · Downloaded" : "");
+    // The host times each download (dl): live speed while it runs, time taken and average speed once done.
+    var d = dl[f.id];
+    if (isAct && d && !d[2]) {
+      var pct = f.size > 0 ? Math.min(99, Math.floor(d[0] * 100 / f.size)) + "% · " : "";
+      var sp = dlSpeed[f.id] || rate(d[0], d[1]);
+      suffix = " · Downloading · " + pct + (sp || "…");
+      if (!sp) suffix = suffix.replace(/ · …$/, "…");
+    } else if (isGot && d && d[2]) {
+      var avg = rate(d[0], d[1]);
+      suffix = " · Downloaded · " + took(d[1]) + (avg ? " · " + avg : "");
+    }
     if (f.added > 0) timed(r.sub, pre, f.added - skew, suffix);
     else { r.sub.removeAttribute("data-t"); r.sub.textContent = pre.replace(/ · $/, "") + suffix; }
     r.cb.checked = !!sel[f.id];
@@ -678,7 +708,11 @@
     }
     var total = batch.list.length;
     if (batch.next >= total && Object.keys(batch.flight).length === 0) {
-      endBatch(batch.skipped ? batch.done + " of " + total + " downloaded; " + batch.skipped + " weren't started by your browser." : "All " + total + " files downloaded.");
+      var ms = Date.now() - batch.at;
+      var bytes = batch.list.reduce(function (sum, f) { return sum + (f && f.size > 0 ? f.size : 0); }, 0);
+      var avg = batch.skipped ? "" : rate(bytes, ms);
+      endBatch(batch.skipped ? batch.done + " of " + total + " downloaded; " + batch.skipped + " weren't started by your browser."
+        : "All " + total + " files downloaded · " + took(ms) + (avg ? " · " + avg : "") + ".");
       return;
     }
     say("Downloading " + Math.min(batch.done + inFlight, total) + " of " + total + "…");
@@ -718,6 +752,16 @@
           if (s.got) { got = {}; for (var gi = 0; gi < s.got.length; gi++) got[s.got[gi]] = true; }
           if (typeof s.gn === "number") gotCount = s.gn;
           act = {}; if (s.act) for (var ai = 0; ai < s.act.length; ai++) act[s.act[ai]] = true;
+          if (s.dl) {
+            var nowT = Date.now(), di;
+            for (di in s.dl) {
+              var cur = s.dl[di], prev = dlSeen[di];
+              if (!cur[2] && prev && cur[0] >= prev[0] && nowT > prev[1]) dlSpeed[di] = rate(cur[0] - prev[0], nowT - prev[1]);
+              if (cur[2]) delete dlSpeed[di];
+              dlSeen[di] = [cur[0], nowT];
+            }
+            dl = s.dl;
+          }
           applyStates();
           pumpBatch();
           watchZip();
@@ -725,7 +769,8 @@
           if (offline || $("status").className !== "status") setStatus(statusBase, false);
           offline = false;
         } catch (e) {}
-        schedule(batch || zipWatch ? 800 : (document.hidden ? pollMs * 3 : pollMs));
+        // Faster while something downloads, so its speed and progress keep up.
+        schedule(batch || zipWatch ? 800 : (Object.keys(act).length ? 1000 : (document.hidden ? pollMs * 3 : pollMs)));
       } else if (x.status === 403) {
         setStatus("This link has stopped working. Scan the new code on " + host + ".", true);
         schedule(10000);
@@ -838,19 +883,26 @@
     job.sub.textContent = "Sending · 0%";
     var x = new XMLHttpRequest();
     var loaded = 0;
+    var t0 = Date.now(), recent = [[t0, 0]]; // [time, bytes] over the last couple of seconds, for the live speed
     x.open("POST", api("/u") + "&n=" + encodeURIComponent(f.name) + who(), true);
     x.setRequestHeader("Content-Type", f.type || "application/octet-stream");
     if (x.upload) {
       x.upload.onprogress = function (e) {
         loaded = e.loaded;
         if (!e.lengthComputable || !e.total) return;
-        var pct = Math.floor(e.loaded * 100 / e.total);
+        var pct = Math.floor(e.loaded * 100 / e.total), now = Date.now();
+        recent.push([now, e.loaded]);
+        while (recent.length > 2 && now - recent[0][0] > 2000) recent.shift();
+        var speed = rate(e.loaded - recent[0][1], now - recent[0][0]);
         job.fill.style.width = pct + "%";
-        job.sub.textContent = "Sending · " + pct + "% of " + size(e.total);
+        job.sub.textContent = "Sending · " + pct + "% of " + size(e.total) + (speed ? " · " + speed : "");
       };
     }
     x.onload = function () {
-      if (x.status === 200) finish(job, true, "Sent · " + size(f.size));
+      if (x.status === 200) {
+        var ms = Date.now() - t0, avg = rate(f.size, ms);
+        finish(job, true, "Sent · " + size(f.size) + " · " + took(ms) + (avg ? " · " + avg : ""));
+      }
       else if (x.status === 503) retryLater(job, "Waiting for a turn");
       else if (x.status === 507) {
         var full = /"error":"full"/.test(x.responseText);
