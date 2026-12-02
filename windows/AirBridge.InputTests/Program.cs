@@ -395,7 +395,7 @@ internal static class Program
         var acks = new MirrorAckPolicy();
         int n = 0;
         for (int i = 0; i < 30; i++) if (acks.OnFrame(1000 + i)) n++; // 30 frames within 30 ms
-        Check(n == 4, $"acks: first frame + every 10th ({n})");
+        Check(n == 30, $"acks: every frame ({n})");
         Check(acks.OnFrame(1600), "ack after 500 ms gap");
 
         var p = PhoneMirrorGeometry.Normalize(100, 300, 400, 900);

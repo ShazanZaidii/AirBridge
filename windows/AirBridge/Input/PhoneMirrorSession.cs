@@ -51,7 +51,7 @@ namespace AirBridge.Input
             {
                 ["t"] = "mirror_start",
                 ["codecs"] = new JsonArray("h264", "hevc"),
-                ["maxW"] = maxSide, ["maxH"] = maxSide, ["fps"] = 60, ["bitrate"] = 12_000_000,
+                ["maxW"] = maxSide, ["maxH"] = maxSide, ["fps"] = 60, ["bitrate"] = 30_000_000, ["ackEvery"] = MirrorAckPolicy.Every,
             });
         }
 
