@@ -1,0 +1,29 @@
+# AirBridge for Linux. One workspace, one crate per concern:
+#   airbridge-protocol  wire format: constants, frames, names, pairing links (pure, no I/O)
+#   airbridge-crypto    handshake math and the encrypted channel (protocol.md §3)
+# Each crate keeps its unit tests next to the code and its cross-platform checks in tests/.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "3.3.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+repository = "https://github.com/ShazanZaidii/AirBridge"
+rust-version = "1.85"
+
+[workspace.dependencies]
+airbridge-protocol = { path = "crates/airbridge-protocol" }
+airbridge-crypto = { path = "crates/airbridge-crypto" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+thiserror = "2"
+p256 = { version = "0.13", features = ["ecdh"] }
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+aes-gcm = "0.10"
+rand = "0.8"
+hex = "0.4"
