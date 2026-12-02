@@ -1,0 +1,200 @@
+//! Showing another device's screen here (this computer as `mirror_sink`, protocol.md §8.7): the request, the frames
+//! that arrive, the acks, and what the window shows (waiting, streaming, stopped and why). Pure; the app decodes and
+//! draws.
+
+use protocol::message::{msg, Read};
+use serde_json::Value;
+
+use crate::mirror::{FLAG_KEY, KIND_VIDEO};
+
+/// `mirror_start` for a window of `max_w × max_h` pixels: H.264, 60 fps, an ack for every frame (so the source keeps
+/// the picture live on a slow link).
+pub fn start(max_w: u32, max_h: u32) -> Value {
+    msg("mirror_start")
+        .value("codecs", serde_json::json!(["h264"]))
+        .num("maxW", max_w)
+        .num("maxH", max_h)
+        .num("fps", 60)
+        .num("bitrate", 12_000_000)
+        .num("ackEvery", 1)
+        .build()
+}
+
+pub fn ack(pts: u64) -> Value {
+    msg("mirror_ack").num("pts", pts).build()
+}
+
+pub fn want_key() -> Value {
+    msg("mirror_key").build()
+}
+
+pub fn stop() -> Value {
+    msg("mirror_stop").build()
+}
+
+/// One video frame from the source.
+#[derive(Debug, PartialEq)]
+pub struct Frame<'a> {
+    pub pts: u64,
+    pub key: bool,
+    pub annex_b: &'a [u8],
+}
+
+pub fn parse_frame(f: &[u8]) -> Option<Frame<'_>> {
+    if f.len() < 10 || f[0] != KIND_VIDEO {
+        return None;
+    }
+    let pts = u64::from_be_bytes(f[1..9].try_into().ok()?);
+    Some(Frame { pts, key: f[9] & FLAG_KEY != 0, annex_b: &f[10..] })
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Phase {
+    Connecting,
+    /// The phone is asking its user (`mirror_wait`).
+    Waiting,
+    Streaming,
+    Stopped(String),
+}
+
+/// What the viewer window shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct View {
+    pub phase: Phase,
+    /// Stream size and the source's screen in pixels.
+    pub w: u32,
+    pub h: u32,
+    pub display_w: u32,
+    pub display_h: u32,
+    /// `mirror_state` (phones): takes input, can type, is locked. Computers take input from the start.
+    pub control: bool,
+    pub typing: bool,
+    pub locked: bool,
+    /// `mirror_cursor`: the source's cursor shape, for this computer's own pointer over the picture.
+    pub cursor: String,
+}
+
+impl View {
+    pub fn new(computer: bool) -> View {
+        View { phase: Phase::Connecting, w: 0, h: 0, display_w: 0, display_h: 0, control: computer, typing: computer, locked: false, cursor: "arrow".into() }
+    }
+
+    /// A message from the source. `device` names it in messages ("the phone" or a computer's name).
+    pub fn apply(&mut self, m: &Value, device: &str) {
+        match m.t() {
+            Some("mirror_wait") => self.phase = Phase::Waiting,
+            Some("mirror_info") => {
+                let (w, h) = (m.u("w").unwrap_or(0) as u32, m.u("h").unwrap_or(0) as u32);
+                if w == 0 || h == 0 {
+                    return;
+                }
+                self.w = w;
+                self.h = h;
+                let d = m.get("display");
+                self.display_w = d.and_then(|d| d.u("w")).map_or(w, |v| v as u32);
+                self.display_h = d.and_then(|d| d.u("h")).map_or(h, |v| v as u32);
+                self.phase = Phase::Streaming;
+            }
+            Some("mirror_state") => {
+                if let Some(v) = m.b("control") {
+                    self.control = v;
+                }
+                if let Some(v) = m.b("typing") {
+                    self.typing = v;
+                }
+                if let Some(v) = m.b("locked") {
+                    self.locked = v;
+                }
+            }
+            Some("mirror_cursor") => {
+                if let Some(s) = m.s("shape").filter(|s| s.len() <= 32) {
+                    self.cursor = s.into();
+                }
+            }
+            Some("mirror_stop") => {
+                if !matches!(self.phase, Phase::Stopped(_)) {
+                    self.phase = Phase::Stopped(stop_text(m.s("reason"), device));
+                }
+            }
+            Some("error") if m.s("code").is_some_and(|c| c.starts_with("mirror_")) => {
+                self.phase = Phase::Stopped(error_text(m.s("code").unwrap_or(""), m.s("reason"), device));
+            }
+            _ => {}
+        }
+    }
+
+    /// The session ended.
+    pub fn gone(&mut self, device: &str) {
+        self.phase = Phase::Stopped(format!("{} disconnected", cap(device)));
+    }
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+fn stop_text(reason: Option<&str>, device: &str) -> String {
+    match reason {
+        Some("user") => format!("Stopped on {device}"),
+        Some("locked") => format!("{} is locked", cap(device)),
+        Some("replaced") => format!("Another computer is showing {device}"),
+        Some("no ack") => "The connection was too slow".into(),
+        _ => "Stopped".into(),
+    }
+}
+
+fn error_text(code: &str, reason: Option<&str>, device: &str) -> String {
+    match code {
+        "mirror_permission" if reason == Some("timeout") => format!("Nobody allowed it on {device}"),
+        "mirror_permission" => format!("Not allowed on {device}"),
+        "mirror_codec" => format!("{} can't encode video for this computer", cap(device)),
+        _ => format!("{} stopped sharing its screen", cap(device)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn frames_parse() {
+        let f = crate::mirror::frame(123_456, true, &[0, 0, 0, 1, 0x67]);
+        assert_eq!(parse_frame(&f), Some(Frame { pts: 123_456, key: true, annex_b: &[0, 0, 0, 1, 0x67] }));
+        assert_eq!(parse_frame(&[0x02, 0, 0]), None);
+    }
+
+    #[test]
+    fn a_phone_session() {
+        let mut v = View::new(false);
+        assert!(!v.control, "a phone says whether it takes input");
+        v.apply(&json!({"t":"mirror_wait","reason":"consent"}), "the phone");
+        assert_eq!(v.phase, Phase::Waiting);
+        v.apply(&json!({"t":"mirror_info","codec":"h264","w":1080,"h":2400,"display":{"w":1080,"h":2400}}), "the phone");
+        assert_eq!((v.phase.clone(), v.w, v.display_h), (Phase::Streaming, 1080, 2400));
+        v.apply(&json!({"t":"mirror_state","control":true,"locked":false}), "the phone");
+        assert!(v.control);
+        v.apply(&json!({"t":"mirror_stop","reason":"locked"}), "the phone");
+        assert_eq!(v.phase, Phase::Stopped("The phone is locked".into()));
+    }
+
+    #[test]
+    fn a_computer_session_names_it() {
+        let mut v = View::new(true);
+        assert!(v.control);
+        v.apply(&json!({"t":"mirror_cursor","shape":"text"}), "Office PC");
+        assert_eq!(v.cursor, "text");
+        v.apply(&json!({"t":"error","code":"mirror_permission"}), "Office PC");
+        assert_eq!(v.phase, Phase::Stopped("Not allowed on Office PC".into()));
+        let mut w = View::new(true);
+        w.gone("Office PC");
+        assert_eq!(w.phase, Phase::Stopped("Office PC disconnected".into()));
+    }
+
+    #[test]
+    fn requests() {
+        assert_eq!(start(1920, 1080).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":12000000,"ackEvery":1}"#);
+        assert_eq!(ack(5).to_string(), r#"{"t":"mirror_ack","pts":5}"#);
+    }
+}
