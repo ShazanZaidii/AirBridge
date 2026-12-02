@@ -54,6 +54,10 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
     if injector.is_some() || platform::input::portal_possible() {
         caps.push(caps::CTL_TARGET.into());
     }
+    // §8.7: share this screen with mirror sinks, when it can be grabbed here.
+    if crate::mirror::available() {
+        caps.push(caps::MIRROR_SOURCE.into());
+    }
     let screen = injector.as_ref().and_then(|i| i.screen()).map(|(w, h)| (w as u32, h as u32));
     let me = Identity {
         id: store.me.id.clone(),
@@ -80,6 +84,8 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
     tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
     let (to_control, control_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx));
+    let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
 
     // §5: local copies go to every ready session that takes clipboard text.
     let (clip_out, mut clip_rx) = mpsc::unbounded_channel();
@@ -108,6 +114,13 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::mirror::is_mirror) => {
+                        // §8.7: only a peer that said it shows screens may start one.
+                        let sink = peer_caps.lock().unwrap().get(&peer).is_some_and(|c| c.iter().any(|x| x == caps::MIRROR_SINK));
+                        if sink {
+                            let _ = to_mirror.send(crate::mirror::ToMirror::Message { peer, msg });
+                        }
+                    }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::control::is_control) => {
                         let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
                         let _ = to_control.send(crate::control::ToControl::Message { peer, name, msg });
@@ -116,6 +129,7 @@ pub async fn run(addr: Option<String>, notify: impl Fn(Notice) + Send + Sync + '
                     Event::Closed { peer, unpaired } => {
                         peer_caps.lock().unwrap().remove(&peer);
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
+                        let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
                 }
