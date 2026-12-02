@@ -266,6 +266,8 @@ namespace AirBridge
         private void Apply(PhoneMirrorState s)
         {
             bool controlWas = CanControl;
+            // A computer's screen: its own name where the messages say "the phone".
+            if (PhoneMirrorHub.IsComputer(_peer) && s.StopText is string st) s = s with { StopText = PhoneMirrorReducer.Wording(st, _peer.Name) };
             _state = s;
             if (CanControl != controlWas && PhoneMirrorHub.IsComputer(_peer)) UpdateCapture();
             if (s.DisplayW > 0 && s.DisplayH > 0)
