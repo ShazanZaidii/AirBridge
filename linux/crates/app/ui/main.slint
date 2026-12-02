@@ -61,8 +61,13 @@ component DeviceLine inherits Rectangle {
 export component MainWindow inherits Window {
     title: "AirBridge";
     icon: @image-url("../assets/icon-256.png");
+    /// Opened from the tray icon like a menu bar app's panel: no title bar, closes when you click elsewhere or press Esc.
+    in property <bool> panel: false;
+    no-frame: panel;
+    callback dismiss();
     preferred-width: 440px;
-    preferred-height: 680px;
+    // The panel is as tall as what it shows (no dead space); the window keeps a roomy default.
+    preferred-height: panel ? body.preferred-height : 680px;
     min-width: 360px;
     min-height: 480px;
     default-font-family: "Inter, Cantarell, Noto Sans, Ubuntu, sans-serif";
@@ -94,8 +99,19 @@ export component MainWindow inherits Window {
     in property <bool> setup-needed: true;
 
     Backdrop { }
+    // Esc closes the panel (Settings handles its own Esc first: back to the devices).
+    esc := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape && root.panel) { root.dismiss(); return accept; }
+            reject
+        }
+    }
+    /// Keyboard focus to the panel (so Esc closes it) each time it opens.
+    public function focus-keys() { esc.focus(); }
+    // The panel's edge, as the other apps' panels have.
+    if panel: Rectangle { border-width: 1px; border-color: Ink.hairline; }
 
-    VerticalLayout {
+    body := VerticalLayout {
         padding: 20px;
         spacing: 16px;
         alignment: start;

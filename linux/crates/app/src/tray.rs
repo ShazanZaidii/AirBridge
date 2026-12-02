@@ -7,21 +7,15 @@ use std::sync::Arc;
 use ksni::blocking::TrayMethods;
 use ksni::menu::StandardItem;
 
-use slint::ComponentHandle;
-
 use crate::ui::MainWindow;
 
 struct AirTray {
     window: slint::Weak<MainWindow>,
 }
 
+/// Opens AirBridge (the tray's menu, a second start): the panel, or the window without a tray.
 pub fn show(window: &slint::Weak<MainWindow>) {
-    let _ = window.upgrade_in_event_loop(|w| {
-        let _ = w.show();
-        w.window().set_minimized(false);
-        // On X11 only the window manager can un-minimise it or bring it in front.
-        platform::window::activate_own("AirBridge");
-    });
+    let _ = window.upgrade_in_event_loop(|w| crate::ui::panel_show(&w, 0, 0));
 }
 
 impl ksni::Tray for AirTray {
@@ -34,8 +28,9 @@ impl ksni::Tray for AirTray {
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         [32, 64, 256].into_iter().map(icon).collect()
     }
-    fn activate(&mut self, _x: i32, _y: i32) {
-        show(&self.window);
+    // A click on the icon opens (or closes) the panel under it, like a menu bar app.
+    fn activate(&mut self, x: i32, y: i32) {
+        let _ = slint::invoke_from_event_loop(move || crate::ui::panel_toggle(x, y));
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         vec![
@@ -64,6 +59,7 @@ pub fn start(window: slint::Weak<MainWindow>) -> Arc<AtomicBool> {
             match (AirTray { window: window.clone() }).spawn() {
                 Ok(handle) => {
                     flag.store(true, Ordering::Relaxed);
+                    let _ = slint::invoke_from_event_loop(crate::ui::panel_mode);
                     std::mem::forget(handle); // lives as long as the app
                     return;
                 }
