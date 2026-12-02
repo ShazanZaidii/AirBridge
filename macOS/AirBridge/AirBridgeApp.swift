@@ -136,6 +136,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                let n = PhoneNotifCenter.shared.store.items.values.first(where: { $0.title == t }) {
                 PhoneNotifCenter.shared.openInMirror(n)
             }
+            // airbridge://debug/mirror_frame?to=ID&out=/path.txt — that mirror window's frame.
+            if url.path == "/mirror_frame", let to, let out = q.first(where: { $0.name == "out" })?.value {
+                try? (PhoneMirrorWindows.shared.debugFrame(to).map { NSStringFromRect($0) } ?? "none").write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            // airbridge://debug/mirror_max?to=ID — the maximise button of that phone's mirror window.
+            if url.path == "/mirror_max", let to { PhoneMirrorWindows.shared.debugMaximize(to) }
             // airbridge://debug/mirror_close?to=ID&out=/path.txt — close that phone's mirror window (writes its frame first).
             if url.path == "/mirror_close", let to {
                 if let out = q.first(where: { $0.name == "out" })?.value {
@@ -254,6 +260,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             }
             // airbridge://debug/airweb_close — closes only the window (AirWeb keeps running).
             if url.path == "/airweb_close" { AirWebWindow.shared.debugCloseWindow() }
+            // airbridge://debug/airweb_add?file=/path — offer that file in the open AirWeb session (test rigs).
+            if url.path == "/airweb_add", let f = q.first(where: { $0.name == "file" })?.value {
+                AirWebWindow.shared.session?.add([URL(fileURLWithPath: f)])
+            }
             // airbridge://debug/menu_snapshot?tab=phone — the menu panel with Settings open, drawn into ScreenTime/debug-menu.png.
             if url.path == "/menu_snapshot" {
                 if let tab = q.first(where: { $0.name == "tab" })?.value { UserDefaults.standard.set(tab, forKey: "MenuSettingsTab") }
