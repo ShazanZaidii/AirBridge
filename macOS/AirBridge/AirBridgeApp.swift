@@ -260,6 +260,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             }
             // airbridge://debug/airweb_close — closes only the window (AirWeb keeps running).
             if url.path == "/airweb_close" { AirWebWindow.shared.debugCloseWindow() }
+            // airbridge://debug/airweb_add?file=/path — offer that file in the open AirWeb session (test rigs).
+            if url.path == "/airweb_add", let f = q.first(where: { $0.name == "file" })?.value {
+                AirWebWindow.shared.session?.add([URL(fileURLWithPath: f)])
+            }
             // airbridge://debug/menu_snapshot?tab=phone — the menu panel with Settings open, drawn into ScreenTime/debug-menu.png.
             if url.path == "/menu_snapshot" {
                 if let tab = q.first(where: { $0.name == "tab" })?.value { UserDefaults.standard.set(tab, forKey: "MenuSettingsTab") }
