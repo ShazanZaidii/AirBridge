@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -444,14 +445,19 @@ class TrackpadActivity : ComponentActivity() {
                             ) {
                                 val aspect = mirrorInfo?.let { it.w.toFloat() / it.h } ?: (16f / 10f)
                                 if (maxWidth > maxHeight) {
-                                    // The picture is letterboxed left and right: the shortcuts fill those bands.
-                                    val gap = (maxWidth - maxHeight * aspect) / 2
-                                    val railW = gap.coerceIn(76.dp, 112.dp)
-                                    Row(Modifier.fillMaxSize()) {
+                                    // The picture is letterboxed left and right: the shortcuts fill those bands. It ends
+                                    // above Android's swipe-home strip, so its width comes from the height left above it.
+                                    val gesture = with(LocalDensity.current) { WindowInsets.mandatorySystemGestures.getBottom(this).toDp() }
+                                    val pictureH = maxHeight - (if (screenKeyboard) 0.dp else gesture)
+                                    // The rails sit right against the picture; any width left over goes to the outer
+                                    // (curved) edges, never to a black band between the rails and the picture.
+                                    val pictureW = minOf(pictureH * aspect, maxWidth - 64.dp * 2)
+                                    val railW = ((maxWidth - pictureW) / 2).coerceIn(64.dp, 112.dp)
+                                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
                                         ShortcutRail(left, railW, active != null, onShortcut, active = activeTiles)
                                         // Not into the strip Android keeps for its own swipe-home gesture: touches there
                                         // never reach the app (a dock at the bottom of the mirrored screen was untappable).
-                                        picture(Modifier.weight(1f).fillMaxHeight().then(if (screenKeyboard) Modifier else Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))))
+                                        picture(Modifier.width(pictureW).fillMaxHeight().then(if (screenKeyboard) Modifier else Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))))
                                         ShortcutRail(right, railW, active != null, onShortcut, active = activeTiles)
                                     }
                                 } else Column(Modifier.fillMaxSize()) {
@@ -678,7 +684,8 @@ class TrackpadActivity : ComponentActivity() {
         onClose: () -> Unit,
     ) {
         Row(
-            Modifier.fillMaxWidth().background(Tp.Background).then(modifier).height(Tp.BarHeight).padding(horizontal = 8.dp),
+            // Screen mode: a slimmer bar, so the mirrored picture gets the height.
+            Modifier.fillMaxWidth().background(Tp.Background).then(modifier).height(if (mode == Mode.Screen) Tp.BarHeightScreen else Tp.BarHeight).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
