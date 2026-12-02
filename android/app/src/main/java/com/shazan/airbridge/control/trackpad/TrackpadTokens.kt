@@ -41,6 +41,8 @@ internal object Tp {
     val BarHeightScreen = 44.dp
     /** Screen mode: kept free above the bottom edge, so a drag near it isn't taken as Android's swipe-home. */
     val SwipeMargin = 16.dp
+    /** Full screen: kept free below the top edge, where a touch can start the notification shade. */
+    val TopMargin = 10.dp
     val Radius = 12.dp
 }
 
