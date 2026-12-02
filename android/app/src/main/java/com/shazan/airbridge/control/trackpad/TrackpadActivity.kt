@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -448,12 +449,15 @@ class TrackpadActivity : ComponentActivity() {
                                     val railW = gap.coerceIn(76.dp, 112.dp)
                                     Row(Modifier.fillMaxSize()) {
                                         ShortcutRail(left, railW, active != null, onShortcut, active = activeTiles)
-                                        picture(Modifier.weight(1f).fillMaxHeight())
+                                        // Not into the strip Android keeps for its own swipe-home gesture: touches there
+                                        // never reach the app (a dock at the bottom of the mirrored screen was untappable).
+                                        picture(Modifier.weight(1f).fillMaxHeight().then(if (screenKeyboard) Modifier else Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))))
                                         ShortcutRail(right, railW, active != null, onShortcut, active = activeTiles)
                                     }
                                 } else Column(Modifier.fillMaxSize()) {
                                     picture(Modifier.fillMaxWidth().weight(1f))
-                                    ShortcutStrip(left + right, active != null, onShortcut, active = activeTiles)
+                                    ShortcutStrip(left + right, active != null, onShortcut, active = activeTiles,
+                                        modifier = Modifier.windowInsetsPadding(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)))
                                 }
                             }
                             if (screenKeyboard) KeyboardPanel(active, Modifier.fillMaxWidth().fillMaxHeight(0.5f), safeSides)
