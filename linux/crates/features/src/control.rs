@@ -96,11 +96,14 @@ pub struct Target {
     busy_told: Vec<(String, u64)>,
     /// Where and when the last click happened (for double-clicks).
     last_click: Option<((f64, f64), u64)>,
+    /// The pointer was last placed by a touch on the picture (`ptr_abs`), so `pos` is exactly where it is. Relative
+    /// motion (a trackpad) goes through the desktop's acceleration, so after it `pos` is only an estimate.
+    placed: bool,
 }
 
 impl Target {
     pub fn new(screen: Option<(f64, f64)>) -> Target {
-        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], busy_told: vec![], last_click: None }
+        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], busy_told: vec![], last_click: None, placed: false }
     }
 
     pub fn holder(&self) -> Option<&str> {
@@ -196,6 +199,7 @@ impl Target {
         match t {
             "ptr_move" => {
                 let (dx, dy) = (f("dx").unwrap_or(0.0), f("dy").unwrap_or(0.0));
+                self.placed = false;
                 let mut out = vec![Do::Inject(Input::Move { dx, dy })];
                 if let (Some((w, h)), Some(edge)) = (self.screen, self.lease.as_ref().and_then(|l| l.edge)) {
                     let (nx, ny) = (self.pos.0 + dx, self.pos.1 + dy);
@@ -222,6 +226,7 @@ impl Target {
             "ptr_abs" => match (self.screen, f("x"), f("y")) {
                 (Some((w, h)), Some(x), Some(y)) => {
                     self.pos = (x.clamp(0.0, 1.0) * (w - 1.0), y.clamp(0.0, 1.0) * (h - 1.0));
+                    self.placed = true;
                     vec![Do::Inject(Input::Warp { x: self.pos.0, y: self.pos.1 })]
                 }
                 _ => vec![],
@@ -244,8 +249,11 @@ impl Target {
             "ptr_click" => {
                 let Some(code) = keys::button(m.u("b").unwrap_or(0)) else { return vec![] };
                 let mut out = Vec::new();
-                // The second click of a double lands where the first did.
-                if m.u("n").unwrap_or(1) >= 2 {
+                // The second tap of a double on the picture lands where the first did. Only for touches on the picture:
+                // a trackpad double-tap doesn't move the pointer, and after relative motion `pos` isn't exact.
+                if !self.placed {
+                    self.last_click = None;
+                } else if m.u("n").unwrap_or(1) >= 2 {
                     if let Some((at, when)) = self.last_click {
                         let near = ((at.0 - self.pos.0).powi(2) + (at.1 - self.pos.1).powi(2)).sqrt() <= DOUBLE_PX;
                         if near && now.saturating_sub(when) <= DOUBLE_MS && self.screen.is_some() {
@@ -254,7 +262,9 @@ impl Target {
                         }
                     }
                 }
-                self.last_click = Some((self.pos, now));
+                if self.placed {
+                    self.last_click = Some((self.pos, now));
+                }
                 out.extend([
                     Do::Inject(Input::Pause { ms: SETTLE_MS }),
                     Do::Inject(Input::Button { code, down: true }),
@@ -358,6 +368,22 @@ mod tests {
         t.on_message("p", "P", &json!({"t":"ptr_abs","x":0.9,"y":0.9}), 300);
         let d = t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":2}), 310);
         assert!(!injects(&d).iter().any(|i| matches!(i, Input::Warp { .. })));
+    }
+
+    #[test]
+    fn a_trackpad_double_tap_stays_where_the_pointer_is() {
+        let mut t = Target::new(Some((1920.0, 1080.0)));
+        // The pointer was never placed by a touch (pos is 0,0): a double tap must not jump to the corner.
+        t.on_message("p", "P", &json!({"t":"ptr_move","dx":500,"dy":400}), 0);
+        t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":1}), 10);
+        let d = t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":2}), 200);
+        assert!(!injects(&d).iter().any(|i| matches!(i, Input::Warp { .. })), "no jump");
+        // A touch on the picture, then the trackpad moves on: the next double doesn't go back to the touch.
+        t.on_message("p", "P", &json!({"t":"ptr_abs","x":0.5,"y":0.5}), 300);
+        t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":1}), 300);
+        t.on_message("p", "P", &json!({"t":"ptr_move","dx":30,"dy":0}), 350);
+        let d = t.on_message("p", "P", &json!({"t":"ptr_click","b":0,"n":2}), 400);
+        assert!(!injects(&d).iter().any(|i| matches!(i, Input::Warp { .. })), "no jump back");
     }
 
     #[test]
