@@ -359,6 +359,9 @@ final class MirrorWindow: NSWindow {
     }
 
     private func apply(_ s: PhoneMirrorState) {
+        var s = s
+        // A computer's screen: its own name where the messages say "the phone".
+        if root.computer, case .stopped(let t) = s.phase { s.phase = .stopped(MirrorGeometry.wording(t, device: peer.name)) }
         let old = model.state
         model.state = s
         root.stateChanged()
