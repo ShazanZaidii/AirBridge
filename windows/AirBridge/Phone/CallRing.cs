@@ -372,6 +372,13 @@ namespace AirBridge.Phone
             }
         }
 
+        /// <summary>The call went to the background: no ringing here for it.</summary>
+        public static void Silence(string phone)
+        {
+            if (Ringing.TryGetValue(phone, out var s)) s.Silenced = true;
+            Refresh();
+        }
+
         /// <summary>A volume key while it rings here: quiet, the call stays on screen.</summary>
         private static void SilenceAll()
         {
