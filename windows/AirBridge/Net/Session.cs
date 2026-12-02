@@ -820,6 +820,9 @@ namespace AirBridge.Net
                 return;
             }
 
+            // Screen time (§15): other devices' numbers to show here, and requests for this PC's.
+            if (t.StartsWith("screen_time", StringComparison.Ordinal)) { _svc.OnScreenTime(this, t, o); return; }
+
             switch (t)
             {
                 case "ping":

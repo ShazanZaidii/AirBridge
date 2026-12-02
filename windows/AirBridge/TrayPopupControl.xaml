@@ -192,7 +192,7 @@
         </Border>
 
         <!-- tools -->
-        <UniformGrid Columns="2" Margin="0,0,0,6">
+        <UniformGrid Columns="3" Margin="0,0,0,6">
             <Button Style="{StaticResource AB.Button.Pill}" Margin="0,0,4,0" Click="OpenArrangement_Click" ToolTip="Arrange where your devices sit around this screen"
                     AutomationProperties.Name="Display arrangement">
                 <StackPanel Orientation="Horizontal">
@@ -200,11 +200,18 @@
                     <TextBlock Style="{StaticResource AB.Text}" Text="Displays" FontSize="12"/>
                 </StackPanel>
             </Button>
-            <Button Style="{StaticResource AB.Button.Pill}" Margin="4,0,0,0" Click="OpenFilters_Click" ToolTip="Choose what clipboard content is shared"
+            <Button Style="{StaticResource AB.Button.Pill}" Margin="4,0,4,0" Click="OpenFilters_Click" ToolTip="Choose what clipboard content is shared"
                     AutomationProperties.Name="Clipboard filters">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource AB.Glyph}" Text="{StaticResource AB.G.Clipboard}" FontSize="13" Margin="0,0,8,0"/>
-                    <TextBlock Style="{StaticResource AB.Text}" Text="Clipboard filters" FontSize="12"/>
+                    <TextBlock Style="{StaticResource AB.Text}" Text="Clipboard" FontSize="12"/>
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource AB.Button.Pill}" Margin="4,0,0,0" Click="OpenScreenTime_Click" ToolTip="Screen time on all your devices"
+                    AutomationProperties.Name="Screen Time">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource AB.Glyph}" Text="&#xE823;" FontSize="13" Margin="0,0,8,0"/>
+                    <TextBlock Style="{StaticResource AB.Text}" Text="Screen Time" FontSize="12"/>
                 </StackPanel>
             </Button>
         </UniformGrid>

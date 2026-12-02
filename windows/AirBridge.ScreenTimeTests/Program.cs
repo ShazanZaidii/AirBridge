@@ -52,5 +52,34 @@ var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2 };
 Check("icon message", (string)ScreenTimeWire.IconMessage("chrome.exe", png)!["png"]! == Convert.ToBase64String(png));
 Check("an oversized or empty icon is not sent", ScreenTimeWire.IconMessage("x", new byte[100 * 1024]) == null && ScreenTimeWire.IconMessage("x", Array.Empty<byte>()) == null);
 
+// ---- receiving other devices' screen time (this PC as screentime_sink)
+var board = new ScreenTimeBoard();
+var now = new DateTime(2026, 11, 22, 12, 0, 0, DateTimeKind.Utc);
+var phoneMsg = (JsonObject)JsonNode.Parse("""{"t":"screen_time","days":[{"day":"2026-11-21","s":30000},{"day":"2026-11-22","s":34200,"hours":[0,0,0,0,0,0,0,0,1800,2400,0,0,0,0,0,0,0,0,0,0,0,0,0,99999],"unlocks":41,"notifs":120,"first":25920,"apps":[{"id":"com.whatsapp","name":"WhatsApp","s":5400,"opens":38,"notifs":64,"cat":"social"},{"id":"com.android.chrome","name":"Chrome","s":1800,"cat":"nonsense"}]}]}""")!;
+Check("a phone's screen time is taken", board.Apply("P", "Pixel", "android", phoneMsg, now));
+var pd = board.Day("2026-11-22", new[] { "P" });
+Check("day total, hours and extras", pd.Seconds == 34200 && pd.Hours[8] == 1800 && pd.Unlocks == 41 && pd.Notifs == 120);
+Check("an hour is clamped", pd.Hours[23] == 3600);
+Check("apps most used first, unknown category dropped", pd.Apps[0].Id == "com.whatsapp" && pd.Apps[0].Cat == "social" && pd.Apps[1].Cat == null);
+Check("a day with only a total still works", board.Day("2026-11-21", new[] { "P" }).Seconds == 30000 && !board.Day("2026-11-21", new[] { "P" }).HasHours);
+var pcMsg = (JsonObject)JsonNode.Parse("""{"t":"screen_time","days":[{"day":"2026-11-22","s":3600,"hours":[0,0,0,0,0,0,0,0,0,3600,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"apps":[{"id":"com.android.chrome","name":"Chrome","s":3600}]}]}""")!;
+board.Apply("W", "Desk", "windows", pcMsg, now);
+var all = board.Day("2026-11-22");
+Check("every device together", all.Seconds == 37800 && all.Hours[9] == 2400 + 3600 && all.Apps.First(a => a.Id == "com.android.chrome").Seconds == 5400);
+Check("same id on two devices is one app", all.Apps.Count(a => a.Id == "com.android.chrome") == 1);
+board.Apply("P", "Pixel", "android", (JsonObject)JsonNode.Parse("""{"t":"screen_time","days":[{"day":"2026-11-22","s":40000}]}""")!, now);
+Check("a day sent again replaces the old one", board.Day("2026-11-22", new[] { "P" }).Seconds == 40000 && board.Day("2026-11-22", new[] { "P" }).Apps.Count == 0);
+Check("a broken message changes nothing", !board.Apply("P", "Pixel", "android", (JsonObject)JsonNode.Parse("""{"t":"screen_time","days":[{"day":"22-11-2026","s":1}]}""")!, now) && board.Day("2026-11-22", new[] { "P" }).Seconds == 40000);
+var manyDays = new JsonArray(); for (int d = 0; d < 40; d++) manyDays.Add(new JsonObject { ["day"] = new DateTime(2026, 10, 1).AddDays(d).ToString("yyyy-MM-dd"), ["s"] = 60 });
+board.Apply("Q", "Old", "android", new JsonObject { ["t"] = "screen_time", ["days"] = manyDays }, now);
+Check("30 days kept per device", board.Devices["Q"].Days.Count == 30);
+var week = board.Week(new DateTime(2026, 11, 22), new[] { "P" });
+Check("week: 7 days, oldest first", week.Count == 7 && week[6].Day == "2026-11-22" && week[6].Seconds == 40000 && week[5].Seconds == 30000);
+var round = ScreenTimeBoard.FromJson(board.ToJson());
+Check("kept across restarts", round.Day("2026-11-22", new[] { "W" }).Hours[9] == 3600 && round.Devices["P"].Name == "Pixel");
+board.Forget("Q");
+Check("a forgotten device's numbers go", !board.Devices.ContainsKey("Q"));
+Check("durations", ScreenTimeText.Duration(0) == "0 min" && ScreenTimeText.Duration(30) == "under a minute" && ScreenTimeText.Duration(2700) == "45 min" && ScreenTimeText.Duration(11520) == "3 h 12 min" && ScreenTimeText.Duration(7200) == "2 h");
+
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

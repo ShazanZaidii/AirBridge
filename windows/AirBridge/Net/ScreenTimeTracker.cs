@@ -115,6 +115,20 @@ namespace AirBridge.Net
             catch (Exception ex) { Log.Warn($"screen time save: {ex.Message}"); }
         }
 
+        private readonly ConcurrentDictionary<string, DateTime> _answered = new();
+
+        /// <summary>This PC's numbers right now (its own Screen Time page).</summary>
+        public JsonObject CurrentMessage() => Snapshot().Msg;
+
+        /// <summary><c>screen_time_request</c> from a peer that shows screen time: a fresh report at once, at most every 10 s.</summary>
+        public void Answer(string peerId)
+        {
+            var now = DateTime.UtcNow;
+            if (_answered.TryGetValue(peerId, out var last) && now - last < TimeSpan.FromSeconds(10)) return;
+            _answered[peerId] = now;
+            ThreadPool.QueueUserWorkItem(_ => { try { Send(peerId, Snapshot()); } catch (Exception ex) { Log.Warn($"screen time answer: {ex.Message}"); } });
+        }
+
         /// <summary>A peer became ready: if it shows screen time it gets the numbers and the top apps' icons at once.</summary>
         public void SendTo(PeerInfo peer)
         {
