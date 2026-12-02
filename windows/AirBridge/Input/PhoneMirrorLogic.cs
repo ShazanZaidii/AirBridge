@@ -26,6 +26,45 @@ namespace AirBridge.Input
         public bool HasPicture { get; init; }
     }
 
+    /// <summary>
+    /// Sizes of the mirror window's picture (DIPs, without the bar), like the Mac's: a phone opens at a Pixel 9 Pro's
+    /// width, a computer at about two thirds of the screen, and maximise fills the screen at the picture's own shape.
+    /// </summary>
+    public static class MirrorWindowGeometry
+    {
+        /// <summary>A Pixel 9 Pro's screen width in DIPs.</summary>
+        public const double PixelWidth = 412;
+
+        /// <summary>A phone, upright: Pixel 9 Pro width, no taller than the work area allows (<paramref name="chrome"/> = bar + gap).</summary>
+        public static (double w, double h) InitialPhone(double aspect, double areaW, double areaH, double chrome)
+        {
+            double portrait = Math.Min(aspect, 1 / aspect);
+            double w = PixelWidth, h = w / portrait, maxH = areaH - chrome - 20;
+            if (h > maxH) { h = maxH; w = h * portrait; }
+            if (aspect > 1) (w, h) = (h, h / aspect); // already turned: same height as upright, landscape width
+            if (w > areaW - 40) { w = areaW - 40; h = w / aspect; }
+            return (Math.Round(w), Math.Round(h));
+        }
+
+        /// <summary>A computer's screen: about two thirds of this screen's width, its own proportions.</summary>
+        public static (double w, double h) InitialComputer(double aspect, double areaW, double areaH, double chrome)
+        {
+            double w = Math.Min(1280, areaW * 0.66), h = w / aspect, maxH = areaH - chrome - 20;
+            if (h > maxH) { h = maxH; w = h * aspect; }
+            return (Math.Round(w), Math.Round(h));
+        }
+
+        /// <summary>Maximised: as big as the work area allows at the picture's shape, no room kept for the bar (it floats
+        /// over the picture), centred. Returns left, top, width, height.</summary>
+        public static (double x, double y, double w, double h) Maximized(double aspect, double areaX, double areaY, double areaW, double areaH)
+        {
+            double h = areaH, w = h * aspect;
+            if (w > areaW) { w = areaW; h = w / aspect; }
+            w = Math.Floor(w); h = Math.Floor(h);
+            return (Math.Round(areaX + (areaW - w) / 2), Math.Round(areaY + (areaH - h) / 2), w, h);
+        }
+    }
+
     /// <summary>Pure message handling for the sink side of phone mirroring. Platform-free (AirBridge.InputTests).</summary>
     public static class PhoneMirrorReducer
     {

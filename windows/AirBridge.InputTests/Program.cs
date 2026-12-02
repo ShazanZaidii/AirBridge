@@ -28,6 +28,7 @@ internal static class Program
         CarryGhost();
         CarryParse();
         PhoneMirror();
+        MirrorSizes();
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }
@@ -309,6 +310,24 @@ internal static class Program
     }
 
     // §8.7 phone as source, PC as sink: message handling, frame header, acks, geometry.
+    private static void MirrorSizes()
+    {
+        var p = MirrorWindowGeometry.InitialPhone(1080.0 / 2400, 1920, 1032, 46);
+        Check(p.w == 412 && p.h == Math.Round(412 / (1080.0 / 2400)) , "phone opens at Pixel 9 Pro width");
+        var small = MirrorWindowGeometry.InitialPhone(1080.0 / 2400, 1366, 728, 46);
+        Check(small.h == 728 - 46 - 20 && Math.Abs(small.w - small.h * 0.45) < 1, "short screen: fits its height");
+        var land = MirrorWindowGeometry.InitialPhone(2400.0 / 1080, 1920, 1032, 46);
+        Check(land.w > land.h && Math.Abs(land.w / land.h - 2400.0 / 1080) < 0.01, "already landscape keeps its shape");
+        var c = MirrorWindowGeometry.InitialComputer(16.0 / 10, 1920, 1032, 46);
+        Check(c.w == Math.Round(1920 * 0.66) && c.h == Math.Round(c.w / 1.6), "computer opens at two thirds");
+        var m = MirrorWindowGeometry.Maximized(16.0 / 9, 0, 0, 1920, 1032);
+        Check(m.w == 1834 && m.h == 1032 && m.x == 43 && m.y == 0, "16:9 maximised fills the height");
+        var w = MirrorWindowGeometry.Maximized(2400.0 / 1080, 0, 0, 1920, 1032);
+        Check(w.w == 1920 && w.h < 1032 && w.y > 0, "wide picture fills the width");
+        var t = MirrorWindowGeometry.Maximized(1080.0 / 2400, 100, 0, 1920, 1032);
+        Check(t.h == 1032 && t.x > 100, "upright phone fills the height, centred");
+    }
+
     private static void PhoneMirror()
     {
         static System.Text.Json.Nodes.JsonObject J(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
