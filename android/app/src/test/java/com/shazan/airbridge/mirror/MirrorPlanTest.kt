@@ -108,10 +108,11 @@ class MirrorPlanTest {
         f.onSent(3, 2000)
         f.onAck(3, now = 2010) // healthy again
         assertEquals(MirrorPlan.Flow.Tick.Nothing, f.tick(now = 3000))
-        f.onAck(3, now = 6000)
-        val t = f.tick(now = 6400)
+        val t = f.tick(now = 3400) // 2 s healthy since the cut → +20 %
         assertTrue(t is MirrorPlan.Flow.Tick.Bitrate)
-        assertEquals(6_600_000, (t as MirrorPlan.Flow.Tick.Bitrate).bps)
+        assertEquals(7_200_000, (t as MirrorPlan.Flow.Tick.Bitrate).bps)
+        assertEquals(MirrorPlan.Flow.Tick.Nothing, f.tick(now = 4000))
+        assertEquals(8_000_000, (f.tick(now = 5400) as MirrorPlan.Flow.Tick.Bitrate).bps) // capped at the request
     }
 
     @Test fun flowStopsWhenSinkGoesQuiet() {

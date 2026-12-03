@@ -120,8 +120,8 @@ object MirrorPlan {
 
     /**
      * §8.7 flow control on the source: at most [MAX_UNACKED] frames in flight beyond the last `mirror_ack`;
-     * bitrate falls 25 % when the ack lag passes 150 ms (at most every 500 ms) and climbs 10 % every 5 s while
-     * healthy, never above the sink's request. Stop when the sink is silent for 3 s.
+     * bitrate falls 25 % when the ack lag passes 80 ms (at most every 500 ms) and climbs 20 % every 2 s while
+     * healthy (a Wi-Fi blip costs seconds of softness, not a minute), never above the sink's request. Stop when the sink is silent for 3 s.
      */
     class Flow(private val maxBitrate: Int, now: Long, ackEvery: Int = 10) {
         /**
@@ -184,8 +184,8 @@ object MirrorPlan {
             // and that frame, so encoder start-up and a still screen never count as silence).
             val oldest = sent.firstOrNull()?.second
             if (oldest != null && now - maxOf(lastAck, oldest) > ACK_TIMEOUT_MS) return Tick.Stop
-            if (lagMs < LAG_OK_MS && sent.size < ACK_WINDOW && now - lastChange >= 5_000 && bitrate < maxBitrate) {
-                bitrate = min(maxBitrate, (bitrate * 1.1).toInt())
+            if (lagMs < LAG_OK_MS && sent.size < ACK_WINDOW && now - lastChange >= 2_000 && bitrate < maxBitrate) {
+                bitrate = min(maxBitrate, (bitrate * 1.2).toInt())
                 lastChange = now
                 return Tick.Bitrate(bitrate)
             }
