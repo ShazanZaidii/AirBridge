@@ -19,7 +19,7 @@ use crate::ui::ViewerWindow;
 
 enum In {
     Message(Value),
-    Frame(Vec<u8>),
+    Frame(Vec<u8>, Instant),
     Gone,
 }
 
@@ -37,7 +37,7 @@ pub fn message(peer: &str, m: &Value) -> bool {
 
 /// A binary frame from `peer`; false when no viewer is open for it.
 pub fn frame(peer: &str, f: Vec<u8>) -> bool {
-    with_open(|o| o.get(peer).map(|tx| tx.send(In::Frame(f)).is_ok())).unwrap_or(false)
+    with_open(|o| o.get(peer).map(|tx| tx.send(In::Frame(f, Instant::now())).is_ok())).unwrap_or(false)
 }
 
 /// `peer`'s session ended.
@@ -499,6 +499,8 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
         let mut v = View::new(computer);
         let latest: Arc<Mutex<Option<media::decode::Picture>>> = Arc::default();
         let mut broken = false;
+        // Pictures are shown one refresh apart, not the instant a Wi-Fi burst delivers them.
+        let (t0, mut pacer) = (Instant::now(), view::Pacer::default());
         let push_state = |v: &View| {
             let v = v.clone();
             let _ = win.upgrade_in_event_loop(move |w| apply_view(&w, &v));
@@ -516,7 +518,7 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
                     v.gone(&device);
                     push_state(&v);
                 }
-                In::Frame(f) => {
+                In::Frame(f, arrived) => {
                     let Some(fr) = view::parse_frame(&f) else { continue };
                     send(view::ack(fr.pts));
                     if broken && !fr.key {
@@ -525,6 +527,10 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
                     match dec.decode(fr.annex_b) {
                         Ok(Some(pic)) => {
                             broken = false;
+                            let at = pacer.show_at(arrived.duration_since(t0).as_secs_f64());
+                            if let Some(wait) = Duration::try_from_secs_f64(at).ok().and_then(|d| (t0 + d).checked_duration_since(Instant::now())) {
+                                std::thread::sleep(wait);
+                            }
                             // Only the newest picture is drawn; older ones are replaced before the UI gets to them.
                             let first = latest.lock().unwrap().replace(pic).is_none();
                             if first {
