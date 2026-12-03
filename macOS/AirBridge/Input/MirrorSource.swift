@@ -350,9 +350,10 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
             stop(notify: true, reason: "no ack for 3 s")
             return
         }
-        // Healthy (acks keep up, low lag, nothing dropped recently): +10 % every 5 s up to the request.
-        if a.lagMs < 100, a.sent.count < Self.ackWindow, now - a.lastRaise >= 5, a.bitrate < a.maxBitrate {
-            a.bitrate = min(a.maxBitrate, Int(Double(a.bitrate) * 1.1))
+        // Healthy (acks keep up, low lag, nothing cut recently): +20 % every 2 s up to the request, so a Wi-Fi blip
+        // costs a few seconds of softness, not a minute.
+        if a.lagMs < 100, a.sent.count < Self.ackWindow, now - a.lastRaise >= 2, a.bitrate < a.maxBitrate {
+            a.bitrate = min(a.maxBitrate, Int(Double(a.bitrate) * 1.2))
             a.lastRaise = now
             a.encoder?.setBitrate(a.bitrate)
             active = a
