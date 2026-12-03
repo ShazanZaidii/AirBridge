@@ -332,10 +332,11 @@ namespace AirBridge.Input
                 double now = _host.Now();
                 // 8.7: stop when the sink stops acking for 3 s.
                 if (now - a.LastAck > 3) { StopLocked(true, "no ack for 3 s"); return; }
-                // Healthy (acks keep up, low lag): +10 % every 5 s up to the request.
-                if (a.LagMs < 100 && a.Sent.Count < AckWindow && now - a.LastRaise >= 5 && a.Bitrate < a.MaxBitrate)
+                // Healthy (acks keep up, low lag): +20 % every 2 s up to the request, so a Wi-Fi blip costs a few
+                // seconds of softness, not a minute.
+                if (a.LagMs < 100 && a.Sent.Count < AckWindow && now - a.LastRaise >= 2 && a.Bitrate < a.MaxBitrate)
                 {
-                    a.Bitrate = Math.Min(a.MaxBitrate, (int)(a.Bitrate * 1.1));
+                    a.Bitrate = Math.Min(a.MaxBitrate, (int)(a.Bitrate * 1.2));
                     a.LastRaise = now;
                     a.Encoder?.SetBitrate(a.Bitrate);
                 }

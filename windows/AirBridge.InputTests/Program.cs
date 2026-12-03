@@ -398,6 +398,16 @@ internal static class Program
         Check(n == 30, $"acks: every frame ({n})");
         Check(acks.OnFrame(1600), "ack after 500 ms gap");
 
+        var pacer = new ArrivalPacer();
+        double fi = 1.0 / 60;
+        double b0 = pacer.ShowAt(1.0), b1 = pacer.ShowAt(1.0), b2 = pacer.ShowAt(1.0);
+        Check(Near(b1 - b0, fi * 0.9) && Near(b2 - b1, fi * 0.9) && b2 - 1.0 < fi * 2.5, "pacer: a burst is spread one refresh apart");
+        var steady = new ArrivalPacer();
+        double s0 = steady.ShowAt(0), s1 = steady.ShowAt(fi);
+        Check(Near(s1 - s0, fi), "pacer: on-time frames keep their rhythm");
+        for (int i = 0; i < 10; i++) steady.ShowAt(2.0);
+        Check(steady.ShowAt(2.0) - 2.0 <= steady.Delay + 2 * fi + 1e-9, "pacer: a backlog catches up");
+
         var p = PhoneMirrorGeometry.Normalize(100, 300, 400, 900);
         Check(Near(p.x, 0.25) && Near(p.y, 0.3333), "normalize");
         var c = PhoneMirrorGeometry.Normalize(-5, 2000, 400, 900);
