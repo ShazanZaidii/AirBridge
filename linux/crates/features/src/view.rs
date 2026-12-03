@@ -153,6 +153,34 @@ fn error_text(code: &str, reason: Option<&str>, device: &str) -> String {
     }
 }
 
+/// Smooth playback without source timestamps (like the Mac's): pictures are shown one refresh apart even when Wi-Fi
+/// delivers them in bursts, at most about one frame after they arrive; a growing backlog (a long stall) starts over at
+/// the newest picture. Times in seconds on one clock.
+#[derive(Debug, Clone)]
+pub struct Pacer {
+    pub interval: f64,
+    pub delay: f64,
+    last: f64,
+}
+
+impl Default for Pacer {
+    fn default() -> Pacer {
+        Pacer { interval: 1.0 / 60.0, delay: 1.0 / 60.0, last: f64::NEG_INFINITY }
+    }
+}
+
+impl Pacer {
+    /// When to show a picture that arrived at `arrival`.
+    pub fn show_at(&mut self, arrival: f64) -> f64 {
+        let mut t = (arrival + self.delay * 0.25).max(self.last + self.interval * 0.9);
+        if t - arrival > self.delay + 2.0 * self.interval {
+            t = arrival + self.delay * 0.25; // backlog: catch up
+        }
+        self.last = t;
+        t
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +224,28 @@ mod tests {
     fn requests() {
         assert_eq!(start(1920, 1080).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":30000000,"ackEvery":1}"#);
         assert_eq!(ack(5).to_string(), r#"{"t":"mirror_ack","pts":5}"#);
+    }
+
+    #[test]
+    fn a_burst_is_spread_one_refresh_apart() {
+        let mut p = Pacer::default();
+        let i = 1.0 / 60.0;
+        let t: Vec<f64> = (0..3).map(|_| p.show_at(1.0)).collect();
+        assert!((t[1] - t[0] - i * 0.9).abs() < 1e-9 && (t[2] - t[1] - i * 0.9).abs() < 1e-9);
+        assert!(t[2] - 1.0 < i * 2.5, "at most about two frames late");
+    }
+
+    #[test]
+    fn steady_frames_keep_their_rhythm_and_a_backlog_catches_up() {
+        let mut p = Pacer::default();
+        let i = 1.0 / 60.0;
+        let a = p.show_at(0.0);
+        let b = p.show_at(i);
+        assert!((b - a - i).abs() < 1e-9, "on time frames are shown as they come");
+        for _ in 0..10 {
+            p.show_at(2.0); // ten at once: the later ones would wait too long
+        }
+        let late = p.show_at(2.0);
+        assert!(late - 2.0 <= p.delay + 2.0 * i);
     }
 }
