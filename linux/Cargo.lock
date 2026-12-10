@@ -269,6 +269,7 @@ version = "3.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "crc32fast",
  "features",
  "futures-util",
  "image",
@@ -281,6 +282,7 @@ dependencies = [
  "qrcode",
  "rand",
  "raw-window-handle",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "session",
