@@ -15,6 +15,7 @@ mod tray;
 mod clip;
 mod control;
 mod mirror;
+mod notif;
 mod service;
 mod settings;
 mod setup;
@@ -71,6 +72,7 @@ fn headless(addr: service::LinkHint) {
         Notice::Closed { id, unpaired } => println!("{id} {}", if unpaired { "unpaired" } else { "disconnected" }),
         Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
         Notice::Controlling { to } => println!("{}", to.map(|n| format!("Controlling {n}")).unwrap_or_else(|| "Back on this computer".into())),
+        Notice::Notifs(_) | Notice::Battery { .. } => {}
         Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}
     };

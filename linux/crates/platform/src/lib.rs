@@ -7,6 +7,7 @@
 //! - [`firewall`]: open AirBridge's ports in firewalld or ufw through polkit
 //! - [`capture`]: grabbing the screen for sharing (X11, and the ScreenCast portal with PipeWire on Wayland)
 //! - [`desktop`]: what the shortcut buttons mean on GNOME, KDE, Xfce, Cinnamon and MATE
+//! - [`notify`]: desktop notifications with buttons and a reply field, and what the user did with them
 //! - [`input`]: injecting pointer and keyboard input (XTest on X11, the RemoteDesktop portal on Wayland)
 //! - [`pointer`]: this computer's own mouse and keyboard for controlling another device through a screen edge (X11,
 //!   and the InputCapture portal with libei on Wayland); [`edges`]: the edge geometry both use
@@ -25,6 +26,7 @@ pub mod input;
 pub mod pointer;
 pub mod edges;
 pub mod glow;
+pub mod notify;
 #[cfg(target_os = "linux")]
 mod capture_portal;
 #[cfg(target_os = "linux")]

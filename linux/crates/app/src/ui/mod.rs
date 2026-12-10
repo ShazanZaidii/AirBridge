@@ -17,6 +17,31 @@ slint::include_modules!();
 pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(AppState::default()));
+    // Debug builds only: AIRBRIDGE_DEMO_NOTIFS=1 fills the notification list, to look at it without a phone.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("AIRBRIDGE_DEMO_NOTIFS").is_some() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let item = |key: &str, app: &str, title: &str, body: &str, ago: u64, reply: bool, acts: &[&str], status: bool| crate::notif::Item {
+            peer: "demo".into(),
+            key: key.into(),
+            device: "Phone".into(),
+            app: app.into(),
+            title: title.into(),
+            body: body.into(),
+            ts: now - ago,
+            icon: String::new(),
+            reply,
+            reply_label: "Reply".into(),
+            acts: acts.iter().enumerate().map(|(i, a)| (i as u64, a.to_string())).collect(),
+            status,
+        };
+        state.lock().unwrap().notifs = vec![
+            item("1", "Messages", "Asha", "See you at 6, the usual place?", 30_000, true, &["Mark as read"], false),
+            item("2", "Gmail", "Your order has shipped", "Arriving Thursday. Track your package for live updates on the way.", 600_000, false, &["Archive"], false),
+            item("3", "Calendar", "Standup", "In 10 minutes", 4_000_000, false, &[], false),
+            item("4", "Spotify", "Now playing", "Some song", 9_000_000, false, &[], true),
+        ];
+    }
     let (commands, rx) = mpsc::unbounded_channel::<Command>();
 
     {
@@ -138,6 +163,32 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         });
         std::mem::forget(t); // lives as long as the app
     }
+    // The phone's notifications in the panel.
+    {
+        use crate::notif::ToNotif;
+        let c = commands.clone();
+        window.on_notif_open(move |peer, key| {
+            let _ = c.send(Command::Notif(ToNotif::Open { peer: peer.into(), key: key.into() }));
+        });
+        let c = commands.clone();
+        window.on_notif_dismiss(move |peer, key| {
+            let _ = c.send(Command::Notif(ToNotif::Dismiss { peer: peer.into(), key: key.into() }));
+        });
+        let c = commands.clone();
+        window.on_notif_reply(move |peer, key, text| {
+            let _ = c.send(Command::Notif(ToNotif::Reply { peer: peer.into(), key: key.into(), text: text.into() }));
+        });
+        let c = commands.clone();
+        window.on_notif_action(move |peer, key, i| {
+            let _ = c.send(Command::Notif(ToNotif::Action { peer: peer.into(), key: key.into(), i: i.max(0) as u64 }));
+        });
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_notif_clear_all(move || {
+            for n in s.lock().unwrap().notifs.iter().filter(|n| !n.status) {
+                let _ = c.send(Command::Notif(ToNotif::Dismiss { peer: n.peer.clone(), key: n.key.clone() }));
+            }
+        });
+    }
     // Settings, shown in place in the main window: filled in each time it opens.
     {
         let (w, s) = (window.as_weak(), state.clone());
@@ -237,6 +288,35 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     Ok(())
 }
 
+thread_local! {
+    /// App icons by file, loaded once.
+    static ICONS: std::cell::RefCell<std::collections::HashMap<String, slint::Image>> = Default::default();
+}
+
+fn notif_row(n: &crate::notif::Item, now: u64) -> NotifRow {
+    let icon = if n.icon.is_empty() {
+        None
+    } else {
+        ICONS.with(|c| {
+            c.borrow_mut().entry(n.icon.clone()).or_insert_with(|| slint::Image::load_from_path(std::path::Path::new(&n.icon)).unwrap_or_default()).clone().into()
+        })
+    };
+    NotifRow {
+        peer: n.peer.as_str().into(),
+        key: n.key.as_str().into(),
+        app: if n.device.is_empty() { n.app.clone() } else { format!("{} · {}", n.app, n.device) }.into(),
+        title: n.title.as_str().into(),
+        body: n.body.as_str().into(),
+        age: crate::notif::age(n.ts, now).into(),
+        has_icon: icon.is_some(),
+        icon: icon.unwrap_or_default(),
+        reply: n.reply,
+        reply_label: n.reply_label.as_str().into(),
+        acts: ModelRc::from(Rc::new(VecModel::from(n.acts.iter().map(|(i, l)| NotifAct { i: *i as i32, label: l.as_str().into() }).collect::<Vec<_>>()))),
+        status: n.status,
+    }
+}
+
 /// Settings › Displays choices, by index: edges (0 = parked), spans, push strengths.
 const EDGES: [Option<Edge>; 5] = [None, Some(Edge::Left), Some(Edge::Right), Some(Edge::Top), Some(Edge::Bottom)];
 const SPANS: [(f64, f64); 4] = [(0.0, 1.0), (0.25, 0.75), (0.0, 0.5), (0.5, 1.0)];
@@ -281,9 +361,22 @@ fn draw(w: &MainWindow, s: &AppState) {
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), plat: d.plat.as_str().into(), connected: d.connected, can_show: d.can_show, can_send: d.can_send })
+        .map(|d| DeviceRow {
+            id: d.id.as_str().into(),
+            name: d.name.as_str().into(),
+            kind: plat_label(&d.plat).into(),
+            plat: d.plat.as_str().into(),
+            connected: d.connected,
+            can_show: d.can_show,
+            can_send: d.can_send,
+            battery: d.battery.map_or(String::new(), |(p, c)| if c { format!("{p}% · charging") } else { format!("{p}%") }).into(),
+        })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let notifs: Vec<NotifRow> = s.notifs.iter().map(|n| notif_row(n, now)).collect();
+    w.set_unread(s.notifs.iter().filter(|n| !n.status).count() as i32);
+    w.set_notifs(ModelRc::from(Rc::new(VecModel::from(notifs))));
     let transfers: Vec<TransferRow> = s.transfers.iter().map(transfer_row).collect();
     w.set_transfers(ModelRc::from(Rc::new(VecModel::from(transfers))));
     if w.get_link() != s.link.as_str() {

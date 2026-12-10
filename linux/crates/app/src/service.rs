@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::BATTERY_SINK];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -34,6 +34,10 @@ pub enum Notice {
     Controlled { by: Option<String> },
     /// This computer's mouse and keyboard are controlling this device now (`None` = back here).
     Controlling { to: Option<String> },
+    /// Every phone notification to list, in order.
+    Notifs(Vec<crate::notif::Item>),
+    /// A device's battery (`None` = gone with the device).
+    Battery { id: String, level: Option<(u8, bool)> },
 }
 
 /// From the front end.
@@ -53,6 +57,8 @@ pub enum Command {
     Send { peer: String, msg: serde_json::Value },
     /// The layout or the push strength changed in Settings › Displays.
     ControlSettings,
+    /// Something done in the panel's notification list.
+    Notif(crate::notif::ToNotif),
 }
 
 /// What to put in the pairing link instead of what this computer sees itself: an address and port other devices
@@ -114,6 +120,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone()));
     // §6: files both ways.
     let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
+    let (to_notif, notif_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
 
@@ -141,10 +149,14 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
+                        let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::notif::is_notif) => {
+                        let _ = to_notif.send(crate::notif::ToNotif::Message { peer, msg });
+                    }
                     // A device whose screen is shown here: its messages and frames go to its window. A mirror_stop
                     // also reaches this computer's own screen sharing below, when that peer is watching it.
                     Event::Message { peer, msg }
@@ -179,6 +191,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         peer_caps.lock().unwrap().remove(&peer);
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
+                        let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
                 }
@@ -206,6 +219,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     }
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
+                    }
+                    Some(Command::Notif(n)) => {
+                        let _ = to_notif.send(n);
                     }
                     Some(Command::ControlSettings) => {
                         let _ = to_control.send(crate::control::ToControl::Settings);
