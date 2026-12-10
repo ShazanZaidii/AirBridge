@@ -82,7 +82,8 @@ impl Sessions {
 /// Everything a connection needs.
 #[derive(Clone)]
 pub struct HostConfig {
-    pub me: Identity,
+    /// This device as new sessions see it (shared: a rename applies to the next hello).
+    pub me: Arc<Mutex<Identity>>,
     pub store: Arc<Mutex<Store>>,
     pub pairing: Arc<Mutex<HostPairing>>,
 }
@@ -140,7 +141,8 @@ async fn connection(conn: u64, tcp: TcpStream, _addr: SocketAddr, cfg: HostConfi
 /// The handshake: `Some` once ready, `None` when it failed (the socket is closed).
 async fn handshake(conn: u64, ws: &mut Ws, cfg: &HostConfig, events: &mpsc::UnboundedSender<Event>, sessions: &Sessions) -> Result<Option<(Channel, PeerInfo)>, BoxError> {
     let pairing = cfg.pairing.lock().unwrap().clone();
-    let mut host = Host::new(cfg.me.clone(), pairing);
+    let me = cfg.me.lock().unwrap().clone();
+    let mut host = Host::new(me, pairing);
     let mut deadline = Instant::now() + Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
     let mut prompt: Option<oneshot::Receiver<bool>> = None;
     loop {

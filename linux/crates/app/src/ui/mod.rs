@@ -172,6 +172,12 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         });
         std::mem::forget(t); // lives as long as the app
     }
+    {
+        let c = commands.clone();
+        window.on_rename(move |name| {
+            let _ = c.send(Command::Rename { name: name.into() });
+        });
+    }
     // The phone's notifications in the panel.
     {
         use crate::notif::ToNotif;

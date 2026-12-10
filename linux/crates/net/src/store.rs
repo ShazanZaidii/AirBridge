@@ -79,6 +79,19 @@ impl Store {
         Ok(Store { dir: dir.to_path_buf(), me, peers })
     }
 
+    /// Renames this device (§4: `name` tells the connected devices).
+    pub fn rename(&mut self, name: &str) -> io::Result<()> {
+        self.me.name = name.to_string();
+        write_private(&self.dir.join("device.json"), &serde_json::to_vec_pretty(&self.me)?)
+    }
+
+    /// A paired device renamed itself.
+    pub fn rename_peer(&mut self, id: &str, name: &str) -> io::Result<()> {
+        let Some(mut p) = self.peers.get(id).cloned() else { return Ok(()) };
+        p.name = name.to_string();
+        self.save_peer(id, p)
+    }
+
     pub fn peer(&self, id: &str) -> Option<&Peer> {
         self.peers.get(id)
     }
