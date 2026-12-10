@@ -53,6 +53,24 @@ pub fn skip_taskbar(title: &str) -> bool {
     conn.flush().is_ok()
 }
 
+/// Where the pointer is, asked often (an open X11 connection). X11 only.
+pub struct PointerProbe {
+    conn: x11rb::rust_connection::RustConnection,
+    root: u32,
+}
+
+impl PointerProbe {
+    pub fn open() -> Option<PointerProbe> {
+        let (conn, n) = x11rb::connect(None).ok()?;
+        let root = conn.setup().roots[n].root;
+        Some(PointerProbe { conn, root })
+    }
+    pub fn pos(&self) -> Option<(i32, i32)> {
+        let r = self.conn.query_pointer(self.root).ok()?.reply().ok()?;
+        Some((r.root_x as i32, r.root_y as i32))
+    }
+}
+
 /// The X11 screen size in pixels (None on Wayland, where apps can't place windows).
 pub fn screen_size() -> Option<(i32, i32)> {
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_none() {
