@@ -40,6 +40,9 @@ pub enum Notice {
     ScreenTime(features::screentime::Board),
     /// AirWeb's state for the panel (`None` = not running).
     AirWeb(Option<crate::airweb::View>),
+    /// The panel's Pro mirroring setup (`None` = closed).
+    #[cfg(target_os = "linux")]
+    ProSetup(Option<crate::promirror::SetupView>),
     /// Connect by address didn't work.
     ConnectFailed { text: String },
     /// This computer has a new name.
@@ -82,6 +85,13 @@ pub enum Command {
     Rename { name: String },
     /// A switch or the clipboard filters changed in Settings: everyone reads them again.
     SettingsChanged,
+    /// Pro mirroring: the setup's steps, use it or not for a phone, forget it.
+    #[cfg(target_os = "linux")]
+    ProSetup(crate::promirror::Setup),
+    #[cfg(target_os = "linux")]
+    ProEnable { peer: String, on: bool },
+    #[cfg(target_os = "linux")]
+    ProForget { peer: String },
     /// Connect to a device by its address ("192.168.1.20" or "host:port").
     Connect { addr: String },
     /// Something done in the panel's notification list.
@@ -116,6 +126,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     // §15: this computer's own screen time (X11 tells which app is in front).
     if crate::screentime::can_track() {
         caps.push(caps::SCREENTIME_SOURCE.into());
+    }
+    // §8.10: "Mirror without asking" granted over Pro mirroring's adb link (when adb is here).
+    #[cfg(target_os = "linux")]
+    if crate::promirror::adb_path().is_some() {
+        caps.push("mirror_trust".into());
     }
     // §8.1: this computer's mouse can cross an edge to another device.
     if crate::control::can_lead() {
@@ -193,6 +208,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone(), files.clone()));
     let (to_notif, notif_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
+    #[cfg(target_os = "linux")]
+    let (to_pro, pro_rx) = mpsc::unbounded_channel();
+    #[cfg(target_os = "linux")]
+    tokio::spawn(crate::promirror::run_setup(sessions.clone(), notify.clone(), pro_rx));
     let (to_st, st_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
@@ -259,11 +278,22 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
                         let _ = to_st.send(crate::screentime::ToSt::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
                         peer_plats.lock().unwrap().insert(peer.id.clone(), peer.plat.clone());
+                        #[cfg(target_os = "linux")]
+                        crate::promirror::remember_ip(&peer.id, sessions.ip(&peer.id));
                         let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    // §8.10: the phone asks for "Mirror without asking".
+                    #[cfg(target_os = "linux")]
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("mirror_trust") => {
+                        let (sessions, ip) = (sessions.clone(), sessions.ip(&peer));
+                        tokio::spawn(async move {
+                            let answer = crate::promirror::mirror_trust(&peer, ip, &msg).await;
+                            sessions.send(&peer, answer);
+                        });
+                    }
                     // §4: a paired device renamed itself.
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("name") => {
                         if let Some(name) = msg.get("name").and_then(|n| n.as_str()).map(str::trim).filter(|n| !n.is_empty()) {
@@ -345,6 +375,21 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
                     }
+                    #[cfg(target_os = "linux")]
+                    Some(Command::ProSetup(s)) => {
+                        let s = match s {
+                            crate::promirror::Setup::Begin { peer, name, .. } => {
+                                let ip = sessions.ip(&peer);
+                                crate::promirror::Setup::Begin { peer, name, ip }
+                            }
+                            other => other,
+                        };
+                        let _ = to_pro.send(s);
+                    }
+                    #[cfg(target_os = "linux")]
+                    Some(Command::ProEnable { peer, on }) => crate::promirror::set_enabled(&peer, on),
+                    #[cfg(target_os = "linux")]
+                    Some(Command::ProForget { peer }) => crate::promirror::forget(&peer),
                     Some(Command::Connect { addr }) => match split_addr(&addr) {
                         Some((h, p)) => dial(h, p, true),
                         None => notify(Notice::ConnectFailed { text: "That isn't an address (try 192.168.1.20)".into() }),

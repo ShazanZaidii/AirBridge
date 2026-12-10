@@ -8,6 +8,7 @@
 //! - [`edge`]: controlling another device through a screen edge (§8 as `ctl_source`): the layout, the push, the hand-off.
 //! - [`keys`]: HID usage IDs to Linux key codes.
 //! - [`notif`]: a phone's notifications here (§13): the list in the phone's order, banners, replies; a device's battery (§14).
+//! - [`scrcpy`]: Pro mirroring (§8.9): the scrcpy wire format, adb's answers, the window's input as phone touches.
 //! - [`screentime`]: screen time both ways (§15): this computer's own use, and every device's days to show.
 //! - [`mirror`]: sharing this screen (§8.7): the request, sizes, frames, flow control.
 //! - [`xfer`]: file transfer (§6): offers, chunks, the window and acks, safe file names.
@@ -23,5 +24,6 @@ pub mod keys;
 pub mod mirror;
 pub mod notif;
 pub mod screentime;
+pub mod scrcpy;
 pub mod view;
 pub mod xfer;

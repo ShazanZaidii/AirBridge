@@ -22,6 +22,17 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     if std::env::var_os("AIRBRIDGE_DEMO_GHOST").is_some() {
         crate::ghost::show(Some(features::control::Ghost { label: "2 items".into(), kind: "image".into(), count: 2 }));
     }
+    // Debug builds only: AIRBRIDGE_DEMO_PRO=1 opens the Pro mirroring setup at the pairing code.
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    if std::env::var_os("AIRBRIDGE_DEMO_PRO").is_some() {
+        state.lock().unwrap().pro_setup = Some(crate::promirror::SetupView {
+            peer: "demo".into(),
+            name: "Pixel".into(),
+            text: "Enter the 6-digit Wi-Fi pairing code Pixel shows.".into(),
+            need_code: true,
+            ..Default::default()
+        });
+    }
     // Debug builds only: AIRBRIDGE_DEMO_NOTIFS=1 fills the notification list, to look at it without a phone.
     #[cfg(debug_assertions)]
     if std::env::var_os("AIRBRIDGE_DEMO_NOTIFS").is_some() {
@@ -252,6 +263,43 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         let c = commands.clone();
         window.on_rename(move |name| {
             let _ = c.send(Command::Rename { name: name.into() });
+        });
+    }
+    // Pro mirroring: setting it up, using it or not, forgetting it.
+    #[cfg(target_os = "linux")]
+    {
+        use crate::promirror::Setup;
+        let c = commands.clone();
+        window.on_pro_begin(move |peer, name| {
+            let _ = c.send(Command::ProSetup(Setup::Begin { peer: peer.into(), name: name.into(), ip: None }));
+        });
+        let c = commands.clone();
+        window.on_pro_code(move |code| {
+            let _ = c.send(Command::ProSetup(Setup::Code(code.into())));
+        });
+        let c = commands.clone();
+        window.on_pro_download(move || {
+            let _ = c.send(Command::ProSetup(Setup::Download));
+        });
+        let c = commands.clone();
+        window.on_pro_cancel(move || {
+            let _ = c.send(Command::ProSetup(Setup::Cancel));
+        });
+        let (c, w, s) = (commands.clone(), window.as_weak(), state.clone());
+        window.on_pro_enable(move |peer, on| {
+            crate::promirror::set_enabled(&peer, on);
+            let _ = c.send(Command::ProEnable { peer: peer.into(), on });
+            if let Some(w) = w.upgrade() {
+                draw(&w, &s.lock().unwrap());
+            }
+        });
+        let (c, w, s) = (commands.clone(), window.as_weak(), state.clone());
+        window.on_pro_forget(move |peer| {
+            crate::promirror::forget(&peer);
+            let _ = c.send(Command::ProForget { peer: peer.into() });
+            if let Some(w) = w.upgrade() {
+                draw(&w, &s.lock().unwrap());
+            }
         });
     }
     // AirWeb in the panel.
@@ -697,7 +745,35 @@ fn dropped(w: &MainWindow, paths: Vec<std::path::PathBuf>) {
     }
 }
 
+/// Pro mirroring for a device: 0 not set up, 1 on, 2 off.
+fn pro_state(id: &str) -> i32 {
+    #[cfg(target_os = "linux")]
+    if let Some(r) = crate::promirror::record(id) {
+        return if r.enabled { 1 } else { 2 };
+    }
+    let _ = id;
+    0
+}
+
+#[cfg(target_os = "linux")]
+fn draw_pro(w: &MainWindow, s: &AppState) {
+    let Some(v) = s.pro_setup.as_ref() else {
+        w.set_pro_open(false);
+        return;
+    };
+    w.set_pro_open(true);
+    w.set_pro_name(v.name.as_str().into());
+    w.set_pro_text(v.text.as_str().into());
+    w.set_pro_error(v.error.as_str().into());
+    w.set_pro_need_code(v.need_code);
+    w.set_pro_busy(v.busy);
+    w.set_pro_can_download(v.can_download);
+    w.set_pro_done(v.done);
+}
+
 fn draw(w: &MainWindow, s: &AppState) {
+    #[cfg(target_os = "linux")]
+    draw_pro(w, s);
     draw_airweb(w, s);
     w.set_connect_error(s.connect_error.as_str().into());
     if w.get_settings_open() && w.get_settings_tab() == 2 {
@@ -719,6 +795,7 @@ fn draw(w: &MainWindow, s: &AppState) {
             can_show: d.can_show,
             can_send: d.can_send,
             battery: d.battery.filter(|_| SWITCHES.with(|s| s.borrow().phone_battery)).map_or(String::new(), |(p, c)| if c { format!("{p}% · charging") } else { format!("{p}%") }).into(),
+            pro: pro_state(&d.id),
         })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));

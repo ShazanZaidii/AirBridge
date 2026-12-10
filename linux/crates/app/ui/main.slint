@@ -20,6 +20,8 @@ export struct DeviceRow {
     can-send: bool,
     /// "87%" or "87% · charging" when it sends its battery, else "".
     battery: string,
+    /// Pro mirroring: 0 not set up, 1 on, 2 set up but off.
+    pro: int,
 }
 
 /// A button of a phone notification.
@@ -546,6 +548,21 @@ export component MainWindow inherits Window {
     in property <string> device-name;
     in-out property <bool> renaming: false;
     callback rename(string);
+    // Pro mirroring (§8.9): the setup in place.
+    in property <bool> pro-open;
+    in property <string> pro-name;
+    in property <string> pro-text;
+    in property <string> pro-error;
+    in property <bool> pro-need-code;
+    in property <bool> pro-busy;
+    in property <bool> pro-can-download;
+    in property <bool> pro-done;
+    callback pro-begin(string, string);
+    callback pro-code(string);
+    callback pro-download();
+    callback pro-cancel();
+    callback pro-enable(string, bool);
+    callback pro-forget(string);
     in-out property <bool> displays-open: false;
     in-out property <bool> clip-open: false;
     in property <[ClipFilter]> clip-filters;
@@ -969,6 +986,48 @@ export component MainWindow inherits Window {
                 Pill { label: d.name; prominent: true; clicked => { root.drop-send(d.id); } }
             }
             HorizontalLayout { alignment: start; Pill { label: "Cancel"; clicked => { root.drop-cancel(); } } }
+        }
+
+        if root.pro-open: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                SectionHeader { text: "PRO MIRRORING · " + root.pro-name; horizontal-stretch: 1; vertical-alignment: center; }
+                Pill { label: root.pro-done ? "Done" : "Cancel"; clicked => { root.pro-cancel(); } }
+            }
+            if !root.pro-done && !root.pro-need-code: Text {
+                text: "Shows and controls the phone through its own Wireless debugging: no prompt each time, nothing shown on the phone. Set it up once.";
+                color: Ink.tertiary;
+                font-size: 10.5px;
+                wrap: word-wrap;
+            }
+            Text { text: root.pro-text; color: Ink.text; font-size: 12px; wrap: word-wrap; }
+            if root.pro-error != "": Text { text: root.pro-error; color: Ink.secondary; font-size: 11.5px; wrap: word-wrap; }
+            if root.pro-need-code && !root.pro-busy: HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    background: #ffffff14;
+                    border-width: 1px;
+                    border-color: #ffffff2e;
+                    code := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        color: Ink.text;
+                        font-size: 14px;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        input-type: number;
+                        accessible-label: "Wi-Fi pairing code";
+                        init => { self.focus(); }
+                        accepted => { root.pro-code(self.text); }
+                    }
+                    if code.text == "": Text { x: 8px; text: "6-digit code"; color: Ink.tertiary; font-size: 12px; vertical-alignment: center; height: 100%; }
+                }
+                Pill { label: "Pair"; prominent: true; clicked => { root.pro-code(code.text); } }
+            }
+            if root.pro-can-download && !root.pro-busy: HorizontalLayout { alignment: start; Pill { label: "Download platform-tools"; clicked => { root.pro-download(); } } }
         }
 
         // The things people do most, one click each.
@@ -1400,6 +1459,10 @@ export component MainWindow inherits Window {
             if root.menu-device.can-show && root.menu-device.connected: MenuItem { label: "Show Screen"; clicked => { root.menu-id = ""; root.show-screen(root.menu-device.id); } }
             if root.menu-device.can-send && root.menu-device.connected: MenuItem { label: "Send Files…"; clicked => { root.menu-id = ""; root.send-files(root.menu-device.id); } }
             if root.menu-device.connected && (root.menu-device.can-show || root.menu-device.can-send): MenuSeparator { }
+            if root.menu-device.plat == "android" && root.menu-device.connected && root.menu-device.pro == 0: MenuItem { label: "Set Up Pro Mirroring…"; clicked => { root.menu-id = ""; root.pro-begin(root.menu-device.id, root.menu-device.name); } }
+            if root.menu-device.plat == "android" && root.menu-device.pro != 0: MenuItem { label: root.menu-device.pro == 1 ? "Pro Mirroring: On" : "Pro Mirroring: Off"; clicked => { root.menu-id = ""; root.pro-enable(root.menu-device.id, root.menu-device.pro != 1); } }
+            if root.menu-device.plat == "android" && root.menu-device.pro != 0: MenuItem { label: "Forget Pro Mirroring"; clicked => { root.menu-id = ""; root.pro-forget(root.menu-device.id); } }
+            if root.menu-device.plat == "android" && (root.menu-device.connected || root.menu-device.pro != 0): MenuSeparator { }
             if root.menu-device.connected: MenuItem { label: "Disconnect"; clicked => { root.menu-id = ""; root.disconnect(root.menu-device.id); } }
             if root.menu-device.connected: MenuSeparator { }
             MenuItem { label: "Forget Device"; danger: true; clicked => { root.menu-id = ""; root.forget(root.menu-device.id); } }
