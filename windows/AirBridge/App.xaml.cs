@@ -142,6 +142,8 @@ namespace AirBridge
             {
                 AirBridge.Drop.TransferHud.Start();
                 AirBridge.Drop.DropShelf.Start();
+                // Windows 11 widgets (Batteries, Screen Time): their data, and their package when they can work here.
+                Phone.WidgetFeed.Start();
             }
             catch (Exception ex) { Log.Error("Drop shelf / transfer cards failed to start", ex); }
 
