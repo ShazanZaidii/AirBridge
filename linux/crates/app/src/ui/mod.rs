@@ -165,14 +165,52 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         guide.show();
     }
     guide.watch(&window);
+    // The drop dock: a drag starting anywhere brings the panel out to drop on (X11); it goes again if nothing lands.
+    #[cfg(target_os = "linux")]
+    {
+        let weak = window.as_weak();
+        platform::window::watch_drags(move |started| {
+            let weak = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(w) = weak.upgrade() else { return };
+                let (on, anchor) = PANEL.with(|p| (p.borrow().on, p.borrow().anchor));
+                if !on || !SWITCHES.with(|s| s.borrow().drop_dock) {
+                    return;
+                }
+                if started {
+                    if !w.window().is_visible() {
+                        PANEL.with(|p| p.borrow_mut().for_drop = true);
+                        let (x, y) = anchor.unwrap_or((0, 0));
+                        panel_show(&w, x, y);
+                    }
+                } else {
+                    let weak = w.as_weak();
+                    slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+                        let Some(w) = weak.upgrade() else { return };
+                        w.set_drop_hover(false);
+                        let shown_for_drop = PANEL.with(|p| std::mem::take(&mut p.borrow_mut().for_drop));
+                        if shown_for_drop && w.get_drop_label().is_empty() && !PENDING_DROP.with(|p| p.get()) {
+                            let _ = w.hide();
+                        }
+                    });
+                }
+            });
+        });
+    }
     // Set up shows only while a step is still undone (checked now and every few seconds: the firewall, login start).
     {
         window.set_setup_needed(!guide.complete());
         let (g, weak) = (guide.clone(), window.as_weak());
+        let s = state.clone();
         let t = slint::Timer::default();
         t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(3), move || {
             if let Some(w) = weak.upgrade() {
                 w.set_setup_needed(!g.complete());
+                // Tidy up: finished transfers leave the list once their 5 seconds are over.
+                let st = s.lock().unwrap();
+                if SWITCHES.with(|x| x.borrow().tidy) && st.finished.values().any(|at| (5..12).contains(&at.elapsed().as_secs())) {
+                    draw(&w, &st);
+                }
             }
         });
         std::mem::forget(t); // lives as long as the app
@@ -288,7 +326,68 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
             w.set_autostart(platform::autostart::enabled(&platform::autostart::default_dir()));
             w.set_capture_keyboard(st.capture_keyboard);
             w.set_home_shortcuts(st.home_shortcuts);
+            draw_switches(&w, &st);
             draw_displays(&w, &s.lock().unwrap());
+        });
+        // Any Settings switch by name, and the clipboard filters.
+        let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
+        window.on_set_flag(move |name, on| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            if st.set_flag(&name, on) {
+                crate::settings::save(&dir, &st);
+                let _ = c.send(Command::SettingsChanged);
+            }
+            if let Some(w) = w.upgrade() {
+                draw_switches(&w, &st);
+                draw(&w, &s.lock().unwrap());
+            }
+        });
+        let (w, c) = (window.as_weak(), commands.clone());
+        window.on_clip_add(move |kind, text| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            let text = text.trim().to_string();
+            if !text.is_empty() && !st.clip_filters.iter().any(|(k, t)| *k == kind as u8 && *t == text) {
+                st.clip_filters.push((kind.clamp(0, 2) as u8, text));
+                crate::settings::save(&dir, &st);
+                let _ = c.send(Command::SettingsChanged);
+            }
+            if let Some(w) = w.upgrade() {
+                draw_switches(&w, &st);
+            }
+        });
+        let (w, c) = (window.as_weak(), commands.clone());
+        window.on_clip_remove(move |i| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            if (i as usize) < st.clip_filters.len() {
+                st.clip_filters.remove(i as usize);
+                crate::settings::save(&dir, &st);
+                let _ = c.send(Command::SettingsChanged);
+            }
+            if let Some(w) = w.upgrade() {
+                draw_switches(&w, &st);
+            }
+        });
+        // The drop dock: send what was dropped to the device picked (or the only one).
+        let c = commands.clone();
+        let weak = window.as_weak();
+        window.on_drop_send(move |peer| {
+            let paths = DROPS.with(|d| std::mem::take(&mut *d.borrow_mut()));
+            if !paths.is_empty() {
+                let _ = c.send(Command::SendPaths { peer: peer.into(), paths });
+            }
+            if let Some(w) = weak.upgrade() {
+                w.set_drop_label("".into());
+            }
+        });
+        let weak = window.as_weak();
+        window.on_drop_cancel(move || {
+            DROPS.with(|d| d.borrow_mut().clear());
+            if let Some(w) = weak.upgrade() {
+                w.set_drop_label("".into());
+            }
         });
         // Settings › Displays: where each device sits and how hard to push.
         let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
@@ -554,6 +653,50 @@ fn draw_airweb(w: &MainWindow, s: &AppState) {
     w.set_aw_files(ModelRc::from(Rc::new(VecModel::from(files))));
 }
 
+thread_local! {
+    /// The switches the drawing depends on (phone battery, tidy up), read when Settings changes.
+    static SWITCHES: std::cell::RefCell<crate::settings::Settings> = std::cell::RefCell::new(crate::settings::load(&net::store::default_dir()));
+    /// Files dropped on the window, waiting for a device (the drop dock).
+    static DROPS: std::cell::RefCell<Vec<std::path::PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Every Settings switch and the clipboard filters, as saved.
+fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
+    w.set_drop_dock(st.drop_dock);
+    w.set_tidy(st.tidy);
+    w.set_phone_notifs(st.phone_notifs);
+    w.set_phone_calls(st.phone_calls);
+    w.set_phone_sounds(st.phone_sounds);
+    w.set_phone_battery(st.phone_battery);
+    w.set_track_screen_time(st.track_screen_time);
+    w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());
+    let filters: Vec<ClipFilter> = st.clip_filters.iter().map(|(k, t)| ClipFilter { kind: *k as i32, keyword: t.as_str().into() }).collect();
+    w.set_clip_filters(ModelRc::from(Rc::new(VecModel::from(filters))));
+    SWITCHES.with(|s| *s.borrow_mut() = st.clone());
+}
+
+/// The drop dock: files arrived on the window. One device that takes files gets them; with several, the panel asks.
+fn dropped(w: &MainWindow, paths: Vec<std::path::PathBuf>) {
+    if paths.is_empty() || !SWITCHES.with(|s| s.borrow().drop_dock) {
+        return;
+    }
+    let label = match paths.len() {
+        1 => paths[0].file_name().map_or("1 file".to_string(), |n| n.to_string_lossy().into_owned()),
+        n => format!("{n} files"),
+    };
+    DROPS.with(|d| *d.borrow_mut() = paths);
+    use slint::Model;
+    let targets: Vec<DeviceRow> = w.get_devices().iter().filter(|d| d.connected && d.can_send).collect();
+    match targets.len() {
+        0 => {
+            DROPS.with(|d| d.borrow_mut().clear());
+            crate::xfer::desktop_notice("AirBridge", "No device that takes files is connected");
+        }
+        1 => w.invoke_drop_send(targets[0].id.clone()),
+        _ => w.set_drop_label(label.into()),
+    }
+}
+
 fn draw(w: &MainWindow, s: &AppState) {
     draw_airweb(w, s);
     w.set_connect_error(s.connect_error.as_str().into());
@@ -575,7 +718,7 @@ fn draw(w: &MainWindow, s: &AppState) {
             connected: d.connected,
             can_show: d.can_show,
             can_send: d.can_send,
-            battery: d.battery.map_or(String::new(), |(p, c)| if c { format!("{p}% · charging") } else { format!("{p}%") }).into(),
+            battery: d.battery.filter(|_| SWITCHES.with(|s| s.borrow().phone_battery)).map_or(String::new(), |(p, c)| if c { format!("{p}% · charging") } else { format!("{p}%") }).into(),
         })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
@@ -587,7 +730,13 @@ fn draw(w: &MainWindow, s: &AppState) {
     if w.get_st_open() {
         draw_screen_time(w, s);
     }
-    let transfers: Vec<TransferRow> = s.transfers.iter().map(transfer_row).collect();
+    let tidy = SWITCHES.with(|x| x.borrow().tidy);
+    let transfers: Vec<TransferRow> = s
+        .transfers
+        .iter()
+        .filter(|t| !tidy || t.state != crate::xfer::State::Done || s.finished.get(&t.key).is_none_or(|at| at.elapsed() < std::time::Duration::from_secs(5)))
+        .map(transfer_row)
+        .collect();
     w.set_transfers(ModelRc::from(Rc::new(VecModel::from(transfers))));
     if w.get_link() != s.link.as_str() {
         w.set_link(s.link.as_str().into());
@@ -625,6 +774,15 @@ struct Panel {
     hidden_at: Option<Instant>,
     /// It has had focus since it was shown (a new window reports "not focused" before it ever was).
     had_focus: bool,
+    /// Where the tray icon was last clicked (the panel opens there).
+    anchor: Option<(i32, i32)>,
+    /// The drop dock brought it out for a drag (it goes again if nothing is dropped).
+    for_drop: bool,
+}
+
+thread_local! {
+    /// A drop is being gathered (its files arrive one event each).
+    static PENDING_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Remembers the main window and closes the panel when it loses focus. UI thread, once.
@@ -632,7 +790,47 @@ fn panel_setup(w: &MainWindow) {
     use slint::winit_030::{winit::event::WindowEvent, EventResult, WinitWindowAccessor};
     PANEL.with(|p| p.borrow_mut().win = Some(w.as_weak()));
     let weak = w.as_weak();
+    let drop_win = w.as_weak();
     w.window().on_winit_window_event(move |_, ev| {
+        // The drop dock: files dragged over and dropped on the window (one event per file, gathered for a moment).
+        match ev {
+            WindowEvent::HoveredFile(_) => {
+                if SWITCHES.with(|s| s.borrow().drop_dock) {
+                    if let Some(w) = drop_win.upgrade() {
+                        w.set_drop_hover(true);
+                    }
+                }
+            }
+            WindowEvent::HoveredFileCancelled => {
+                if let Some(w) = drop_win.upgrade() {
+                    w.set_drop_hover(false);
+                }
+            }
+            WindowEvent::DroppedFile(path) => {
+                let first = DROPS.with(|d| {
+                    let mut d = d.borrow_mut();
+                    let first = d.is_empty() || !PENDING_DROP.with(|p| p.get());
+                    if first {
+                        d.clear();
+                    }
+                    d.push(path.clone());
+                    first
+                });
+                if first {
+                    PENDING_DROP.with(|p| p.set(true));
+                    let weak = drop_win.clone();
+                    slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
+                        PENDING_DROP.with(|p| p.set(false));
+                        if let Some(w) = weak.upgrade() {
+                            w.set_drop_hover(false);
+                            let paths = DROPS.with(|d| d.borrow().clone());
+                            dropped(&w, paths);
+                        }
+                    });
+                }
+            }
+            _ => {}
+        }
         if let WindowEvent::Focused(true) = ev {
             PANEL.with(|p| p.borrow_mut().had_focus = true);
         }
@@ -670,6 +868,7 @@ pub fn panel_mode() {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))] // the tray is Linux-only
 pub fn panel_toggle(x: i32, y: i32) {
     let (win, on, recently_hidden) = PANEL.with(|p| {
+        p.borrow_mut().anchor = Some((x, y));
         let p = p.borrow();
         (p.win.clone(), p.on, p.hidden_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(400)))
     });

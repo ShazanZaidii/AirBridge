@@ -8,7 +8,7 @@ async fn banner_shows_and_closes() {
         return;
     };
     let actions = vec![("default".to_string(), "Open on phone".to_string()), ("a1".to_string(), "Mark as read".to_string())];
-    let b = Banner { replaces: 0, app: "Messages", icon: "airbridge", title: "Asha", body: "See you at 6", actions: &actions, reply: Some("Reply"), call: false };
+    let b = Banner { replaces: 0, app: "Messages", icon: "airbridge", title: "Asha", body: "See you at 6", actions: &actions, reply: Some("Reply"), call: false, quiet: false };
     let id = n.show(&b).await.expect("an id");
     assert!(id > 0);
     let again = n.show(&Banner { replaces: id, body: "See you at 7", ..b }).await.expect("updated");

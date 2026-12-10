@@ -46,6 +46,17 @@ pub struct ClipSync {
     last: Option<[u8; 32]>,
     /// The same for an image or files (§5.1).
     last_media: Option<[u8; 32]>,
+    /// §5: local filter rules, (0 starts with, 1 contains, 2 ends with, text): matching text isn't sent.
+    pub filters: Vec<(u8, String)>,
+}
+
+/// The text passes the filters (nothing matches).
+pub fn passes(filters: &[(u8, String)], text: &str) -> bool {
+    !filters.iter().filter(|(_, k)| !k.is_empty()).any(|(kind, k)| match kind {
+        0 => text.starts_with(k.as_str()),
+        2 => text.ends_with(k.as_str()),
+        _ => text.contains(k.as_str()),
+    })
 }
 
 impl ClipSync {
@@ -61,6 +72,9 @@ impl ClipSync {
         }
         if text.len() > MAX_CLIP_TEXT {
             return Local::TooBig;
+        }
+        if !passes(&self.filters, text) {
+            return Local::Nothing;
         }
         Local::Send(msg("clip").str("kind", "text").str("text", text).num("ts", now_ms).build())
     }
@@ -135,5 +149,14 @@ mod tests {
         c.set_media(b);
         assert!(!c.local_media(b), "what we set isn't sent back");
         assert!(files_ok(&[1, 2]) && !files_ok(&[]) && !files_ok(&[MAX_FILES_TOTAL, 1]) && !files_ok(&[1; 21]));
+    }
+
+    #[test]
+    fn filtered_text_stays_here() {
+        let mut c = ClipSync { filters: vec![(0, "otp:".into()), (1, "password".into()), (2, "@bank".into()), (1, String::new())], ..Default::default() };
+        assert_eq!(c.local("otp: 123456", 1), Local::Nothing);
+        assert_eq!(c.local("my password is x", 2), Local::Nothing);
+        assert_eq!(c.local("me@bank", 3), Local::Nothing);
+        assert!(matches!(c.local("hello", 4), Local::Send(_)), "an empty filter matches nothing");
     }
 }
