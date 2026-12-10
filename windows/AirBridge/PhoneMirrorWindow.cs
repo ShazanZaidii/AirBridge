@@ -96,9 +96,19 @@ namespace AirBridge
             SizeChanged += (_, _) => KeepAspect();
             Loaded += (_, _) => { _session.Start(); Focus(); };
             Deactivated += (_, _) => ReleaseAll();
-            Closed += (_, _) => { ReleaseAll(); _session.Stop(); PhoneMirrorHub.Unregister(_session); };
+            Closed += (_, _) => { CompositionTarget.Rendering -= OnRenderTick; ReleaseAll(); _session.Stop(); PhoneMirrorHub.Unregister(_session); };
             _session.StateChanged += s => Dispatcher.BeginInvoke(() => Apply(s));
-            _session.Frame += (w, hh, stride, px) => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => ShowFrame(w, hh, stride, px));
+            // Paced: each picture waits for its moment on the display's refresh instead of showing the instant a Wi-Fi
+            // burst delivers it (decoder thread → queue → WPF's render tick).
+            _session.Frame += (w, hh, stride, px) =>
+            {
+                lock (_paced)
+                {
+                    _paced.Enqueue((_pacer.ShowAt(Clock()), w, hh, stride, px));
+                    while (_paced.Count > 6) _paced.Dequeue();
+                }
+            };
+            CompositionTarget.Rendering += OnRenderTick;
             PhoneMirrorHub.Register(_session);
             PreviewKeyDown += OnKeyDown;
             if (PhoneMirrorHub.IsComputer(_peer))
@@ -622,6 +632,22 @@ namespace AirBridge
                 UpdateMaxButton();
             }
             return IntPtr.Zero;
+        }
+
+        private readonly ArrivalPacer _pacer = new();
+        private readonly Queue<(double At, int W, int H, int Stride, byte[] Px)> _paced = new();
+        private static double Clock() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+
+        /// <summary>Once per WPF frame: the newest picture whose moment has come (older ones are skipped).</summary>
+        private void OnRenderTick(object? sender, EventArgs e)
+        {
+            (double At, int W, int H, int Stride, byte[] Px)? pick = null;
+            double now = Clock() + 0.004; // the tick runs a little before the frame reaches the screen
+            lock (_paced)
+            {
+                while (_paced.Count > 0 && _paced.Peek().At <= now) pick = _paced.Dequeue();
+            }
+            if (pick is { } f) ShowFrame(f.W, f.H, f.Stride, f.Px);
         }
 
         private void ShowFrame(int w, int h, int stride, byte[] px)

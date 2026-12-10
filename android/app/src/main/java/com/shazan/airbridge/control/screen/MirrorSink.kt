@@ -28,7 +28,7 @@ data class MirrorStats(val fps: Int = 0, val lastFrameAt: Long = 0L, val decoder
 /**
  * Screen-mirror sink (§8.7): asks a `mirror_source` for a stream, decodes `0x03` video frames with
  * [MediaCodec] (async, low-latency) straight to a [Surface], renders only the newest decoded frame,
- * acks every 10 received frames or 500 ms and asks for keyframes on decoder start / loss / reset.
+ * acks every received frame (or every 500 ms) and asks for keyframes on decoder start / loss / reset.
  * Annex-B input is fed whole (SEI and other non-VCL units included); parameter sets are also
  * extracted from the first keyframe into csd-0/csd-1 for decoders that want them at configure.
  *
@@ -44,8 +44,11 @@ class MirrorSink {
         const val MAX_W = 1920
         const val MAX_H = 1200
         const val FPS = 60
-        const val BITRATE = 8_000_000
-        private const val ACK_EVERY = 10
+        /** 30 Mbit/s: a computer's screen playing 1080p60 video needs room; Wi-Fi carries it easily. */
+        const val BITRATE = 30_000_000
+        /** Every frame (§8.7 `ackEvery`): acks every 10th frame let the source's 12-frame window fill each cycle, so it
+         *  skipped frames in bursts during video. One small message per frame keeps the window an honest measure of lag. */
+        private const val ACK_EVERY = 1
         private const val ACK_MAX_GAP_MS = 500L
         private const val KEY_THROTTLE_MS = 500L
         private const val MAX_BACKLOG = 6
@@ -106,6 +109,8 @@ class MirrorSink {
     private val outputs = ArrayList<Pair<Int, Long>>()
     private var drainPosted = false
     private var rendered = 0L
+    /** Shows each frame at its moment on the display's refresh (Wi-Fi delivers them unevenly). */
+    private val pacer = FramePacer()
     private var received = 0L
     private var computer = "computer"
     /** The source is another phone (§8.7 phone as source): its own consent and wording. */
@@ -133,6 +138,7 @@ class MirrorSink {
             computer = computerLabel
             phoneSource = sourceIsPhone
             stoppedBy = null
+            pacer.reset() // a new stream: a new clock
             if (peerId != null && peerId != peer) PeerBus.send(peerId!!, JSONObject().put("t", "mirror_stop"))
             peerId = peer
             resetDecoder()
@@ -148,6 +154,7 @@ class MirrorSink {
                 .put("maxH", maxH.coerceIn(160, MAX_H))
                 .put("fps", FPS)
                 .put("bitrate", BITRATE)
+                .put("ackEvery", ACK_EVERY)
             PeerBus.send(peer, msg)
             h.removeCallbacks(infoTimeout)
             h.postDelayed(infoTimeout, INFO_TIMEOUT_MS)
@@ -259,6 +266,7 @@ class MirrorSink {
 
     private fun enqueue(f: Frame) {
         lastArrivalPts = f.pts
+        pacer.arrived(f.pts, System.nanoTime())
         // Flow control (§8.7, agreed with the Mac source): ack every 10 *received* frames or every
         // 500 ms, whichever comes first, independent of decoding.
         received++
@@ -365,15 +373,27 @@ class MirrorSink {
         }
     }
 
-    /** Render only the newest decoded frame; older ones are released unrendered. */
+    /**
+     * Each decoded frame goes to the display at its own moment ([FramePacer]): the surface shows it on the refresh
+     * nearest that time, so playback is evenly spaced. A frame already a frame late gives way to a newer one.
+     */
     private fun drain(gen: Int) {
         drainPosted = false
         if (gen != generation) { outputs.clear(); return }
         val c = codec ?: run { outputs.clear(); return }
         if (outputs.isEmpty()) return
         val last = outputs.size - 1
+        val nowNs = System.nanoTime()
+        val frameNs = 1_000_000_000L / (_info.value?.fps?.coerceAtLeast(1) ?: FPS)
         try {
-            for ((i, o) in outputs.withIndex()) c.releaseOutputBuffer(o.first, i == last)
+            for ((i, o) in outputs.withIndex()) {
+                val at = pacer.showAt(o.second)
+                when {
+                    i != last && (at == 0L || at < nowNs - frameNs) -> c.releaseOutputBuffer(o.first, false)
+                    at == 0L || at <= nowNs -> c.releaseOutputBuffer(o.first, true)
+                    else -> c.releaseOutputBuffer(o.first, at)
+                }
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "releaseOutputBuffer failed", t)
         }

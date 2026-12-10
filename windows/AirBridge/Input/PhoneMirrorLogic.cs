@@ -151,10 +151,29 @@ namespace AirBridge.Input
         }
     }
 
-    /// <summary>§8.7 sink flow control: ack every 10 received frames or every 500 ms, whichever comes first.</summary>
+    /// <summary>Smooth playback without source timestamps (like the Mac's): pictures are shown one refresh apart even
+    /// when Wi-Fi delivers them in bursts, at most about one frame after they arrive; a growing backlog (a long stall)
+    /// starts over at the newest picture. Times in seconds on one clock.</summary>
+    public sealed class ArrivalPacer
+    {
+        public double Interval = 1.0 / 60, Delay = 1.0 / 60;
+        private double _last = double.NegativeInfinity;
+
+        /// <summary>When to show a picture that arrived at <paramref name="arrival"/>.</summary>
+        public double ShowAt(double arrival)
+        {
+            double t = Math.Max(arrival + Delay * 0.25, _last + Interval * 0.9);
+            if (t - arrival > Delay + 2 * Interval) t = arrival + Delay * 0.25; // backlog: catch up
+            _last = t;
+            return t;
+        }
+    }
+
+    /// <summary>§8.7 sink flow control: ack every received frame (asked for with <c>ackEvery: 1</c>). Acking every 10th
+    /// frame let the source's 12-frame window fill each cycle, so it skipped frames in bursts during video.</summary>
     public sealed class MirrorAckPolicy
     {
-        public const int Every = 10;
+        public const int Every = 1;
         public const long GapMs = 500;
         private int _received;
         private long _lastAck = long.MinValue / 2;
