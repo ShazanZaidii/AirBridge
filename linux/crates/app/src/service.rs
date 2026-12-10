@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::BATTERY_SINK];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -125,16 +125,31 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
 
-    // §5: local copies go to every ready session that takes clipboard text.
+    // §5: local copies go to every ready session that takes clipboard text; §5.1 copied files and images go as a
+    // clipboard transfer to the ones that take clipboard media.
     let (clip_out, mut clip_rx) = mpsc::unbounded_channel();
     let clip = crate::clip::start(clip_out);
     {
-        let (sessions, peer_caps) = (sessions.clone(), peer_caps.clone());
+        let sink = clip.clone();
+        files.set_clip_sink(Box::new(move |items| sink.media(items)));
+    }
+    {
+        let (sessions, peer_caps, peer_names, files) = (sessions.clone(), peer_caps.clone(), peer_names.clone(), files.clone());
         tokio::spawn(async move {
-            while let Some(m) = clip_rx.recv().await {
-                let to: Vec<String> = peer_caps.lock().unwrap().iter().filter(|(_, c)| c.iter().any(|x| x == caps::CLIP)).map(|(id, _)| id.clone()).collect();
-                for id in to {
-                    sessions.send(&id, m.clone());
+            let with = |cap: &str| -> Vec<String> { peer_caps.lock().unwrap().iter().filter(|(_, c)| c.iter().any(|x| x == cap)).map(|(id, _)| id.clone()).collect() };
+            while let Some(out) = clip_rx.recv().await {
+                match out {
+                    crate::clip::Out::Text(m) => {
+                        for id in with(caps::CLIP) {
+                            sessions.send(&id, m.clone());
+                        }
+                    }
+                    crate::clip::Out::Files(paths) => {
+                        for id in with(caps::CLIP_MEDIA) {
+                            let name = peer_names.lock().unwrap().get(&id).cloned().unwrap_or_default();
+                            files.send_clip(&id, &name, paths.clone());
+                        }
+                    }
                 }
             }
         });
