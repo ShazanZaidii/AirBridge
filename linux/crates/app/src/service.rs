@@ -38,6 +38,8 @@ pub enum Notice {
     Notifs(Vec<crate::notif::Item>),
     /// Every device's screen time to show (this computer's under the id "").
     ScreenTime(features::screentime::Board),
+    /// AirWeb's state for the panel (`None` = not running).
+    AirWeb(Option<crate::airweb::View>),
     /// Connect by address didn't work.
     ConnectFailed { text: String },
     /// This computer has a new name.
@@ -67,6 +69,13 @@ pub enum Command {
     Send { peer: String, msg: serde_json::Value },
     /// The layout or the push strength changed in Settings › Displays.
     ControlSettings,
+    /// AirWeb: start it (or keep it), choose files to add, stop sharing one, a new link, a short link, stop.
+    AirWebStart,
+    AirWebPick,
+    AirWebRemove { id: u64 },
+    AirWebNewLink,
+    AirWebShort,
+    AirWebStop,
     /// The panel's Screen Time opened.
     ScreenTimeLooking,
     /// Rename this computer.
@@ -217,8 +226,28 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         });
     }
 
+    // AirWeb: one session, made when first asked for; the panel hears about every change (coalesced).
+    let mut airweb: Option<crate::airweb::Session> = None;
+    let mut airweb_short: Option<(String, u64)> = None;
+    let (aw_tx, mut aw_rx) = mpsc::unbounded_channel::<()>();
+    let aw_view = |s: &Option<crate::airweb::Session>, short: &Option<(String, u64)>| {
+        s.as_ref().filter(|s| s.running()).map(|s| {
+            let mut v = s.view();
+            v.short = short.clone();
+            v
+        })
+    };
     loop {
         tokio::select! {
+            Some(()) = aw_rx.recv() => {
+                while aw_rx.try_recv().is_ok() {}
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                if airweb.as_ref().is_some_and(|s| !s.running()) {
+                    airweb = None;
+                    airweb_short = None;
+                }
+                notify(Notice::AirWeb(aw_view(&airweb, &airweb_short)));
+            }
             ev = events.recv() => {
                 let Some(ev) = ev else { break };
                 match ev {
@@ -334,6 +363,51 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                             }
                             notify(Notice::Renamed { name });
                         }
+                    }
+                    Some(Command::AirWebStart) => {
+                        if airweb.is_none() {
+                            let tx = aw_tx.clone();
+                            let name = me.lock().unwrap().name.clone();
+                            airweb = crate::airweb::Session::start(name, move || { let _ = tx.send(()); }).await;
+                            if airweb.is_none() {
+                                notify(Notice::ConnectFailed { text: "AirWeb couldn't start: ports 47650 to 47659 are all in use".into() });
+                            }
+                        }
+                        let _ = aw_tx.send(());
+                    }
+                    Some(Command::AirWebPick) => {
+                        if let Some(s) = airweb.clone() {
+                            tokio::spawn(async move {
+                                let paths = platform::files::pick("Share with AirWeb").await;
+                                if !paths.is_empty() {
+                                    s.add(paths);
+                                }
+                            });
+                        }
+                    }
+                    Some(Command::AirWebRemove { id }) => {
+                        if let Some(s) = airweb.as_ref() {
+                            s.remove(id);
+                        }
+                    }
+                    Some(Command::AirWebNewLink) => {
+                        if let Some(s) = airweb.as_ref() {
+                            airweb_short = None;
+                            s.new_link();
+                        }
+                    }
+                    Some(Command::AirWebShort) => {
+                        if let Some(s) = airweb.as_ref() {
+                            airweb_short = Some(s.short());
+                            let _ = aw_tx.send(());
+                        }
+                    }
+                    Some(Command::AirWebStop) => {
+                        if let Some(s) = airweb.take() {
+                            s.stop();
+                        }
+                        airweb_short = None;
+                        notify(Notice::AirWeb(None));
                     }
                     Some(Command::ScreenTimeLooking) => {
                         let _ = to_st.send(crate::screentime::ToSt::Looking);

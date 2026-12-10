@@ -12,6 +12,8 @@
 mod instance;
 #[cfg(target_os = "linux")]
 mod tray;
+#[cfg(target_os = "linux")]
+mod airweb;
 mod clip;
 mod control;
 #[cfg(target_os = "linux")]
@@ -34,6 +36,24 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let addr = service::LinkHint { addr: arg("--addr"), port: arg("--link-port").and_then(|p| p.parse().ok()) };
+    // `--airweb-serve <file>…`: AirWeb alone with these files, the link printed (for tools/airwebcheck).
+    #[cfg(target_os = "linux")]
+    if let Some(i) = args.iter().position(|a| a == "--airweb-serve") {
+        let files: Vec<std::path::PathBuf> = args[i + 1..].iter().map(std::path::PathBuf::from).collect();
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        rt.block_on(async move {
+            let Some(s) = airweb::Session::start("AirBridge test".into(), || {}).await else {
+                eprintln!("airbridge: no free AirWeb port");
+                std::process::exit(1);
+            };
+            s.add(files);
+            println!("{}", s.link());
+            while s.running() {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        });
+        return;
+    }
     if args.iter().any(|a| a == "--headless") {
         headless(addr);
         return;
@@ -75,7 +95,7 @@ fn headless(addr: service::LinkHint) {
         Notice::Closed { id, unpaired } => println!("{id} {}", if unpaired { "unpaired" } else { "disconnected" }),
         Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
         Notice::Controlling { to } => println!("{}", to.map(|n| format!("Controlling {n}")).unwrap_or_else(|| "Back on this computer".into())),
-        Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) => {}
+        Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) | Notice::AirWeb(_) => {}
         Notice::ConnectFailed { text } => println!("{text}"),
         Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}
