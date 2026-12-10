@@ -266,6 +266,7 @@ fn draw_displays(w: &MainWindow, s: &AppState) {
     w.set_placements(ModelRc::from(Rc::new(VecModel::from(rows))));
     w.set_push(PUSHES.iter().position(|p| *p >= st.push).unwrap_or(1) as i32);
     w.set_can_lead(crate::control::can_lead());
+    w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());
     w.set_screen_label(platform::window::screen_size().map_or("".into(), |(sw, sh)| format!("{sw} × {sh}")).into());
 }
 

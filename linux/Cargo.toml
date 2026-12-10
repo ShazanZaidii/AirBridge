@@ -51,9 +51,13 @@ slint-build = "1"
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+rustix = { version = "1", features = ["fs"] }
 qrcode = { version = "0.14", default-features = false }
 openh264 = "0.8"
 pipewire = "0.8"
 x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput"] }
 ashpd = { version = "0.10", default-features = false, features = ["tokio"] }
+# libei (the InputCapture portal's input stream on Wayland).
+reis = { version = "0.7", features = ["tokio"] }
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }

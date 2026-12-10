@@ -353,6 +353,7 @@ export component MainWindow inherits Window {
     in property <string> screen-label;
     /// This computer's mouse can cross an edge (X11); on Wayland the Displays tab says why not.
     in property <bool> can-lead;
+    in property <bool> wayland;
     /// 0 easy, 1 normal, 2 firm.
     in property <int> push;
     callback set-placement(string, int, int);
@@ -572,7 +573,7 @@ export component MainWindow inherits Window {
                     padding-top: 4px;
                     spacing: 8px;
                     if !root.can-lead: Text {
-                        text: "Moving the pointer onto another device through a screen edge works on X11 sessions for now. On Wayland it needs the desktop's input capture, which comes next.";
+                        text: "No display here, so the pointer can't cross onto another device.";
                         color: Ink.secondary;
                         font-size: 11px;
                         wrap: word-wrap;
@@ -622,6 +623,12 @@ export component MainWindow inherits Window {
                             selected: root.push;
                             picked(i) => { root.set-push(i); }
                         }
+                    }
+                    if root.wayland: Text {
+                        text: "On Wayland the desktop lends AirBridge the pointer at these edges (GNOME 45 or later, KDE Plasma 6.1 or later). It may ask you once to allow it.";
+                        color: Ink.secondary;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
                     Text {
                         text: "Resting the pointer on an edge never crosses. Keep pushing outward and it moves onto that device. Come back the same way, or press Ctrl+Alt+Super+Esc (or Esc three times).";

@@ -171,6 +171,11 @@ impl EdgePush {
         Push::Charging(self.level(t, threshold))
     }
 
+    /// Nothing pushed for half a second: the charge has faded.
+    pub fn faded(&self, t: u64) -> bool {
+        self.last.is_none_or(|l| t.saturating_sub(l) > Self::WINDOW)
+    }
+
     fn level(&self, t: u64, threshold: f64) -> f64 {
         let fast = self.samples.iter().filter(|s| t.saturating_sub(s.0) <= Self::WINDOW).map(|s| s.1).sum::<f64>() / threshold;
         let steady = self.since.map_or(0.0, |s| (t.saturating_sub(s) as f64 / Self::dwell(threshold) as f64).min(self.total / Self::STEADY_MIN));
@@ -192,6 +197,9 @@ pub enum Out {
     Status(Option<String>),
     /// Tell the user something went wrong.
     Notice(String),
+    /// Light the edge while a push charges: the device's part of `edge` (pixels along it, `from..to`), filled to
+    /// `level` (0…1); 0 = off.
+    Glow { edge: Edge, from: f64, to: f64, level: f64 },
 }
 
 /// §8.1 timings.
@@ -235,6 +243,8 @@ pub struct Controller {
     pending: (f64, f64),
     last_move: u64,
     escapes: Vec<u64>,
+    /// The edge glowing now, if any.
+    glow: Option<Edge>,
     /// The latest time any call brought (for the edge's quiet time after coming home).
     clock: u64,
 }
@@ -260,6 +270,7 @@ impl Controller {
             last_move: 0,
             escapes: vec![],
             clock: 0,
+            glow: None,
         }
     }
 
@@ -325,7 +336,7 @@ impl Controller {
         self.clock = self.clock.max(now);
         if self.session.is_some() || self.controlled || button {
             self.push = EdgePush::default();
-            return vec![];
+            return self.glow_off();
         }
         let hit = self.edges_at(x, y).into_iter().find_map(|e| {
             let (id, p) = self.layout.on(e)?;
@@ -341,16 +352,22 @@ impl Controller {
         let Some((edge, peer, span, along)) = hit else {
             self.push = EdgePush::default();
             self.push_edge = None;
-            return vec![];
+            return self.glow_off();
         };
         if self.push_edge != Some(edge) {
             self.push = EdgePush::default();
             self.push_edge = Some(edge);
         }
-        if self.push.feed(now, edge.outward(dx, dy), self.threshold) != Push::Cross {
-            return vec![];
+        match self.push.feed(now, edge.outward(dx, dy), self.threshold) {
+            Push::Cross => {}
+            Push::Charging(level) if level > 0.0 => {
+                self.glow = Some(edge);
+                return vec![Out::Glow { edge, from: span.0, to: span.1, level }];
+            }
+            _ => return self.glow_off(),
         }
         self.push_edge = None;
+        let mut out = self.glow_off();
         let (name, plat) = self.online.get(&peer).cloned().unwrap_or_default();
         let rel = ((along - span.0) / (span.1 - span.0).max(1.0)).clamp(0.0, 1.0);
         self.session = Some(Session { peer: peer.clone(), name: name.clone(), edge, span, anchor: (x, y), started: now, acked: false, depth: 0.0, lateral: 0.0 });
@@ -360,11 +377,28 @@ impl Controller {
         self.pending = (0.0, 0.0);
         self.escapes.clear();
         let rel = (rel * 10000.0).round() / 10000.0;
-        vec![
+        out.extend([
             Out::Grab,
             Out::Send { peer: peer.clone(), msg: json!({"t":"ctl_enter","edge":edge.opposite().wire(),"rel":rel}) },
             Out::Status(Some(name)),
-        ]
+        ]);
+        out
+    }
+
+    fn glow_off(&mut self) -> Vec<Out> {
+        match self.glow.take() {
+            Some(edge) => vec![Out::Glow { edge, from: 0.0, to: 0.0, level: 0.0 }],
+            None => vec![],
+        }
+    }
+
+    /// Where devices that are online sit: edge, start, end (fractions of the edge). Only there can the pointer cross
+    /// (Wayland asks the desktop to catch it there).
+    pub fn live_edges(&self) -> Vec<(Edge, f64, f64)> {
+        Edge::ALL
+            .into_iter()
+            .filter_map(|e| self.layout.on(e).filter(|(id, _)| self.online.contains_key(*id)).map(|(_, p)| (e, p.start, p.end)))
+            .collect()
     }
 
     /// The mouse moved while controlling (pixels, with the desktop's acceleration).
@@ -415,11 +449,12 @@ impl Controller {
         out
     }
 
-    /// Wheel notches while controlling, as content motion (+dy = content up = wheel down).
-    pub fn scroll(&mut self, dx: f64, dy: f64) -> Vec<Out> {
+    /// Scrolling while controlling, as content motion (+dy = content up = wheel down): wheel notches, or pixels
+    /// (`px`, a touchpad).
+    pub fn scroll(&mut self, dx: f64, dy: f64, px: bool) -> Vec<Out> {
         let Some(peer) = self.session.as_ref().map(|s| s.peer.clone()) else { return vec![] };
         let mut out = self.flush();
-        out.push(Out::Send { peer, msg: json!({"t":"ptr_scroll","dx":dx,"dy":dy,"px":false}) });
+        out.push(Out::Send { peer, msg: json!({"t":"ptr_scroll","dx":dx,"dy":dy,"px":px}) });
         out
     }
 
@@ -516,6 +551,10 @@ impl Controller {
     /// Call often (every few milliseconds while controlling): sends waiting moves, gives up on a silent target.
     pub fn tick(&mut self, now: u64) -> Vec<Out> {
         self.clock = self.clock.max(now);
+        if self.glow.is_some() && self.push.faded(now) {
+            self.push = EdgePush::default();
+            return self.glow_off();
+        }
         let Some(s) = self.session.as_ref() else { return vec![] };
         if !s.acked && now.saturating_sub(s.started) > ACK_MS {
             let (peer, name, anchor) = (s.peer.clone(), s.name.clone(), s.anchor);
@@ -587,10 +626,13 @@ mod tests {
         let mut out = vec![];
         for i in 0..10 {
             out = c.motion(999.0, 400.0, 20.0, 0.0, false, 1000 + i * 10);
-            if !out.is_empty() {
+            if out.contains(&Out::Grab) {
                 break;
             }
+            assert!(matches!(out[..], [Out::Glow { edge: Edge::Right, from: 200.0, to: 600.0, level }] if level > 0.0 && level < 1.0), "{out:?}");
         }
+        assert!(matches!(out[0], Out::Glow { level: 0.0, .. }), "the glow goes out as it crosses");
+        let out = &out[1..];
         assert_eq!(out[0], Out::Grab);
         assert_eq!(out[1], Out::Send { peer: "mac".into(), msg: json!({"t":"ctl_enter","edge":"left","rel":0.5}) });
         c
@@ -696,7 +738,7 @@ mod tests {
         assert!(c.button(0, true).is_empty(), "already down");
         assert!(c.moved(-100.0, 0.0, 1300).iter().all(|o| !matches!(o, Out::Release { .. })), "a held button never comes home");
         c.button(0, false);
-        assert_eq!(sent(&c.scroll(0.0, 1.0)), vec!["ptr_scroll"]);
+        assert_eq!(sent(&c.scroll(0.0, 1.0, false)), vec!["ptr_scroll"]);
         c.key(46, false, 1302);
         c.key(29, false, 1303);
         for t in [1400, 1500] {
@@ -721,7 +763,7 @@ mod tests {
         let mut c = Controller::new(Layout::default(), (1000.0, 800.0));
         c.peer_ready("p", "Pixel", "android");
         for i in 0..10 {
-            if !c.motion(999.0, 400.0, 30.0, 0.0, false, i * 10).is_empty() {
+            if c.motion(999.0, 400.0, 30.0, 0.0, false, i * 10).contains(&Out::Grab) {
                 break;
             }
         }
@@ -729,5 +771,18 @@ mod tests {
         c.key(42, true, 300); // Shift
         let out = c.key(30, true, 301); // A
         assert!(matches!(&out[0], Out::Send { msg, .. } if msg["text"] == "A"));
+    }
+
+    #[test]
+    fn the_glow_fades_and_live_edges_follow_who_is_online() {
+        let mut c = Controller::new(Layout::default(), (1000.0, 800.0));
+        c.peer_ready("mac", "Mac", "macos");
+        assert_eq!(c.live_edges(), vec![(Edge::Right, 0.25, 0.75)]);
+        assert!(matches!(c.motion(999.0, 400.0, 20.0, 0.0, false, 0)[..], [Out::Glow { .. }]));
+        assert!(c.tick(200).is_empty(), "still charged");
+        assert!(matches!(c.tick(700)[..], [Out::Glow { level: 0.0, .. }]), "faded");
+        assert!(c.tick(800).is_empty(), "off once");
+        c.peer_gone("mac");
+        assert!(c.live_edges().is_empty());
     }
 }
