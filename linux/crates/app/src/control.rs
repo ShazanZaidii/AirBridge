@@ -5,6 +5,8 @@
 use crate::service::Notice;
 use features::control::{Do, Input, Target};
 use features::edge::{Controller, Layout, Out};
+use platform::edges::Side;
+use platform::glow::Glow;
 use platform::pointer::{EdgeWatch, Ev};
 use net::host::Sessions;
 use platform::input::Injector;
@@ -29,9 +31,26 @@ pub fn is_control(t: &str) -> bool {
     matches!(t, "ctl_enter" | "ctl_leave" | "ctl_ack" | "ctl_busy" | "ptr_move" | "ptr_abs" | "ptr_scroll" | "ptr_btn" | "ptr_click" | "key" | "action")
 }
 
-/// This computer's mouse can cross an edge to another device: X11 (Wayland takes the InputCapture portal, not yet).
+/// This computer's mouse can cross an edge to another device: X11, or the InputCapture portal on Wayland.
 pub fn can_lead() -> bool {
-    std::env::var_os("DISPLAY").is_some() && std::env::var_os("WAYLAND_DISPLAY").is_none()
+    std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+fn side(e: features::control::Edge) -> Side {
+    use features::control::Edge;
+    match e {
+        Edge::Left => Side::Left,
+        Edge::Right => Side::Right,
+        Edge::Top => Side::Top,
+        Edge::Bottom => Side::Bottom,
+    }
+}
+
+/// Tell the watcher where devices that are online sit (Wayland catches the pointer only there).
+fn share_edges(lead: &Controller, watch: Option<&EdgeWatch>) {
+    if let Some(w) = watch {
+        w.set_edges(lead.live_edges().into_iter().map(|(e, a, b)| (side(e), a, b)).collect());
+    }
 }
 
 fn load_controller(c: &mut Controller) {
@@ -49,7 +68,7 @@ fn save_layout(l: &Layout) {
 }
 
 /// What the edge controller wants done.
-fn carry_out(outs: Vec<Out>, watch: Option<&EdgeWatch>, sessions: &Sessions, notify: &Arc<dyn Fn(Notice) + Send + Sync>) {
+fn carry_out(outs: Vec<Out>, watch: Option<&EdgeWatch>, glow: Option<&Glow>, sessions: &Sessions, notify: &Arc<dyn Fn(Notice) + Send + Sync>) {
     for o in outs {
         match o {
             Out::Send { peer, msg } => {
@@ -71,6 +90,11 @@ fn carry_out(outs: Vec<Out>, watch: Option<&EdgeWatch>, sessions: &Sessions, not
                 notify(Notice::Controlling { to })
             }
             Out::Notice(text) => crate::xfer::desktop_notice("AirBridge", &text),
+            Out::Glow { edge, from, to, level } => {
+                if let Some(g) = glow {
+                    g.show(side(edge), from, to, level)
+                }
+            }
         }
     }
 }
@@ -96,6 +120,8 @@ pub async fn run(
     };
     let mut lead = Controller::new(Layout::default(), watch.as_ref().map_or((0.0, 0.0), |w| w.screen));
     load_controller(&mut lead);
+    // The glow on an edge while a push charges (none on GNOME Wayland, which has no overlays for apps).
+    let glow = watch.as_ref().and_then(|w| Glow::start(w.screen));
     let desktop = platform::desktop::Desktop::detect();
     let start = Instant::now();
     let now = || start.elapsed().as_millis() as u64;
@@ -113,21 +139,32 @@ pub async fn run(
                         Ev::Motion { x, y, dx, dy, button } => lead.motion(x, y, dx, dy, button, t),
                         Ev::Moved { dx, dy } => lead.moved(dx, dy, t),
                         Ev::Button { b, down } => lead.button(b, down),
-                        Ev::Scroll { dx, dy } => lead.scroll(dx, dy),
+                        Ev::Scroll { dx, dy, px } => lead.scroll(dx, dy, px),
                         Ev::Key { code, down } => lead.key(code, down, t),
                         Ev::Lost => lead.recall(),
+                        Ev::Screen { w, h } => {
+                            lead.screen = (w, h);
+                            if let Some(g) = glow.as_ref() {
+                                g.resize(w, h);
+                            }
+                            vec![]
+                        }
                     };
-                    carry_out(outs, watch.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
                     continue;
                 }
                 Some(ToControl::Ready { peer, name, plat, caps }) => {
-                    if watch.is_some() && caps.iter().any(|c| c == protocol::consts::caps::CTL_TARGET) && lead.peer_ready(&peer, &name, &plat) {
-                        save_layout(&lead.layout);
+                    if watch.is_some() && caps.iter().any(|c| c == protocol::consts::caps::CTL_TARGET) {
+                        if lead.peer_ready(&peer, &name, &plat) {
+                            save_layout(&lead.layout);
+                        }
+                        share_edges(&lead, watch.as_ref());
                     }
                     continue;
                 }
                 Some(ToControl::Settings) => {
                     load_controller(&mut lead);
+                    share_edges(&lead, watch.as_ref());
                     continue;
                 }
                 // The device this mouse is controlling answers (ack, busy, sends the cursor back).
@@ -135,7 +172,7 @@ pub async fn run(
                     if lead.capturing() == Some(peer.as_str()) && matches!(msg.get("t").and_then(|t| t.as_str()), Some("ctl_ack" | "ctl_leave" | "ctl_busy")) =>
                 {
                     let outs = lead.on_message(&peer, &msg, now());
-                    carry_out(outs, watch.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
                     continue;
                 }
                 Some(ToControl::Message { peer, name, msg }) => {
@@ -152,14 +189,18 @@ pub async fn run(
                     target.on_message(&peer, &name, &msg, now())
                 }
                 Some(ToControl::Gone { peer }) => {
+                    let was = lead.is_online(&peer);
                     let outs = lead.peer_gone(&peer);
-                    carry_out(outs, watch.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
+                    if was {
+                        share_edges(&lead, watch.as_ref());
+                    }
                     target.peer_gone(&peer)
                 }
             },
             _ = tick.tick() => {
                 let outs = lead.tick(now());
-                carry_out(outs, watch.as_ref(), &sessions, &notify);
+                carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
                 if slow.elapsed() < Duration::from_millis(100) {
                     continue;
                 }
@@ -186,7 +227,7 @@ pub async fn run(
                 Do::Status(s) => {
                     // §8.6: a computer being controlled never controls onward.
                     let outs = lead.set_controlled(s.is_some());
-                    carry_out(outs, watch.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
                     eprintln!("airbridge: {}", s.as_deref().map(|n| format!("controlled by {n}")).unwrap_or_else(|| "control released".into()));
                     notify(Notice::Controlled { by: s })
                 }
