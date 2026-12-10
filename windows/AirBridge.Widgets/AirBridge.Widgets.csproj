@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	  AirBridge's Windows 11 widgets (Batteries, Screen Time) for the Widgets board: a small separate program, so AirBridge
+	  itself never depends on the Windows App SDK. Widgets need package identity: AirBridge registers
+	  Identity/AirBridge.Widgets.msix (tools/make_widgets_package.py), a tiny external-location package that names this
+	  program as its widget provider, but only when the Windows App Runtime 2 is installed on the PC. AirBridge writes what
+	  the widgets show to %LOCALAPPDATA%\AirBridge\widgets.json; this program reads it.
+	-->
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<AssemblyName>AirBridge.Widgets</AssemblyName>
+		<RootNamespace>AirBridge.Widgets</RootNamespace>
+		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<ApplicationIcon>../AirBridge/icon.ico</ApplicationIcon>
+		<Version>3.3.0</Version>
+		<Platforms>x86;x64;ARM64</Platforms>
+		<RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+		<InvariantGlobalization>true</InvariantGlobalization>
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+		<DebugType>none</DebugType>
+		<!-- The Windows App Runtime comes from the framework package the identity package depends on: no bootstrapper,
+		     no copy of the runtime, nothing that runs when it isn't installed. -->
+		<WindowsPackageType>None</WindowsPackageType>
+		<WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+		<WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+		<WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+		<WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+		<!-- No resource index: the widgets have none, and its tool only runs on Windows (the release zips are built elsewhere). -->
+		<EnableCoreMrtTooling>false</EnableCoreMrtTooling>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.WindowsAppSDK.Widgets" Version="2.7.2" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+</Project>
