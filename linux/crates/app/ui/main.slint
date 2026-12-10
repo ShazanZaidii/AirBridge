@@ -502,6 +502,8 @@ export component MainWindow inherits Window {
     in property <string> device-name;
     in-out property <bool> renaming: false;
     callback rename(string);
+    callback connect(string);
+    in-out property <string> connect-error;
     // Screen Time, in place (§15): a device, a day, the total, the hours, the apps.
     in-out property <bool> st-open: false;
     in property <[string]> st-devices;
@@ -851,6 +853,32 @@ export component MainWindow inherits Window {
                     HorizontalLayout { alignment: start; Pill { label: "Copy link"; clicked => { root.copy-link(); } } }
                 }
             }
+            // When the other device can't find this one on the network (a VPN, another subnet), or it's another Linux
+            // computer: its address.
+            Text { text: "Or connect to a device by its address:"; color: Ink.secondary; font-size: 11.5px; }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 26px;
+                    border-radius: 6px;
+                    background: #ffffff14;
+                    border-width: 1px;
+                    border-color: #ffffff2e;
+                    addr-field := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        color: Ink.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accessible-label: "Device address";
+                        accepted => { if (self.text != "") { root.connect-error = ""; root.connect(self.text); } }
+                    }
+                    if addr-field.text == "": Text { x: 8px; text: "192.168.1.20"; color: Ink.tertiary; font-size: 12px; vertical-alignment: center; height: 100%; }
+                }
+                Pill { label: "Connect"; clicked => { if (addr-field.text != "") { root.connect-error = ""; root.connect(addr-field.text); } } }
+            }
+            if root.connect-error != "": Text { text: root.connect-error; color: Ink.secondary; font-size: 11px; wrap: word-wrap; }
         }
 
         // The things people do most, one click each.

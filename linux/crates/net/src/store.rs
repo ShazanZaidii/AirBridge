@@ -22,11 +22,14 @@ pub struct Peer {
     key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hw: Option<String>,
+    /// "host:port" when this computer reached it by address (it's dialled again while it isn't connected).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addr: Option<String>,
 }
 
 impl Peer {
     pub fn new(name: &str, plat: &str, key: [u8; 32], hw: Option<String>) -> Peer {
-        Peer { name: name.into(), plat: plat.into(), key: B64.encode(key), hw }
+        Peer { name: name.into(), plat: plat.into(), key: B64.encode(key), hw, addr: None }
     }
     pub fn key(&self) -> Option<[u8; 32]> {
         B64.decode(&self.key).ok()?.try_into().ok()

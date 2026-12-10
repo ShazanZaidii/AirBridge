@@ -8,7 +8,7 @@ use protocol::consts::{
     DEAD_AFTER_SECS, HANDSHAKE_TIMEOUT_SECS, PAIR_TIMEOUT_SECS, PING_AFTER_SECS, PORT_COUNT, PORT_FIRST, WS_PATH,
 };
 use protocol::message::{self, msg, Read};
-use session::{Host, HostPairing, Identity, PeerInfo, Step};
+use session::{Client, ClientPairing, Host, HostPairing, Identity, PeerInfo, Step};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -100,9 +100,10 @@ pub async fn bind() -> std::io::Result<(TcpListener, u16)> {
     Err(last.unwrap_or_else(|| std::io::Error::other("no port")))
 }
 
+static CONN: AtomicU64 = AtomicU64::new(1);
+
 /// Accepts connections forever.
 pub async fn serve(listener: TcpListener, cfg: HostConfig, events: mpsc::UnboundedSender<Event>, sessions: Sessions) {
-    static CONN: AtomicU64 = AtomicU64::new(1);
     loop {
         let Ok((tcp, addr)) = listener.accept().await else { continue };
         let (cfg, events, sessions) = (cfg.clone(), events.clone(), sessions.clone());
@@ -187,6 +188,76 @@ async fn handshake(conn: u64, ws: &mut Ws, cfg: &HostConfig, events: &mpsc::Unbo
             }
         }
     }
+}
+
+/// Connects to the device at `addr` (host or IP) and `port` as the client (§3): pairs by numeric comparison when they
+/// aren't paired yet (the digits come as [`Event::PairRequest`], answered with [`Sessions::decide`]), then runs the
+/// session like any other. Remembers the address, so the app can dial it again. Returns when the session ends.
+pub async fn dial(addr: &str, port: u16, cfg: HostConfig, events: mpsc::UnboundedSender<Event>, sessions: Sessions) -> Result<(), BoxError> {
+    let tcp = timeout(Duration::from_secs(6), TcpStream::connect((addr, port))).await.map_err(|_| "no answer")??;
+    let _ = tcp.set_nodelay(true);
+    let host = if addr.contains(':') { format!("[{addr}]") } else { addr.to_string() };
+    let (mut ws, _) = tokio_tungstenite::client_async(format!("ws://{host}:{port}{WS_PATH}"), tcp).await?;
+    let conn = CONN.fetch_add(1, Ordering::Relaxed);
+    let me = cfg.me.lock().unwrap().clone();
+    let mut client = Client::new(me, None, ClientPairing::Confirm);
+    let mut deadline = Instant::now() + Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
+    let mut prompt: Option<oneshot::Receiver<bool>> = None;
+    let mut steps = client.start();
+    let (ch, peer) = 'hs: loop {
+        for step in std::mem::take(&mut steps) {
+            match step {
+                Step::Send(v) => ws.send(Message::Text(v.to_string())).await?,
+                Step::ShowDigits { peer, digits } => {
+                    let (tx, rx) = oneshot::channel();
+                    sessions.prompts.lock().unwrap().insert(conn, tx);
+                    prompt = Some(rx);
+                    deadline = Instant::now() + Duration::from_secs(PAIR_TIMEOUT_SECS);
+                    let _ = events.send(Event::PairRequest { conn, peer, digits });
+                }
+                Step::Ready(r) => {
+                    sessions.prompts.lock().unwrap().remove(&conn);
+                    let mut store = cfg.store.lock().unwrap();
+                    let mut p = match (r.new_key, store.peer(&r.peer.id)) {
+                        (Some(k), _) => Peer::new(&r.peer.name, &r.peer.plat, k, r.peer.hw.clone()),
+                        (None, Some(old)) => old.clone(),
+                        (None, None) => return Err("no key".into()),
+                    };
+                    p.addr = Some(format!("{addr}:{port}"));
+                    store.save_peer(&r.peer.id, p)?;
+                    drop(store);
+                    let _ = events.send(Event::Ready { peer: r.peer.clone(), paired_now: r.new_key.is_some() });
+                    break 'hs (r.channel, r.peer);
+                }
+                Step::Failed(f) => {
+                    sessions.prompts.lock().unwrap().remove(&conn);
+                    let _ = ws.close(None).await;
+                    return Err(match f {
+                        session::Fail::Refused(r) if r == "rejected" => "pairing was declined".into(),
+                        session::Fail::Refused(r) => format!("refused ({r})").into(),
+                        session::Fail::Protocol(p) => p.into(),
+                    });
+                }
+            }
+        }
+        steps = tokio::select! {
+            frame = timeout_at(deadline, ws.next()) => {
+                let Some(Ok(frame)) = frame? else { return Err("closed during the handshake".into()) };
+                let Message::Text(text) = frame else { continue };
+                let Some(m) = message::parse(&text) else { continue };
+                if m.t() == Some("hello") {
+                    let key = m.s("id").and_then(|id| cfg.store.lock().unwrap().key(id));
+                    client.set_stored_key(key);
+                }
+                client.on_message(&m)
+            }
+            answer = async { prompt.as_mut().unwrap().await }, if prompt.is_some() => {
+                prompt = None;
+                client.decide(answer.unwrap_or(false))
+            }
+        };
+    };
+    run(ws, ch, peer, cfg, events, sessions).await
 }
 
 async fn timeout_at<F: std::future::Future>(deadline: Instant, f: F) -> Result<F::Output, BoxError> {
