@@ -13,6 +13,8 @@ pub struct Device {
     pub can_show: bool,
     /// It takes files (`xfer`).
     pub can_send: bool,
+    /// Its battery, when it sends one (§14): percent, charging.
+    pub battery: Option<(u8, bool)>,
 }
 
 /// A device asking to pair by numeric comparison.
@@ -35,6 +37,8 @@ pub struct AppState {
     pub controlled_by: Option<String>,
     /// The device this computer's mouse and keyboard are controlling right now.
     pub controlling: Option<String>,
+    /// The phones' notifications, in order.
+    pub notifs: Vec<crate::notif::Item>,
     /// File transfers, newest first (the last few).
     pub transfers: Vec<crate::xfer::Transfer>,
 }
@@ -46,7 +50,7 @@ impl AppState {
                 self.name = name.clone();
                 self.port = *port;
                 self.link = link.clone();
-                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false, can_show: false, can_send: false }).collect();
+                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false, can_show: false, can_send: false, battery: None }).collect();
             }
             Notice::Prompt { conn, name, plat, digits } => {
                 self.prompts.push(Prompt { conn: *conn, name: name.clone(), plat: plat.clone(), digits: digits.clone() });
@@ -63,7 +67,7 @@ impl AppState {
                         d.can_show = can_show;
                         d.can_send = can_send;
                     }
-                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true, can_show, can_send }),
+                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true, can_show, can_send, battery: None }),
                 }
             }
             Notice::Closed { id, unpaired } => {
@@ -71,11 +75,18 @@ impl AppState {
                     self.devices.retain(|d| d.id != *id);
                 } else if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.connected = false;
+                    d.battery = None;
                 }
             }
             Notice::Forgotten { id } => self.devices.retain(|d| d.id != *id),
             Notice::Controlled { by } => self.controlled_by = by.clone(),
             Notice::Controlling { to } => self.controlling = to.clone(),
+            Notice::Notifs(n) => self.notifs = n.clone(),
+            Notice::Battery { id, level } => {
+                if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
+                    d.battery = *level;
+                }
+            }
             Notice::Transfer(t) => {
                 match self.transfers.iter_mut().find(|x| x.key == t.key) {
                     Some(x) => *x = t.clone(),
