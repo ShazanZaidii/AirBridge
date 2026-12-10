@@ -26,6 +26,7 @@ pub mod files;
 pub mod firewall;
 pub mod input;
 pub mod pointer;
+pub mod xdnd;
 pub mod edges;
 pub mod glow;
 pub mod notify;

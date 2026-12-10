@@ -33,6 +33,10 @@ pub enum Ev {
     Key { code: u16, down: bool },
     /// The grab couldn't be taken (a menu holds the pointer): give control back.
     Lost,
+    /// §8.8: a drag of these files is over the drop strip (empty: it left).
+    DragFiles(Vec<crate::xdnd::DragFile>),
+    /// §8.8: the carried files were dropped on the strip.
+    Dropped(Vec<String>),
 }
 
 pub(crate) enum Cmd {
@@ -40,6 +44,10 @@ pub(crate) enum Cmd {
     Release { x: f64, y: f64 },
     /// Where devices sit: side, start, end (fractions of the whole edge). Wayland catches the pointer only there.
     Edges(Vec<(crate::edges::Side, f64, f64)>),
+    /// §8.8: the drop strip on this part of an edge (pixels along it), or none.
+    Strip(Option<(crate::edges::Side, f64, f64)>),
+    /// §8.8: carrying: hold the pointer where it is (on the strip) and send the mouse's motion.
+    Carry,
 }
 
 pub struct EdgeWatch {
@@ -97,6 +105,16 @@ impl EdgeWatch {
         (self.tx)(Cmd::Release { x, y })
     }
 
+    /// §8.8: show the drop strip there (X11), or hide it.
+    pub fn strip(&self, at: Option<(crate::edges::Side, f64, f64)>) {
+        (self.tx)(Cmd::Strip(at))
+    }
+
+    /// §8.8: carry the dragged files across.
+    pub fn carry(&self) {
+        (self.tx)(Cmd::Carry)
+    }
+
     /// The parts of the edges where devices sit (Wayland asks the desktop to catch the pointer there).
     pub fn set_edges(&self, edges: Vec<(crate::edges::Side, f64, f64)>) {
         (self.tx)(Cmd::Edges(edges))
@@ -141,13 +159,25 @@ fn run(conn: RustConnection, root: u32, screen: (f64, f64), hidden: u32, rx: mps
     // After a warp to the middle, motion from before it is stale until the warp's own event arrives.
     let mut settling = false;
     let mut last = centre;
+    // §8.8: the drop strip, and where the pointer is held while carrying dragged files.
+    let mut strip = crate::xdnd::Strip::new(&conn, root);
+    let mut carrying: Option<(i16, i16)> = None;
     loop {
         while let Ok(cmd) = rx.try_recv() {
             match cmd {
                 Cmd::Grab if !grabbed => {
                     let mask = EventMask::POINTER_MOTION | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE;
-                    let p = conn.grab_pointer(false, root, mask, GrabMode::ASYNC, GrabMode::ASYNC, 0u32, hidden, x11rb::CURRENT_TIME).ok().and_then(|c| c.reply().ok());
+                    // Right after a carried drop the file manager may still hold the pointer for a moment.
+                    let mut p = None;
+                    for _ in 0..12 {
+                        p = conn.grab_pointer(false, root, mask, GrabMode::ASYNC, GrabMode::ASYNC, 0u32, hidden, x11rb::CURRENT_TIME).ok().and_then(|c| c.reply().ok());
+                        if p.as_ref().map(|r| r.status) != Some(GrabStatus::ALREADY_GRABBED) {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(25));
+                    }
                     let k = conn.grab_keyboard(false, root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC).ok().and_then(|c| c.reply().ok());
+                    carrying = None;
                     if p.map(|r| r.status) != Some(GrabStatus::SUCCESS) || k.map(|r| r.status) != Some(GrabStatus::SUCCESS) {
                         let _ = conn.ungrab_pointer(x11rb::CURRENT_TIME);
                         let _ = conn.ungrab_keyboard(x11rb::CURRENT_TIME);
@@ -161,7 +191,26 @@ fn run(conn: RustConnection, root: u32, screen: (f64, f64), hidden: u32, rx: mps
                     settling = true;
                     last = centre;
                 }
+                Cmd::Strip(at) => {
+                    if let Some(st) = strip.as_mut() {
+                        match at {
+                            Some((side, a, b)) => st.show(&conn, side, a, b, screen),
+                            None => st.hide(&conn),
+                        }
+                    }
+                }
+                Cmd::Carry => {
+                    // The file manager holds the pointer for its drag: keep it on the strip, read the raw motion.
+                    carrying = conn.query_pointer(root).ok().and_then(|c| c.reply().ok()).map(|q| (q.root_x, q.root_y));
+                    if let Some(st) = strip.as_mut() {
+                        st.accept = true;
+                    }
+                }
                 Cmd::Release { x, y } => {
+                    carrying = None;
+                    if let Some(st) = strip.as_mut() {
+                        st.accept = false;
+                    }
                     let _ = conn.ungrab_pointer(x11rb::CURRENT_TIME);
                     let _ = conn.ungrab_keyboard(x11rb::CURRENT_TIME);
                     let _ = conn.warp_pointer(0u32, root, 0, 0, 0, 0, x as i16, y as i16);
@@ -179,6 +228,26 @@ fn run(conn: RustConnection, root: u32, screen: (f64, f64), hidden: u32, rx: mps
                 Ok(Some(ev)) => {
                     any = true;
                     match ev {
+                        Event::XinputRawMotion(e) if carrying.is_some() => {
+                            let (dx, dy) = raw_delta(&e);
+                            on(Ev::Moved { dx, dy });
+                            let (ax, ay) = carrying.unwrap_or_default();
+                            let _ = conn.warp_pointer(0u32, root, 0, 0, 0, 0, ax, ay);
+                            let _ = conn.flush();
+                        }
+                        Event::ClientMessage(e) => match strip.as_mut().and_then(|st| st.client_message(&conn, &e)) {
+                            Some(crate::xdnd::DndEvent::Files(f)) => on(Ev::DragFiles(f)),
+                            Some(crate::xdnd::DndEvent::Dropped(p)) => {
+                                carrying = None;
+                                on(Ev::Dropped(p));
+                            }
+                            None => {}
+                        },
+                        Event::SelectionNotify(e) => {
+                            if let Some(crate::xdnd::DndEvent::Files(f)) = strip.as_mut().and_then(|st| st.selection_notify(&conn, &e)) {
+                                on(Ev::DragFiles(f));
+                            }
+                        }
                         Event::XinputRawMotion(e) if !grabbed => {
                             let (dx, dy) = raw_delta(&e);
                             rdx += dx;

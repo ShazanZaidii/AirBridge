@@ -1,0 +1,57 @@
+// What another computer is dragging across onto this screen (§8.8): a card by the cursor with the file's kind and name,
+// like the Mac's drag ghost. It follows the pointer and never takes a click.
+
+import { Ink } from "theme.slint";
+
+export component GhostWindow inherits Window {
+    title: "AirBridge drag";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 230px;
+    height: 56px;
+    in property <string> label;
+    in property <string> kind;
+    in property <int> count;
+    /// Move next to the pointer (about 60 times a second).
+    callback follow();
+    Timer { interval: 16ms; running: true; triggered => { root.follow(); } }
+    Rectangle {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: parent.height - 12px;
+        border-radius: 10px;
+        background: #2b2b30f0;
+        border-width: 1px;
+        border-color: #ffffff2e;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: #00000080;
+        HorizontalLayout {
+            padding: 6px;
+            padding-right: 10px;
+            spacing: 8px;
+            Rectangle {
+                width: 32px;
+                border-radius: 7px;
+                background: #ffffff1f;
+                Image {
+                    source: root.kind == "image" || root.kind == "video" ? @image-url("../assets/image.svg") : root.kind == "folder" ? @image-url("../assets/folder.svg") : @image-url("../assets/file.svg");
+                    width: 17px;
+                    height: 17px;
+                    colorize: Ink.text;
+                }
+            }
+            Text { text: root.label; color: Ink.text; font-size: 12.5px; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.count > 1: Rectangle {
+                width: max(20px, badge.preferred-width + 10px);
+                height: 20px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 10px;
+                background: #f4f4f6;
+                badge := Text { text: root.count; color: #111114; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}

@@ -197,9 +197,27 @@ pub enum Out {
     Status(Option<String>),
     /// Tell the user something went wrong.
     Notice(String),
+    /// §8.8: show the invisible drop strip on the device's part of `edge` (pixels along it) while a drag is held near
+    /// it, so dragged files can be carried; `None` hides it.
+    Strip(Option<(Edge, f64, f64)>),
+    /// §8.8: crossed while carrying files: keep the pointer on the strip (the file manager's drag stays alive) and send
+    /// the mouse's motion over; the drop comes back as [`Controller::dropped`].
+    Carry,
+    /// §8.8: send these files to the device (a normal transfer, right after `drag_drop`).
+    SendFiles { peer: String, name: String, paths: Vec<String> },
     /// Light the edge while a push charges: the device's part of `edge` (pixels along it, `from..to`), filled to
     /// `level` (0…1); 0 = off.
     Glow { edge: Edge, from: f64, to: f64, level: f64 },
+}
+
+/// A file being dragged on this computer (§8.8).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CarryFile {
+    pub path: String,
+    pub name: String,
+    /// image, video, audio, folder or file.
+    pub kind: String,
+    pub size: u64,
 }
 
 /// §8.1 timings.
@@ -221,6 +239,8 @@ struct Session {
     acked: bool,
     depth: f64,
     lateral: f64,
+    /// Carrying dragged files (§8.8): the carry's id.
+    carrying: Option<u64>,
 }
 
 pub struct Controller {
@@ -245,6 +265,12 @@ pub struct Controller {
     escapes: Vec<u64>,
     /// The edge glowing now, if any.
     glow: Option<Edge>,
+    /// Devices that take dragged files (`drag_files`).
+    drag_peers: std::collections::HashSet<String>,
+    /// Files being dragged on this computer that reached the drop strip (§8.8).
+    armed: Vec<CarryFile>,
+    strip: Option<Edge>,
+    next_carry: u64,
     /// The latest time any call brought (for the edge's quiet time after coming home).
     clock: u64,
 }
@@ -271,6 +297,10 @@ impl Controller {
             escapes: vec![],
             clock: 0,
             glow: None,
+            drag_peers: Default::default(),
+            armed: vec![],
+            strip: None,
+            next_carry: 0,
         }
     }
 
@@ -284,8 +314,49 @@ impl Controller {
         self.layout.auto_assign(id, name)
     }
 
+    /// The device takes dragged files (`drag_files` and `xfer` in its caps).
+    pub fn peer_takes_drops(&mut self, id: &str, yes: bool) {
+        if yes {
+            self.drag_peers.insert(id.into());
+        } else {
+            self.drag_peers.remove(id);
+        }
+    }
+
+    /// The files of a drag that reached the drop strip (empty: it left again).
+    pub fn drag_files(&mut self, files: Vec<CarryFile>) {
+        self.armed = files;
+    }
+
+    fn strip_off(&mut self) -> Vec<Out> {
+        self.armed.clear();
+        match self.strip.take() {
+            Some(_) => vec![Out::Strip(None)],
+            None => vec![],
+        }
+    }
+
+    /// The carried files were dropped on the strip (`paths`, from the file manager).
+    pub fn dropped(&mut self, paths: Vec<String>) -> Vec<Out> {
+        let carrying = self.session.as_ref().and_then(|s| s.carrying.map(|id| (id, s.peer.clone(), s.name.clone())));
+        let mut out = self.strip_off();
+        if let Some((id, peer, name)) = carrying {
+            if let Some(s) = self.session.as_mut() {
+                s.carrying = None;
+            }
+            out.extend([
+                Out::Send { peer: peer.clone(), msg: json!({"t":"drag_drop","id":id}) },
+                Out::SendFiles { peer, name, paths },
+                // The drag is over here: controlling goes on as usual, the pointer and keyboard taken.
+                Out::Grab,
+            ]);
+        }
+        out
+    }
+
     pub fn peer_gone(&mut self, id: &str) -> Vec<Out> {
         self.online.remove(id);
+        self.drag_peers.remove(id);
         if self.capturing() == Some(id) {
             let s = self.session.as_ref().unwrap();
             let at = edge_point(self.screen, s.edge, s.anchor_along() + s.lateral, s.span);
@@ -334,15 +405,21 @@ impl Controller {
     /// `button` = a button is held (a drag never crosses).
     pub fn motion(&mut self, x: f64, y: f64, dx: f64, dy: f64, button: bool, now: u64) -> Vec<Out> {
         self.clock = self.clock.max(now);
-        if self.session.is_some() || self.controlled || button {
+        if self.session.is_some() || self.controlled {
             self.push = EdgePush::default();
             return self.glow_off();
+        }
+        let mut pre = Vec::new();
+        if !button {
+            pre = self.strip_off();
         }
         let hit = self.edges_at(x, y).into_iter().find_map(|e| {
             let (id, p) = self.layout.on(e)?;
             let span = self.span(e, p);
             let along = if e.vertical() { y } else { x };
+            // §8.8: a held button only crosses carrying files, to a device that takes them.
             let ok = self.online.contains_key(id)
+                && (!button || self.drag_peers.contains(id))
                 && along >= span.0
                 && along <= span.1
                 && self.refused.get(id).is_none_or(|t| now.saturating_sub(*t) >= REFUSED_MS)
@@ -352,8 +429,23 @@ impl Controller {
         let Some((edge, peer, span, along)) = hit else {
             self.push = EdgePush::default();
             self.push_edge = None;
-            return self.glow_off();
+            pre.extend(self.glow_off());
+            if button {
+                pre.extend(self.strip_off());
+            }
+            return pre;
         };
+        if button {
+            if self.strip != Some(edge) {
+                self.strip = Some(edge);
+                pre.push(Out::Strip(Some((edge, span.0, span.1))));
+            }
+            if self.armed.is_empty() {
+                // A drag without files (a selection, a window) never crosses.
+                self.push = EdgePush::default();
+                return pre;
+            }
+        }
         if self.push_edge != Some(edge) {
             self.push = EdgePush::default();
             self.push_edge = Some(edge);
@@ -362,26 +454,42 @@ impl Controller {
             Push::Cross => {}
             Push::Charging(level) if level > 0.0 => {
                 self.glow = Some(edge);
-                return vec![Out::Glow { edge, from: span.0, to: span.1, level }];
+                pre.push(Out::Glow { edge, from: span.0, to: span.1, level });
+                return pre;
             }
-            _ => return self.glow_off(),
+            _ => {
+                pre.extend(self.glow_off());
+                return pre;
+            }
         }
         self.push_edge = None;
-        let mut out = self.glow_off();
+        let mut out = pre;
+        out.extend(self.glow_off());
         let (name, plat) = self.online.get(&peer).cloned().unwrap_or_default();
         let rel = ((along - span.0) / (span.1 - span.0).max(1.0)).clamp(0.0, 1.0);
-        self.session = Some(Session { peer: peer.clone(), name: name.clone(), edge, span, anchor: (x, y), started: now, acked: false, depth: 0.0, lateral: 0.0 });
+        let carrying = (button && !self.armed.is_empty()).then(|| {
+            self.next_carry += 1;
+            self.next_carry
+        });
+        self.session = Some(Session { peer: peer.clone(), name: name.clone(), edge, span, anchor: (x, y), started: now, acked: false, depth: 0.0, lateral: 0.0, carrying });
         self.chords = KeyChords::for_target(&plat, self.home_shortcuts);
         self.down.clear();
         self.buttons.clear();
         self.pending = (0.0, 0.0);
         self.escapes.clear();
         let rel = (rel * 10000.0).round() / 10000.0;
-        out.extend([
-            Out::Grab,
-            Out::Send { peer: peer.clone(), msg: json!({"t":"ctl_enter","edge":edge.opposite().wire(),"rel":rel}) },
-            Out::Status(Some(name)),
-        ]);
+        out.push(if carrying.is_some() { Out::Carry } else { Out::Grab });
+        out.push(Out::Send { peer: peer.clone(), msg: json!({"t":"ctl_enter","edge":edge.opposite().wire(),"rel":rel}) });
+        if let Some(id) = carrying {
+            // §8.8: right after ctl_enter, before the ack.
+            let f = &self.armed;
+            out.push(Out::Send {
+                peer: peer.clone(),
+                msg: json!({"t":"drag_carry","id":id,"names":f.iter().take(3).map(|x| x.name.clone()).collect::<Vec<_>>(),
+                    "kinds":f.iter().take(3).map(|x| x.kind.clone()).collect::<Vec<_>>(),"count":f.len(),"totalBytes":f.iter().map(|x| x.size).sum::<u64>()}),
+            });
+        }
+        out.push(Out::Status(Some(name)));
         out
     }
 
@@ -573,6 +681,11 @@ impl Controller {
     fn end(&mut self, at: (f64, f64), send_leave: bool) -> Vec<Out> {
         let Some(s) = self.session.take() else { return vec![] };
         let mut out = Vec::new();
+        if let Some(id) = s.carrying {
+            // §8.8: the carry ends without a drop; the drag goes on here.
+            out.push(Out::Send { peer: s.peer.clone(), msg: json!({"t":"drag_cancel","id":id}) });
+        }
+        out.extend(self.strip_off());
         if send_leave {
             out.push(Out::Send { peer: s.peer.clone(), msg: msg("ctl_leave").build() });
         }
@@ -784,5 +897,61 @@ mod tests {
         assert!(c.tick(800).is_empty(), "off once");
         c.peer_gone("mac");
         assert!(c.live_edges().is_empty());
+    }
+
+    fn carry_files() -> Vec<CarryFile> {
+        vec![
+            CarryFile { path: "/home/me/a.jpg".into(), name: "a.jpg".into(), kind: "image".into(), size: 1000 },
+            CarryFile { path: "/home/me/b.txt".into(), name: "b.txt".into(), kind: "file".into(), size: 20 },
+        ]
+    }
+
+    #[test]
+    fn dragged_files_are_carried_across_and_dropped() {
+        let mut c = Controller::new(Layout::default(), (1000.0, 800.0));
+        c.peer_ready("mac", "Mac", "macos");
+        // A drag without the device taking drops: no strip, no crossing.
+        assert!(c.motion(999.0, 400.0, 50.0, 0.0, true, 0).is_empty());
+        c.peer_takes_drops("mac", true);
+        let out = c.motion(999.0, 400.0, 10.0, 0.0, true, 10);
+        assert_eq!(out, vec![Out::Strip(Some((Edge::Right, 200.0, 600.0)))], "the strip comes up, nothing charges without files");
+        c.drag_files(carry_files());
+        let mut out = vec![];
+        for i in 0..10 {
+            out = c.motion(999.0, 400.0, 30.0, 0.0, true, 100 + i * 10);
+            if out.contains(&Out::Carry) {
+                break;
+            }
+        }
+        assert!(out.contains(&Out::Carry) && !out.contains(&Out::Grab), "carrying keeps the pointer on the strip: {out:?}");
+        let msgs: Vec<Value> = out.iter().filter_map(|o| if let Out::Send { msg, .. } = o { Some(msg.clone()) } else { None }).collect();
+        assert_eq!(msgs[0]["t"], "ctl_enter");
+        assert_eq!(msgs[1], json!({"t":"drag_carry","id":1,"names":["a.jpg","b.txt"],"kinds":["image","file"],"count":2,"totalBytes":1020}));
+        let out = c.dropped(vec!["/home/me/a.jpg".into(), "/home/me/b.txt".into()]);
+        assert!(sent(&out).contains(&"drag_drop".to_string()));
+        assert!(out.contains(&Out::SendFiles { peer: "mac".into(), name: "Mac".into(), paths: vec!["/home/me/a.jpg".into(), "/home/me/b.txt".into()] }));
+        assert!(out.contains(&Out::Grab) && out.contains(&Out::Strip(None)), "then controlling goes on as usual");
+        assert_eq!(c.capturing(), Some("mac"));
+    }
+
+    #[test]
+    fn coming_back_while_carrying_cancels_and_the_drag_goes_on() {
+        let mut c = Controller::new(Layout::default(), (1000.0, 800.0));
+        c.peer_ready("mac", "Mac", "macos");
+        c.peer_takes_drops("mac", true);
+        c.motion(999.0, 400.0, 1.0, 0.0, true, 0);
+        c.drag_files(carry_files());
+        for i in 0..10 {
+            if c.motion(999.0, 400.0, 30.0, 0.0, true, 100 + i * 10).contains(&Out::Carry) {
+                break;
+            }
+        }
+        let out = c.moved(-80.0, 0.0, 400);
+        assert_eq!(sent(&out)[..], ["ptr_move".to_string(), "drag_cancel".to_string(), "ctl_leave".to_string()][..], "the last move, then the cancel");
+        assert!(out.iter().any(|o| matches!(o, Out::Release { .. })) && out.contains(&Out::Strip(None)));
+        // Released without a drop: the strip goes, the files are forgotten.
+        let out = c.motion(500.0, 400.0, 0.0, 0.0, false, 2000);
+        assert!(out.is_empty());
+        assert!(c.dropped(vec![]).is_empty());
     }
 }

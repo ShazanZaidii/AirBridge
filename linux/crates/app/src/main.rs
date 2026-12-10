@@ -14,6 +14,8 @@ mod instance;
 mod tray;
 mod clip;
 mod control;
+#[cfg(target_os = "linux")]
+mod ghost;
 mod mirror;
 mod notif;
 mod screentime;

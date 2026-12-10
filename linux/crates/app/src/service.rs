@@ -99,6 +99,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let mut caps: Vec<String> = CAPS.iter().map(|s| s.to_string()).collect();
     if injector.is_some() || platform::input::portal_possible() {
         caps.push(caps::CTL_TARGET.into());
+        // §8.8: files dragged across onto this screen arrive as a transfer.
+        caps.push("drag_files".into());
     }
     // §15: this computer's own screen time (X11 tells which app is in front).
     if crate::screentime::can_track() {
@@ -174,10 +176,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
             }
         });
     }
-    let (to_control, control_rx) = mpsc::unbounded_channel();
-    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone()));
     // §6: files both ways.
     let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
+    let (to_control, control_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone(), files.clone()));
     let (to_notif, notif_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
     let (to_st, st_rx) = mpsc::unbounded_channel();

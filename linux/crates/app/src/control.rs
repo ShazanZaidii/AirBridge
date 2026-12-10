@@ -28,7 +28,7 @@ pub enum ToControl {
 
 /// Message types that belong to remote control.
 pub fn is_control(t: &str) -> bool {
-    matches!(t, "ctl_enter" | "ctl_leave" | "ctl_ack" | "ctl_busy" | "ptr_move" | "ptr_abs" | "ptr_scroll" | "ptr_btn" | "ptr_click" | "key" | "action")
+    matches!(t, "ctl_enter" | "ctl_leave" | "ctl_ack" | "ctl_busy" | "ptr_move" | "ptr_abs" | "ptr_scroll" | "ptr_btn" | "ptr_click" | "key" | "action" | "drag_carry" | "drag_drop" | "drag_cancel")
 }
 
 /// This computer's mouse can cross an edge to another device: X11, or the InputCapture portal on Wayland.
@@ -68,7 +68,7 @@ fn save_layout(l: &Layout) {
 }
 
 /// What the edge controller wants done.
-fn carry_out(outs: Vec<Out>, watch: Option<&EdgeWatch>, glow: Option<&Glow>, sessions: &Sessions, notify: &Arc<dyn Fn(Notice) + Send + Sync>) {
+fn carry_out(outs: Vec<Out>, watch: Option<&EdgeWatch>, glow: Option<&Glow>, sessions: &Sessions, notify: &Arc<dyn Fn(Notice) + Send + Sync>, files: &crate::xfer::Hub) {
     for o in outs {
         match o {
             Out::Send { peer, msg } => {
@@ -80,6 +80,17 @@ fn carry_out(outs: Vec<Out>, watch: Option<&EdgeWatch>, glow: Option<&Glow>, ses
                 }
             }
             Out::Hide => {}
+            Out::Strip(at) => {
+                if let Some(w) = watch {
+                    w.strip(at.map(|(e, a, b)| (side(e), a, b)))
+                }
+            }
+            Out::Carry => {
+                if let Some(w) = watch {
+                    w.carry()
+                }
+            }
+            Out::SendFiles { peer, name, paths } => files.send(&peer, &name, paths.into_iter().map(std::path::PathBuf::from).collect()),
             Out::Release { x, y } => {
                 if let Some(w) = watch {
                     w.release(x, y)
@@ -106,6 +117,7 @@ pub async fn run(
     notify: Arc<dyn Fn(Notice) + Send + Sync>,
     mut rx: mpsc::UnboundedReceiver<ToControl>,
     me: mpsc::UnboundedSender<ToControl>,
+    files: crate::xfer::Hub,
 ) {
     let mut target = Target::new(injector.as_ref().and_then(|i| i.screen()));
     // Controlling through an edge: the watcher feeds this task; without it (Wayland) nothing ever crosses.
@@ -142,6 +154,11 @@ pub async fn run(
                         Ev::Scroll { dx, dy, px } => lead.scroll(dx, dy, px),
                         Ev::Key { code, down } => lead.key(code, down, t),
                         Ev::Lost => lead.recall(),
+                        Ev::DragFiles(f) => {
+                            lead.drag_files(f.into_iter().map(|x| features::edge::CarryFile { path: x.path, name: x.name, kind: x.kind, size: x.size }).collect());
+                            vec![]
+                        }
+                        Ev::Dropped(paths) => lead.dropped(paths),
                         Ev::Screen { w, h } => {
                             lead.screen = (w, h);
                             if let Some(g) = glow.as_ref() {
@@ -150,11 +167,12 @@ pub async fn run(
                             vec![]
                         }
                     };
-                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
                     continue;
                 }
                 Some(ToControl::Ready { peer, name, plat, caps }) => {
                     if watch.is_some() && caps.iter().any(|c| c == protocol::consts::caps::CTL_TARGET) {
+                        lead.peer_takes_drops(&peer, caps.iter().any(|c| c == "drag_files") && caps.iter().any(|c| c == protocol::consts::caps::XFER));
                         if lead.peer_ready(&peer, &name, &plat) {
                             save_layout(&lead.layout);
                         }
@@ -172,7 +190,7 @@ pub async fn run(
                     if lead.capturing() == Some(peer.as_str()) && matches!(msg.get("t").and_then(|t| t.as_str()), Some("ctl_ack" | "ctl_leave" | "ctl_busy")) =>
                 {
                     let outs = lead.on_message(&peer, &msg, now());
-                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
                     continue;
                 }
                 Some(ToControl::Message { peer, name, msg }) => {
@@ -191,7 +209,7 @@ pub async fn run(
                 Some(ToControl::Gone { peer }) => {
                     let was = lead.is_online(&peer);
                     let outs = lead.peer_gone(&peer);
-                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
                     if was {
                         share_edges(&lead, watch.as_ref());
                     }
@@ -200,7 +218,7 @@ pub async fn run(
             },
             _ = tick.tick() => {
                 let outs = lead.tick(now());
-                carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
+                carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
                 if slow.elapsed() < Duration::from_millis(100) {
                     continue;
                 }
@@ -224,10 +242,12 @@ pub async fn run(
                     }
                     sessions.send(&peer, msg);
                 }
+                Do::Ghost(g) => crate::ghost::show(g),
+                Do::Dropped { what, from } => crate::xfer::desktop_notice(&format!("Receiving {what}"), &format!("From {from}")),
                 Do::Status(s) => {
                     // §8.6: a computer being controlled never controls onward.
                     let outs = lead.set_controlled(s.is_some());
-                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify);
+                    carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
                     eprintln!("airbridge: {}", s.as_deref().map(|n| format!("controlled by {n}")).unwrap_or_else(|| "control released".into()));
                     notify(Notice::Controlled { by: s })
                 }

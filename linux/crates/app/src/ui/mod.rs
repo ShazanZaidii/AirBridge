@@ -17,6 +17,11 @@ slint::include_modules!();
 pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(AppState::default()));
+    // Debug builds only: AIRBRIDGE_DEMO_GHOST=1 shows a carried drag's ghost by the pointer.
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    if std::env::var_os("AIRBRIDGE_DEMO_GHOST").is_some() {
+        crate::ghost::show(Some(features::control::Ghost { label: "2 items".into(), kind: "image".into(), count: 2 }));
+    }
     // Debug builds only: AIRBRIDGE_DEMO_NOTIFS=1 fills the notification list, to look at it without a phone.
     #[cfg(debug_assertions)]
     if std::env::var_os("AIRBRIDGE_DEMO_NOTIFS").is_some() {
