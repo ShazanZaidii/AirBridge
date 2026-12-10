@@ -25,10 +25,27 @@ pub enum Local {
     TooBig,
 }
 
+/// §5.1 limits: an image, and files (how many, how much in all).
+pub const MAX_IMAGE: u64 = 25 * 1024 * 1024;
+pub const MAX_FILES: usize = 20;
+pub const MAX_FILES_TOTAL: u64 = 100 * 1024 * 1024;
+
+/// Copied files may go (§5.1): regular files, at most 20 and 100 MiB together.
+pub fn files_ok(sizes: &[u64]) -> bool {
+    !sizes.is_empty() && sizes.len() <= MAX_FILES && sizes.iter().sum::<u64>() <= MAX_FILES_TOTAL
+}
+
+/// A fingerprint of clipboard media (an image's pixels, a list of files).
+pub fn media_key(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
 #[derive(Default)]
 pub struct ClipSync {
     /// The last text seen on the clipboard (sent or set), so polling only reacts to changes.
     last: Option<[u8; 32]>,
+    /// The same for an image or files (§5.1).
+    last_media: Option<[u8; 32]>,
 }
 
 impl ClipSync {
@@ -46,6 +63,20 @@ impl ClipSync {
             return Local::TooBig;
         }
         Local::Send(msg("clip").str("kind", "text").str("text", text).num("ts", now_ms).build())
+    }
+
+    /// The clipboard holds media with this fingerprint: true when it's a new copy to send (not unchanged, not ours).
+    pub fn local_media(&mut self, key: [u8; 32]) -> bool {
+        if self.last_media == Some(key) {
+            return false;
+        }
+        self.last_media = Some(key);
+        true
+    }
+
+    /// AirBridge put media with this fingerprint on the clipboard: not a copy to send back.
+    pub fn set_media(&mut self, key: [u8; 32]) {
+        self.last_media = Some(key);
     }
 
     /// A `clip` from a peer: the text to put on the clipboard, or `None` when it isn't one we take.
@@ -92,5 +123,17 @@ mod tests {
         assert_eq!(c.received(&serde_json::json!({"t":"clip","kind":"image"})), None, "images come as transfers (§5.1)");
         assert_eq!(c.received(&serde_json::json!({"t":"clip","kind":"text","text":""})), None);
         assert_eq!(c.received(&serde_json::json!({"t":"clip","text":"no kind means text"})).as_deref(), Some("no kind means text"));
+    }
+
+    #[test]
+    fn media_is_sent_once_and_never_echoed() {
+        let mut c = ClipSync::default();
+        let a = media_key(b"pixels");
+        assert!(c.local_media(a), "a new copy");
+        assert!(!c.local_media(a), "unchanged");
+        let b = media_key(b"from the phone");
+        c.set_media(b);
+        assert!(!c.local_media(b), "what we set isn't sent back");
+        assert!(files_ok(&[1, 2]) && !files_ok(&[]) && !files_ok(&[MAX_FILES_TOTAL, 1]) && !files_ok(&[1; 21]));
     }
 }

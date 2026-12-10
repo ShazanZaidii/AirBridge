@@ -17,6 +17,40 @@ slint::include_modules!();
 pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
     let state = Arc::new(Mutex::new(AppState::default()));
+    // Debug builds only: AIRBRIDGE_DEMO_NOTIFS=1 fills the notification list, to look at it without a phone.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("AIRBRIDGE_DEMO_NOTIFS").is_some() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let item = |key: &str, app: &str, title: &str, body: &str, ago: u64, reply: bool, acts: &[&str], status: bool| crate::notif::Item {
+            peer: "demo".into(),
+            key: key.into(),
+            device: "Phone".into(),
+            app: app.into(),
+            title: title.into(),
+            body: body.into(),
+            ts: now - ago,
+            icon: String::new(),
+            reply,
+            reply_label: "Reply".into(),
+            acts: acts.iter().enumerate().map(|(i, a)| (i as u64, a.to_string())).collect(),
+            status,
+        };
+        state.lock().unwrap().notifs = vec![
+            item("1", "Messages", "Asha", "See you at 6, the usual place?", 30_000, true, &["Mark as read"], false),
+            item("2", "Gmail", "Your order has shipped", "Arriving Thursday. Track your package for live updates on the way.", 600_000, false, &["Archive"], false),
+            item("3", "Calendar", "Standup", "In 10 minutes", 4_000_000, false, &[], false),
+            item("4", "Spotify", "Now playing", "Some song", 9_000_000, false, &[], true),
+        ];
+        if let Ok(st) = std::env::var("AIRBRIDGE_DEMO_CALL") {
+            let can: Vec<String> = if st == "ringing" { vec!["answer".into(), "decline".into()] } else { vec!["end".into(), "mute".into(), "speaker".into()] };
+            state.lock().unwrap().call = Some(crate::notif::CallItem {
+                peer: "demo".into(),
+                device: "Phone".into(),
+                call: features::call::Call { id: "c1".into(), state: st, name: "Asha Kapoor".into(), number: "+91 98765 43210".into(), label: "Mobile".into(), since: Some(now - 42_000), muted: false, speaker: true, can },
+                photo: String::new(),
+            });
+        }
+    }
     let (commands, rx) = mpsc::unbounded_channel::<Command>();
 
     {
@@ -138,6 +172,75 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         });
         std::mem::forget(t); // lives as long as the app
     }
+    {
+        let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
+        window.on_st_opened(move || {
+            let _ = c.send(Command::ScreenTimeLooking);
+            if let Some(w) = w.upgrade() {
+                draw_screen_time(&w, &s.lock().unwrap());
+            }
+        });
+        let (w, s) = (window.as_weak(), state.clone());
+        window.on_st_pick(move |i| {
+            ST_SEL.with(|c| c.set((i.max(0) as usize, 0)));
+            if let Some(w) = w.upgrade() {
+                draw_screen_time(&w, &s.lock().unwrap());
+            }
+        });
+        let (w, s) = (window.as_weak(), state.clone());
+        window.on_st_step(move |d| {
+            ST_SEL.with(|c| {
+                let (p, b) = c.get();
+                c.set((p, b + d as i64));
+            });
+            if let Some(w) = w.upgrade() {
+                draw_screen_time(&w, &s.lock().unwrap());
+            }
+        });
+    }
+    {
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_connect(move |addr| {
+            s.lock().unwrap().connect_error.clear();
+            let _ = c.send(Command::Connect { addr: addr.into() });
+        });
+    }
+    {
+        let c = commands.clone();
+        window.on_rename(move |name| {
+            let _ = c.send(Command::Rename { name: name.into() });
+        });
+    }
+    // The phone's notifications in the panel.
+    {
+        use crate::notif::ToNotif;
+        let c = commands.clone();
+        window.on_notif_open(move |peer, key| {
+            let _ = c.send(Command::Notif(ToNotif::Open { peer: peer.into(), key: key.into() }));
+        });
+        let c = commands.clone();
+        window.on_notif_dismiss(move |peer, key| {
+            let _ = c.send(Command::Notif(ToNotif::Dismiss { peer: peer.into(), key: key.into() }));
+        });
+        let c = commands.clone();
+        window.on_notif_reply(move |peer, key, text| {
+            let _ = c.send(Command::Notif(ToNotif::Reply { peer: peer.into(), key: key.into(), text: text.into() }));
+        });
+        let c = commands.clone();
+        window.on_notif_action(move |peer, key, i| {
+            let _ = c.send(Command::Notif(ToNotif::Action { peer: peer.into(), key: key.into(), i: i.max(0) as u64 }));
+        });
+        let c = commands.clone();
+        window.on_call_op(move |peer, id, op| {
+            let _ = c.send(Command::Notif(ToNotif::Call { peer: peer.into(), id: id.into(), op: op.into() }));
+        });
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_notif_clear_all(move || {
+            for n in s.lock().unwrap().notifs.iter().filter(|n| !n.status) {
+                let _ = c.send(Command::Notif(ToNotif::Dismiss { peer: n.peer.clone(), key: n.key.clone() }));
+            }
+        });
+    }
     // Settings, shown in place in the main window: filled in each time it opens.
     {
         let (w, s) = (window.as_weak(), state.clone());
@@ -237,6 +340,97 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     Ok(())
 }
 
+thread_local! {
+    /// App icons by file, loaded once.
+    static ICONS: std::cell::RefCell<std::collections::HashMap<String, slint::Image>> = Default::default();
+}
+
+thread_local! {
+    /// Screen Time: which device (index) and how many days back.
+    static ST_SEL: std::cell::Cell<(usize, i64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The Screen Time section: this computer first, then the other devices by name.
+fn draw_screen_time(w: &MainWindow, s: &AppState) {
+    let mut devs: Vec<(&String, &features::screentime::Device)> = s.screen_time.devices.iter().collect();
+    devs.sort_by_key(|(id, d)| (!id.is_empty(), d.name.to_lowercase()));
+    let (mut pick, mut back) = ST_SEL.with(|c| c.get());
+    pick = pick.min(devs.len().saturating_sub(1));
+    back = back.clamp(0, 29);
+    ST_SEL.with(|c| c.set((pick, back)));
+    let names: Vec<SharedString> = devs.iter().map(|(_, d)| d.name.as_str().into()).collect();
+    w.set_st_devices(ModelRc::from(Rc::new(VecModel::from(names))));
+    w.set_st_device(pick as i32);
+    let (key, label) = crate::screentime::day(back);
+    w.set_st_day_label(label.into());
+    let Some((_, dev)) = devs.get(pick) else { return };
+    let oldest = dev.days.keys().next().cloned().unwrap_or_default();
+    w.set_st_can_back(back < 29 && crate::screentime::day(back + 1).0 >= oldest);
+    w.set_st_can_forward(back > 0);
+    let day = dev.days.get(&key);
+    w.set_st_total(day.map_or("No use".into(), |d| features::screentime::amount(d.secs)).into());
+    let extra = day
+        .map(|d| [d.unlocks.map(|u| format!("{u} pickup{}", if u == 1 { "" } else { "s" })), d.notifs.map(|n| format!("{n} notification{}", if n == 1 { "" } else { "s" }))].into_iter().flatten().collect::<Vec<_>>().join(" · "))
+        .unwrap_or_default();
+    w.set_st_extra(extra.into());
+    let hours = day.and_then(|d| d.hours).unwrap_or([0; 24]);
+    let top = (*hours.iter().max().unwrap_or(&0)).max(1) as f32;
+    w.set_st_hours(ModelRc::from(Rc::new(VecModel::from(hours.iter().map(|h| *h as f32 / top).collect::<Vec<f32>>()))));
+    let mut apps = day.map(|d| d.apps.clone()).unwrap_or_default();
+    apps.sort_by_key(|a| std::cmp::Reverse(a.secs));
+    let most = apps.first().map_or(1, |a| a.secs.max(1)) as f32;
+    let rows: Vec<StApp> = apps.iter().take(6).map(|a| StApp { name: a.name.as_str().into(), time: features::screentime::amount(a.secs).into(), frac: a.secs as f32 / most }).collect();
+    w.set_st_apps(ModelRc::from(Rc::new(VecModel::from(rows))));
+}
+
+/// The call card at the top of the panel.
+fn draw_call(w: &MainWindow, c: Option<&crate::notif::CallItem>, now: u64) {
+    w.set_call_visible(c.is_some());
+    let Some(item) = c else { return };
+    let call = &item.call;
+    w.set_call_peer(item.peer.as_str().into());
+    w.set_call_id(call.id.as_str().into());
+    w.set_call_name(call.caller().into());
+    w.set_call_detail(call.detail().into());
+    w.set_call_initials(call.initials().into());
+    let photo = (!item.photo.is_empty()).then(|| slint::Image::load_from_path(std::path::Path::new(&item.photo)).ok()).flatten();
+    w.set_call_has_photo(photo.is_some());
+    w.set_call_photo(photo.unwrap_or_default());
+    w.set_call_state(call.state.as_str().into());
+    w.set_call_elapsed(call.since.map_or(0, |t| now.saturating_sub(t) / 1000) as i32);
+    w.set_call_muted(call.muted);
+    w.set_call_speaker(call.speaker);
+    w.set_call_can_answer(call.can("answer"));
+    w.set_call_can_decline(call.can("decline"));
+    w.set_call_can_end(call.can("end"));
+    w.set_call_can_mute(call.can("mute"));
+    w.set_call_can_speaker(call.can("speaker"));
+}
+
+fn notif_row(n: &crate::notif::Item, now: u64) -> NotifRow {
+    let icon = if n.icon.is_empty() {
+        None
+    } else {
+        ICONS.with(|c| {
+            c.borrow_mut().entry(n.icon.clone()).or_insert_with(|| slint::Image::load_from_path(std::path::Path::new(&n.icon)).unwrap_or_default()).clone().into()
+        })
+    };
+    NotifRow {
+        peer: n.peer.as_str().into(),
+        key: n.key.as_str().into(),
+        app: if n.device.is_empty() { n.app.clone() } else { format!("{} · {}", n.app, n.device) }.into(),
+        title: n.title.as_str().into(),
+        body: n.body.as_str().into(),
+        age: crate::notif::age(n.ts, now).into(),
+        has_icon: icon.is_some(),
+        icon: icon.unwrap_or_default(),
+        reply: n.reply,
+        reply_label: n.reply_label.as_str().into(),
+        acts: ModelRc::from(Rc::new(VecModel::from(n.acts.iter().map(|(i, l)| NotifAct { i: *i as i32, label: l.as_str().into() }).collect::<Vec<_>>()))),
+        status: n.status,
+    }
+}
+
 /// Settings › Displays choices, by index: edges (0 = parked), spans, push strengths.
 const EDGES: [Option<Edge>; 5] = [None, Some(Edge::Left), Some(Edge::Right), Some(Edge::Top), Some(Edge::Bottom)];
 const SPANS: [(f64, f64); 4] = [(0.0, 1.0), (0.25, 0.75), (0.0, 0.5), (0.5, 1.0)];
@@ -271,6 +465,7 @@ fn draw_displays(w: &MainWindow, s: &AppState) {
 }
 
 fn draw(w: &MainWindow, s: &AppState) {
+    w.set_connect_error(s.connect_error.as_str().into());
     if w.get_settings_open() && w.get_settings_tab() == 2 {
         draw_displays(w, s);
     }
@@ -281,9 +476,26 @@ fn draw(w: &MainWindow, s: &AppState) {
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
-        .map(|d| DeviceRow { id: d.id.as_str().into(), name: d.name.as_str().into(), kind: plat_label(&d.plat).into(), plat: d.plat.as_str().into(), connected: d.connected, can_show: d.can_show, can_send: d.can_send })
+        .map(|d| DeviceRow {
+            id: d.id.as_str().into(),
+            name: d.name.as_str().into(),
+            kind: plat_label(&d.plat).into(),
+            plat: d.plat.as_str().into(),
+            connected: d.connected,
+            can_show: d.can_show,
+            can_send: d.can_send,
+            battery: d.battery.map_or(String::new(), |(p, c)| if c { format!("{p}% · charging") } else { format!("{p}%") }).into(),
+        })
         .collect();
     w.set_devices(ModelRc::from(Rc::new(VecModel::from(rows))));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let notifs: Vec<NotifRow> = s.notifs.iter().map(|n| notif_row(n, now)).collect();
+    w.set_unread(s.notifs.iter().filter(|n| !n.status).count() as i32);
+    w.set_notifs(ModelRc::from(Rc::new(VecModel::from(notifs))));
+    draw_call(w, s.call.as_ref(), now);
+    if w.get_st_open() {
+        draw_screen_time(w, s);
+    }
     let transfers: Vec<TransferRow> = s.transfers.iter().map(transfer_row).collect();
     w.set_transfers(ModelRc::from(Rc::new(VecModel::from(transfers))));
     if w.get_link() != s.link.as_str() {

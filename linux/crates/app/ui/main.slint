@@ -17,6 +17,40 @@ export struct DeviceRow {
     can-show: bool,
     /// It takes files: "Send Files…".
     can-send: bool,
+    /// "87%" or "87% · charging" when it sends its battery, else "".
+    battery: string,
+}
+
+/// A button of a phone notification.
+export struct NotifAct {
+    i: int,
+    label: string,
+}
+
+/// An app in the Screen Time section.
+export struct StApp {
+    name: string,
+    time: string,
+    /// Its share of the most used app's time, 0…1.
+    frac: float,
+}
+
+/// A phone notification in the panel's list.
+export struct NotifRow {
+    peer: string,
+    key: string,
+    app: string,
+    title: string,
+    body: string,
+    /// "now", "5m", "3h".
+    age: string,
+    icon: image,
+    has-icon: bool,
+    reply: bool,
+    reply-label: string,
+    acts: [NotifAct],
+    /// A status entry (ongoing, silent): listed, can't be cleared from here.
+    status: bool,
 }
 
 /// A file transfer in the Transfers list.
@@ -102,6 +136,138 @@ component MenuSeparator inherits Rectangle {
     Rectangle { y: 4px; height: 1px; x: 6px; width: parent.width - 12px; background: #ffffff1a; }
 }
 
+/// A small text button inside a notification ("Reply", "Mark as read").
+component ChipButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+    height: 22px;
+    min-width: chip-text.preferred-width + 16px;
+    border-radius: 6px;
+    background: chip.has-hover ? #ffffff26 : #ffffff14;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { clicked(); }
+    chip := TouchArea { clicked => { root.clicked(); } }
+    chip-text := Text { text: root.label; color: Ink.text; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+/// One phone notification: the app and when, the title and text, its buttons; click it to open it on the phone,
+/// × clears it there. The reply field opens in place.
+component NotifLine inherits Rectangle {
+    in property <NotifRow> n;
+    in property <bool> replying;
+    callback open();
+    callback dismiss();
+    callback act(int);
+    callback start-reply();
+    callback send-reply(string);
+    callback cancel-reply();
+    border-radius: 9px;
+    background: row.has-hover ? #ffffff12 : #ffffff08;
+    accessible-role: button;
+    accessible-label: n.app + ": " + n.title + ". " + n.body;
+    accessible-action-default => { open(); }
+    row := TouchArea { clicked => { root.open(); } }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 6px;
+                background: #ffffff14;
+                clip: true;
+                if n.has-icon: Image { source: n.icon; width: 26px; height: 26px; }
+                if !n.has-icon: Image { source: @image-url("../assets/bell.svg"); width: 15px; height: 15px; colorize: Ink.secondary; }
+            }
+            VerticalLayout {
+                spacing: 1px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: n.app; color: Ink.secondary; font-size: 10.5px; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: n.age; color: Ink.tertiary; font-size: 10.5px; }
+                }
+                Text { text: n.title; color: Ink.text; font-size: 12.5px; font-weight: 600; overflow: elide; }
+                Text { text: n.body; color: Ink.secondary; font-size: 11.5px; wrap: word-wrap; overflow: elide; max-height: 30px; }
+            }
+            if !n.status: Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: x.has-hover ? #ffffff26 : transparent;
+                opacity: row.has-hover || x.has-hover ? 1 : 0;
+                accessible-role: button;
+                accessible-label: "Clear " + n.title;
+                accessible-action-default => { root.dismiss(); }
+                x := TouchArea { clicked => { root.dismiss(); } }
+                Image { source: @image-url("../assets/close.svg"); width: 10px; height: 10px; colorize: Ink.text; }
+            }
+        }
+        if (n.reply || n.acts.length > 0) && !root.replying: HorizontalLayout {
+            padding-left: 34px;
+            spacing: 6px;
+            alignment: start;
+            if n.reply: ChipButton { label: n.reply-label; clicked => { root.start-reply(); } }
+            for a in n.acts: ChipButton { label: a.label; clicked => { root.act(a.i); } }
+        }
+        if root.replying: HorizontalLayout {
+            padding-left: 34px;
+            spacing: 6px;
+            Rectangle {
+                height: 26px;
+                border-radius: 6px;
+                background: #ffffff14;
+                border-width: 1px;
+                border-color: #ffffff2e;
+                field := TextInput {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    color: Ink.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    accessible-label: "Reply to " + n.title;
+                    init => { self.focus(); }
+                    accepted => { if (self.text != "") { root.send-reply(self.text); } }
+                    key-pressed(e) => {
+                        if (e.text == Key.Escape) { root.cancel-reply(); return accept; }
+                        reject
+                    }
+                }
+            }
+            ChipButton { label: "Send"; clicked => { if (field.text != "") { root.send-reply(field.text); } } }
+        }
+    }
+}
+
+/// A round call button: Answer (prominent), Decline / End, Mute, Speaker.
+component CallButton inherits VerticalLayout {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> on;
+    in property <bool> prominent;
+    in property <bool> danger;
+    callback clicked;
+    spacing: 4px;
+    alignment: start;
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        x: (parent.width - self.width) / 2;
+        border-radius: 20px;
+        background: root.prominent ? (cb.has-hover ? #ffffff : #f4f4f6) : root.on ? #ffffffd9 : root.danger ? (cb.has-hover ? #ffffff38 : #ffffff26) : (cb.has-hover ? #ffffff26 : #ffffff14);
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-checked: root.on;
+        accessible-action-default => { root.clicked(); }
+        cb := TouchArea { clicked => { root.clicked(); } }
+        Image { source: root.icon; width: 18px; height: 18px; colorize: root.prominent || root.on ? #111114 : Ink.text; }
+    }
+    Text { text: root.label; color: Ink.secondary; font-size: 10.5px; horizontal-alignment: center; }
+}
+
 /// One of the big buttons under the devices ("Mirror phone", "Add device"), like the Mac's action tiles.
 component ActionTile inherits Rectangle {
     in property <image> icon;
@@ -162,7 +328,7 @@ component DeviceLine inherits Rectangle {
             alignment: center;
             spacing: 1px;
             Text { text: device.name; color: Ink.text; font-size: 13px; overflow: elide; }
-            Text { text: device.connected ? "Connected" : "Not connected"; color: device.connected ? Ink.text : Ink.secondary; font-size: 11px; opacity: device.connected ? 0.75 : 1; }
+            Text { text: device.connected ? (device.battery != "" ? "Connected · " + device.battery : "Connected") : "Not connected"; color: device.connected ? Ink.text : Ink.secondary; font-size: 11px; opacity: device.connected ? 0.75 : 1; }
         }
         Rectangle {
             width: 28px;
@@ -334,6 +500,25 @@ export component MainWindow inherits Window {
     changed content-height => { root.fit(); }
 
     in property <string> device-name;
+    in-out property <bool> renaming: false;
+    callback rename(string);
+    callback connect(string);
+    in-out property <string> connect-error;
+    // Screen Time, in place (§15): a device, a day, the total, the hours, the apps.
+    in-out property <bool> st-open: false;
+    in property <[string]> st-devices;
+    in property <int> st-device;
+    in property <string> st-day-label;
+    in property <bool> st-can-back;
+    in property <bool> st-can-forward;
+    in property <string> st-total;
+    in property <string> st-extra;
+    /// 24 values, 0…1 of the busiest hour.
+    in property <[float]> st-hours;
+    in property <[StApp]> st-apps;
+    callback st-opened();
+    callback st-pick(int);
+    callback st-step(int);
     in property <string> address;
     in property <string> status;
     in property <[DeviceRow]> devices;
@@ -346,6 +531,37 @@ export component MainWindow inherits Window {
     /// A setup step is still undone ("Set Up AirBridge…" shows in Settings only then).
     in property <bool> setup-needed: true;
     in property <bool> phone-connected;
+    in property <[NotifRow]> notifs;
+    /// Ordinary notifications (the count on the tile).
+    in property <int> unread;
+    in-out property <bool> notifs-open: false;
+    /// The notification whose reply field is open (kept outside the list, which is redrawn as notifications change).
+    in-out property <string> reply-key: "";
+    callback notif-open(string, string);
+    callback notif-dismiss(string, string);
+    callback notif-reply(string, string, string);
+    callback notif-action(string, string, int);
+    callback notif-clear-all();
+    // The phone's call (§13.3): shown at the top while it rings or lasts.
+    in property <bool> call-visible;
+    in property <string> call-peer;
+    in property <string> call-id;
+    in property <string> call-name;
+    in property <string> call-detail;
+    in property <string> call-initials;
+    in property <image> call-photo;
+    in property <bool> call-has-photo;
+    /// ringing, active, held.
+    in property <string> call-state;
+    in-out property <int> call-elapsed;
+    in property <bool> call-muted;
+    in property <bool> call-speaker;
+    in property <bool> call-can-answer;
+    in property <bool> call-can-decline;
+    in property <bool> call-can-end;
+    in property <bool> call-can-mute;
+    in property <bool> call-can-speaker;
+    callback call-op(string, string, string);
     in-out property <bool> autostart;
     in-out property <bool> capture-keyboard;
     in-out property <bool> home-shortcuts;
@@ -411,7 +627,129 @@ export component MainWindow inherits Window {
         }
 
         // This computer, as other devices see it.
-        Text { text: root.device-name + " · " + root.status; color: Ink.secondary; font-size: 12px; overflow: elide; }
+        if !root.renaming: HorizontalLayout {
+            spacing: 6px;
+            Text { text: root.device-name + " · " + root.status; color: Ink.secondary; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: pen.has-hover ? #ffffff1a : transparent;
+                accessible-role: button;
+                accessible-label: "Rename this computer";
+                accessible-action-default => { root.renaming = true; }
+                pen := TouchArea { clicked => { root.renaming = true; } }
+                Image { source: @image-url("../assets/pencil.svg"); width: 12px; height: 12px; colorize: pen.has-hover ? Ink.text : Ink.secondary; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        // Renaming in place: Enter saves, Esc keeps the old name.
+        if root.renaming: HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                height: 26px;
+                border-radius: 6px;
+                background: #ffffff14;
+                border-width: 1px;
+                border-color: #ffffff2e;
+                name-field := TextInput {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    text: root.device-name;
+                    color: Ink.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    accessible-label: "This computer's name";
+                    init => { self.focus(); self.select-all(); }
+                    accepted => { if (self.text != "") { root.rename(self.text); } root.renaming = false; }
+                    key-pressed(e) => {
+                        if (e.text == Key.Escape) { root.renaming = false; return accept; }
+                        reject
+                    }
+                }
+            }
+            Pill { label: "Save"; clicked => { if (name-field.text != "") { root.rename(name-field.text); } root.renaming = false; } }
+        }
+
+        // The phone's call, at the top like the Mac's call panel. The audio stays on the phone.
+        if root.call-visible: Rectangle {
+            border-radius: 12px;
+            background: #ffffff12;
+            border-width: 1px;
+            border-color: #ffffff1f;
+            Timer {
+                interval: 1s;
+                running: root.call-state == "active";
+                triggered => { root.call-elapsed += 1; }
+            }
+            VerticalLayout {
+                padding: 12px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 22px;
+                        background: #ffffff26;
+                        clip: true;
+                        if root.call-has-photo: Image { source: root.call-photo; width: 44px; height: 44px; image-fit: cover; }
+                        if !root.call-has-photo && root.call-initials != "": Text { text: root.call-initials; color: Ink.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        if !root.call-has-photo && root.call-initials == "": Image { source: @image-url("../assets/person.svg"); width: 22px; height: 22px; colorize: Ink.text; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: root.call-name; color: Ink.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                        Text {
+                            text: root.call-state == "ringing" ? "Incoming call" + (root.call-detail != "" ? " · " + root.call-detail : "")
+                                : root.call-state == "held" ? "On hold"
+                                : (root.call-elapsed >= 3600 ? floor(root.call-elapsed / 3600) + ":" : "")
+                                  + (mod(floor(root.call-elapsed / 60), 60) < 10 && root.call-elapsed >= 3600 ? "0" : "") + mod(floor(root.call-elapsed / 60), 60)
+                                  + ":" + (mod(root.call-elapsed, 60) < 10 ? "0" : "") + mod(root.call-elapsed, 60);
+                            color: Ink.secondary;
+                            font-size: 11.5px;
+                            overflow: elide;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: space-around;
+                    if root.call-can-mute: CallButton {
+                        label: root.call-muted ? "Unmute" : "Mute";
+                        icon: @image-url("../assets/mic-off.svg");
+                        on: root.call-muted;
+                        clicked => { root.call-op(root.call-peer, root.call-id, root.call-muted ? "unmute" : "mute"); }
+                    }
+                    if root.call-can-speaker: CallButton {
+                        label: "Speaker";
+                        icon: @image-url("../assets/speaker.svg");
+                        on: root.call-speaker;
+                        clicked => { root.call-op(root.call-peer, root.call-id, root.call-speaker ? "speaker_off" : "speaker_on"); }
+                    }
+                    if root.call-can-decline: CallButton {
+                        label: "Decline";
+                        icon: @image-url("../assets/call-end.svg");
+                        danger: true;
+                        clicked => { root.call-op(root.call-peer, root.call-id, "decline"); }
+                    }
+                    if root.call-can-end: CallButton {
+                        label: "End";
+                        icon: @image-url("../assets/call-end.svg");
+                        danger: true;
+                        clicked => { root.call-op(root.call-peer, root.call-id, "end"); }
+                    }
+                    if root.call-can-answer: CallButton {
+                        label: "Answer";
+                        icon: @image-url("../assets/call.svg");
+                        prominent: true;
+                        clicked => { root.call-op(root.call-peer, root.call-id, "answer"); }
+                    }
+                }
+                Text { text: "The call's sound stays on the phone."; color: Ink.tertiary; font-size: 10.5px; horizontal-alignment: center; }
+            }
+        }
 
         // A device asking to pair: the same six digits show on both.
         if root.prompt-visible: Rectangle {
@@ -515,13 +853,72 @@ export component MainWindow inherits Window {
                     HorizontalLayout { alignment: start; Pill { label: "Copy link"; clicked => { root.copy-link(); } } }
                 }
             }
+            // When the other device can't find this one on the network (a VPN, another subnet), or it's another Linux
+            // computer: its address.
+            Text { text: "Or connect to a device by its address:"; color: Ink.secondary; font-size: 11.5px; }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 26px;
+                    border-radius: 6px;
+                    background: #ffffff14;
+                    border-width: 1px;
+                    border-color: #ffffff2e;
+                    addr-field := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        color: Ink.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accessible-label: "Device address";
+                        accepted => { if (self.text != "") { root.connect-error = ""; root.connect(self.text); } }
+                    }
+                    if addr-field.text == "": Text { x: 8px; text: "192.168.1.20"; color: Ink.tertiary; font-size: 12px; vertical-alignment: center; height: 100%; }
+                }
+                Pill { label: "Connect"; clicked => { if (addr-field.text != "") { root.connect-error = ""; root.connect(addr-field.text); } } }
+            }
+            if root.connect-error != "": Text { text: root.connect-error; color: Ink.secondary; font-size: 11px; wrap: word-wrap; }
         }
 
         // The things people do most, one click each.
         HorizontalLayout {
             spacing: 8px;
             ActionTile { icon: @image-url("../assets/phone.svg"); label: "Mirror phone"; enabled: root.phone-connected; clicked => { root.mirror-phone(); } }
+            ActionTile { icon: @image-url("../assets/bell.svg"); label: root.unread > 0 ? "Notifications · " + root.unread : "Notifications"; clicked => { root.notifs-open = !root.notifs-open; root.reply-key = ""; } }
             ActionTile { icon: @image-url("../assets/plus.svg"); label: "Add device"; clicked => { root.adding = !root.adding; } }
+        }
+
+        // The phone's notifications, in place, in the phone's order.
+        if root.notifs-open: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                SectionHeader { text: "NOTIFICATIONS"; horizontal-stretch: 1; }
+                if root.unread > 0: Pill { label: "Clear all"; clicked => { root.notif-clear-all(); } }
+            }
+            if root.notifs.length == 0: Text {
+                text: root.phone-connected ? "Nothing new on your phone." : "Connect your phone to see its notifications here. Turn on \"Show phone notifications on your computers\" in AirBridge on the phone.";
+                color: Ink.secondary;
+                font-size: 11.5px;
+                wrap: word-wrap;
+            }
+            Flickable {
+                height: min(notif-list.preferred-height, 380px);
+                viewport-height: notif-list.preferred-height;
+                notif-list := VerticalLayout {
+                    spacing: 6px;
+                    for n in root.notifs: NotifLine {
+                        n: n;
+                        replying: root.reply-key == n.key;
+                        open => { root.notif-open(n.peer, n.key); }
+                        dismiss => { root.notif-dismiss(n.peer, n.key); }
+                        act(i) => { root.notif-action(n.peer, n.key, i); }
+                        start-reply => { root.reply-key = n.key; }
+                        cancel-reply => { root.reply-key = ""; }
+                        send-reply(text) => { root.reply-key = ""; root.notif-reply(n.peer, n.key, text); }
+                    }
+                }
+            }
         }
 
         Rectangle { height: 1px; background: Ink.hairline; }
@@ -529,6 +926,102 @@ export component MainWindow inherits Window {
         // Settings, in place, and Quit.
         VerticalLayout {
             spacing: 0px;
+            MenuRow {
+                icon: @image-url("../assets/hourglass.svg");
+                label: "Screen Time";
+                chevron: true;
+                expanded: root.st-open;
+                clicked => {
+                    root.st-open = !root.st-open;
+                    if (root.st-open) { root.st-opened(); }
+                }
+            }
+            if root.st-open: VerticalLayout {
+                padding: 6px;
+                padding-top: 4px;
+                spacing: 10px;
+                if root.st-devices.length > 1: Segmented {
+                    label: "Device";
+                    titles: root.st-devices;
+                    selected: root.st-device;
+                    picked(i) => { root.st-pick(i); }
+                }
+                if root.st-devices.length == 0: Text {
+                    text: "No screen time yet. Turn on Screen Time in AirBridge on your phone, and this computer counts its own on X11.";
+                    color: Ink.secondary;
+                    font-size: 11.5px;
+                    wrap: word-wrap;
+                }
+                if root.st-devices.length > 0: HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: back.has-hover && root.st-can-back ? #ffffff1a : transparent;
+                        opacity: root.st-can-back ? 1 : 0.3;
+                        accessible-role: button;
+                        accessible-label: "Day before";
+                        accessible-action-default => { if (root.st-can-back) { root.st-step(1); } }
+                        back := TouchArea { enabled: root.st-can-back; clicked => { root.st-step(1); } }
+                        Image { source: @image-url("../assets/back.svg"); width: 12px; height: 12px; colorize: Ink.text; }
+                    }
+                    Text { text: root.st-day-label; color: Ink.text; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: fwd.has-hover && root.st-can-forward ? #ffffff1a : transparent;
+                        opacity: root.st-can-forward ? 1 : 0.3;
+                        accessible-role: button;
+                        accessible-label: "Day after";
+                        accessible-action-default => { if (root.st-can-forward) { root.st-step(-1); } }
+                        fwd := TouchArea { enabled: root.st-can-forward; clicked => { root.st-step(-1); } }
+                        Image { source: @image-url("../assets/chevron.svg"); width: 12px; height: 12px; colorize: Ink.text; }
+                    }
+                }
+                if root.st-devices.length > 0: VerticalLayout {
+                    spacing: 2px;
+                    Text { text: root.st-total; color: Ink.text; font-size: 22px; font-weight: 600; }
+                    if root.st-extra != "": Text { text: root.st-extra; color: Ink.secondary; font-size: 11px; }
+                }
+                // The day by hour: 24 bars, midnight to midnight.
+                if root.st-devices.length > 0: Rectangle {
+                    height: 56px;
+                    accessible-role: image;
+                    accessible-label: "Use by hour";
+                    HorizontalLayout {
+                        spacing: 2px;
+                        for h[i] in root.st-hours: Rectangle {
+                            Rectangle {
+                                y: parent.height - self.height;
+                                height: max(2px, h * 46px);
+                                border-radius: 2px;
+                                background: h > 0 ? #ffffffcc : #ffffff1a;
+                            }
+                        }
+                    }
+                }
+                if root.st-devices.length > 0: HorizontalLayout {
+                    Text { text: "12 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                    Text { text: "6 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                    Text { text: "12 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                    Text { text: "6 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                }
+                for a in root.st-apps: VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        Text { text: a.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: a.time; color: Ink.secondary; font-size: 11.5px; }
+                    }
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff14;
+                        Rectangle { x: 0; width: parent.width * a.frac; height: parent.height; border-radius: 2px; background: #ffffffb3; }
+                    }
+                }
+            }
             MenuRow {
                 icon: @image-url("../assets/gear-line.svg");
                 label: "Settings";

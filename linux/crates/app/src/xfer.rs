@@ -76,6 +76,23 @@ enum OutMsg {
 
 /// Transfers by (device, transfer id).
 type ByTransfer<T> = Arc<Mutex<HashMap<(String, u32), T>>>;
+/// Where received clipboard content goes once complete: (file, mime) each.
+pub type ClipSink = Box<dyn Fn(Vec<(PathBuf, String)>) + Send>;
+
+/// §5.1: received clipboard images and files are kept here (a private cache, cleared after a day), not in Downloads.
+fn clip_dir() -> PathBuf {
+    let base = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))).unwrap_or_else(std::env::temp_dir).join("airbridge/clipboard");
+    if let Ok(list) = std::fs::read_dir(&base) {
+        for e in list.flatten() {
+            let old = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 86_400);
+            if old {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    base.join(stamp.to_string())
+}
 
 #[derive(Clone)]
 pub struct Hub {
@@ -84,11 +101,17 @@ pub struct Hub {
     incoming: ByTransfer<In>,
     outgoing: ByTransfer<mpsc::Sender<OutMsg>>,
     next_id: Arc<Mutex<u32>>,
+    on_clip: Arc<Mutex<Option<ClipSink>>>,
 }
 
 impl Hub {
     pub fn new(sessions: Sessions, notify: Notify) -> Hub {
-        Hub { sessions, notify, incoming: Arc::default(), outgoing: Arc::default(), next_id: Arc::new(Mutex::new(1)) }
+        Hub { sessions, notify, incoming: Arc::default(), outgoing: Arc::default(), next_id: Arc::new(Mutex::new(1)), on_clip: Arc::default() }
+    }
+
+    /// Who puts received clipboard content on the clipboard.
+    pub fn set_clip_sink(&self, f: ClipSink) {
+        *self.on_clip.lock().unwrap() = Some(f);
     }
 
     pub fn is_xfer(t: &str) -> bool {
@@ -96,6 +119,10 @@ impl Hub {
     }
 
     fn show(&self, t: Transfer) {
+        // Clipboard content moves quietly: it's not a transfer the person started or wants listed.
+        if t.key.starts_with("clip:") {
+            return;
+        }
         (self.notify)(Notice::Transfer(t));
     }
 
@@ -160,7 +187,8 @@ impl Hub {
 
     fn offer(&self, peer: &str, device: &str, m: &Value) {
         let Some((id, files)) = xfer::parse_offer(m) else { return };
-        let dir = save_dir();
+        let clip = m.get("clip").and_then(|v| v.as_bool()) == Some(true);
+        let dir = if clip { clip_dir() } else { save_dir() };
         if std::fs::create_dir_all(&dir).is_err() {
             self.sessions.send(peer, xfer::reject(id, "disk"));
             return;
@@ -174,7 +202,7 @@ impl Hub {
         let (tx, rx) = mpsc::sync_channel(64); // bounded: the network waits if the disk is slower
         self.incoming.lock().unwrap().insert((peer.to_string(), id), In { tx });
         self.sessions.send(peer, xfer::accept(id));
-        let key = format!("in:{peer}:{id}");
+        let key = format!("{}in:{peer}:{id}", if clip { "clip:" } else { "" });
         let title = title(&names);
         let mut t = Transfer { key, incoming: true, device: device.into(), title, done: 0, total: files.iter().map(|f| f.size).sum(), state: State::Moving, folder: Some(dir.clone()) };
         self.show(t.clone());
@@ -187,7 +215,14 @@ impl Hub {
                     hub.sessions.send(&peer, xfer::complete(id, &names));
                     t.state = State::Done;
                     t.done = t.total;
-                    desktop_notice(&format!("From {}", t.device), &t.title);
+                    if clip {
+                        let items = names.iter().zip(&files).map(|(n, f)| (dir.join(n), f.mime.clone())).collect();
+                        if let Some(sink) = hub.on_clip.lock().unwrap().as_ref() {
+                            sink(items);
+                        }
+                    } else {
+                        desktop_notice(&format!("From {}", t.device), &t.title);
+                    }
                 }
                 Ok(false) => t.state = State::Failed("Cancelled".into()),
                 Err(e) => {
@@ -203,6 +238,16 @@ impl Hub {
 
     /// Sends `paths` to `peer` (named `device`).
     pub fn send(&self, peer: &str, device: &str, paths: Vec<PathBuf>) {
+        self.send_as(peer, device, paths, false)
+    }
+
+    /// Sends what's on the clipboard (an image as one file, or copied files) to `peer`, which puts it on its own
+    /// clipboard (§5.1; only to peers with `clip_media`).
+    pub fn send_clip(&self, peer: &str, device: &str, paths: Vec<PathBuf>) {
+        self.send_as(peer, device, paths, true)
+    }
+
+    fn send_as(&self, peer: &str, device: &str, paths: Vec<PathBuf>, clip: bool) {
         let files: Vec<(PathBuf, FileInfo)> = paths
             .into_iter()
             .filter_map(|p| {
@@ -227,7 +272,7 @@ impl Hub {
         self.outgoing.lock().unwrap().insert((peer.to_string(), id), tx);
         let names: Vec<String> = files.iter().map(|(_, f)| f.name.clone()).collect();
         let total = files.iter().map(|(_, f)| f.size).sum();
-        let mut t = Transfer { key: format!("out:{peer}:{id}"), incoming: false, device: device.into(), title: title(&names), done: 0, total, state: State::Waiting, folder: None };
+        let mut t = Transfer { key: format!("{}out:{peer}:{id}", if clip { "clip:" } else { "" }), incoming: false, device: device.into(), title: title(&names), done: 0, total, state: State::Waiting, folder: None };
         self.show(t.clone());
         let (hub, peer) = (self.clone(), peer.to_string());
         let _ = std::thread::Builder::new().name("xfer-out".into()).spawn(move || {
@@ -320,7 +365,11 @@ fn receive(hub: &Hub, peer: &str, id: u32, dir: &Path, files: &[FileInfo], names
 
 fn send_files(hub: &Hub, peer: &str, id: u32, files: &[(PathBuf, FileInfo)], rx: mpsc::Receiver<OutMsg>, t: &mut Transfer) -> Result<(), String> {
     let infos: Vec<FileInfo> = files.iter().map(|(_, f)| f.clone()).collect();
-    hub.sessions.send(peer, xfer::offer(id, &infos));
+    let mut offer = xfer::offer(id, &infos);
+    if t.key.starts_with("clip:") {
+        offer["clip"] = serde_json::json!(true);
+    }
+    hub.sessions.send(peer, offer);
     let mut flow = Outgoing::new(t.total);
     // Wait for the answer (a person may be asked on the other side).
     loop {

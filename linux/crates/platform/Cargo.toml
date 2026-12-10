@@ -12,6 +12,7 @@ arboard.workspace = true
 x11rb.workspace = true
 ashpd.workspace = true
 tokio.workspace = true
+futures-util.workspace = true
 
 # PipeWire exists only on Linux; the rest of the crate also builds on a Mac for its tests.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -20,7 +21,6 @@ wayland-client.workspace = true
 wayland-backend.workspace = true
 wayland-protocols.workspace = true
 reis.workspace = true
-futures-util.workspace = true
 wayland-protocols-wlr.workspace = true
 rustix.workspace = true
 

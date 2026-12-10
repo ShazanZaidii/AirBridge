@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA, caps::SCREENTIME_SINK];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -34,6 +34,20 @@ pub enum Notice {
     Controlled { by: Option<String> },
     /// This computer's mouse and keyboard are controlling this device now (`None` = back here).
     Controlling { to: Option<String> },
+    /// Every phone notification to list, in order.
+    Notifs(Vec<crate::notif::Item>),
+    /// Every device's screen time to show (this computer's under the id "").
+    ScreenTime(features::screentime::Board),
+    /// Connect by address didn't work.
+    ConnectFailed { text: String },
+    /// This computer has a new name.
+    Renamed { name: String },
+    /// A paired device renamed itself.
+    PeerRenamed { id: String, name: String },
+    /// The phone's call (`None` = no call).
+    Call(Option<crate::notif::CallItem>),
+    /// A device's battery (`None` = gone with the device).
+    Battery { id: String, level: Option<(u8, bool)> },
 }
 
 /// From the front end.
@@ -53,6 +67,14 @@ pub enum Command {
     Send { peer: String, msg: serde_json::Value },
     /// The layout or the push strength changed in Settings › Displays.
     ControlSettings,
+    /// The panel's Screen Time opened.
+    ScreenTimeLooking,
+    /// Rename this computer.
+    Rename { name: String },
+    /// Connect to a device by its address ("192.168.1.20" or "host:port").
+    Connect { addr: String },
+    /// Something done in the panel's notification list.
+    Notif(crate::notif::ToNotif),
 }
 
 /// What to put in the pairing link instead of what this computer sees itself: an address and port other devices
@@ -78,7 +100,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     if injector.is_some() || platform::input::portal_possible() {
         caps.push(caps::CTL_TARGET.into());
     }
-    // §8.1: this computer's mouse can cross an edge to another device (X11 for now).
+    // §15: this computer's own screen time (X11 tells which app is in front).
+    if crate::screentime::can_track() {
+        caps.push(caps::SCREENTIME_SOURCE.into());
+    }
+    // §8.1: this computer's mouse can cross an edge to another device.
     if crate::control::can_lead() {
         caps.push(caps::CTL_SOURCE.into());
     }
@@ -99,34 +125,91 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let mut secret = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut secret);
     let (listener, port) = bind().await?;
-    let _advert = Advert::start(&me.id, &me.name, port).map_err(|e| eprintln!("airbridge: mDNS unavailable: {e}")).ok();
+    let mut advert = Advert::start(&me.id, &me.name, port).map_err(|e| eprintln!("airbridge: mDNS unavailable: {e}")).ok();
     let link = PairLink { id: me.id.clone(), name: me.name.clone(), plat: PLATFORM.into(), addr: hint.addr, port: Some(hint.port.unwrap_or(port)), secret };
     notify(Notice::Started { name: me.name.clone(), port, link: link.to_url(), paired });
 
     let store = Arc::new(Mutex::new(store));
-    let cfg = HostConfig { me, store: store.clone(), pairing: Arc::new(Mutex::new(HostPairing { qr_secret: Some(secret), confirm: true })) };
+    let me = Arc::new(Mutex::new(me));
+    let cfg = HostConfig { me: me.clone(), store: store.clone(), pairing: Arc::new(Mutex::new(HostPairing { qr_secret: Some(secret), confirm: true })) };
     let (tx, mut events) = mpsc::unbounded_channel();
     let sessions = Sessions::default();
     let peer_caps: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::default();
     let peer_names: Arc<Mutex<HashMap<String, String>>> = Arc::default();
-    tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
+    let peer_plats: Arc<Mutex<HashMap<String, String>>> = Arc::default();
+    tokio::spawn(serve(listener, cfg.clone(), tx.clone(), sessions.clone()));
+    // Devices reached by address (Connect by address, or another Linux computer that only listens): dialled again while
+    // they aren't connected.
+    let dialing: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
+    let dial = {
+        let (cfg, tx, sessions, dialing, notify) = (cfg.clone(), tx.clone(), sessions.clone(), dialing.clone(), notify.clone());
+        move |host: String, port: u16, by_user: bool| {
+            let key = format!("{host}:{port}");
+            if !dialing.lock().unwrap().insert(key.clone()) {
+                return;
+            }
+            let (cfg, tx, sessions, dialing, notify) = (cfg.clone(), tx.clone(), sessions.clone(), dialing.clone(), notify.clone());
+            tokio::spawn(async move {
+                let r = net::host::dial(&host, port, cfg, tx, sessions).await;
+                dialing.lock().unwrap().remove(&key);
+                if let (Err(e), true) = (r, by_user) {
+                    notify(Notice::ConnectFailed { text: format!("Couldn't connect to {key}: {e}") });
+                }
+            });
+        }
+    };
+    {
+        let (store, sessions, dial) = (store.clone(), sessions.clone(), dial.clone());
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(15));
+            loop {
+                every.tick().await;
+                let live = sessions.connected();
+                let want: Vec<String> = store.lock().unwrap().peers().filter(|(id, _)| !live.contains(id)).filter_map(|(_, p)| p.addr.clone()).collect();
+                for a in want {
+                    if let Some((h, p)) = split_addr(&a) {
+                        dial(h, p, false);
+                    }
+                }
+            }
+        });
+    }
     let (to_control, control_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone()));
     // §6: files both ways.
     let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
+    let (to_notif, notif_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
+    let (to_st, st_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
 
-    // §5: local copies go to every ready session that takes clipboard text.
+    // §5: local copies go to every ready session that takes clipboard text; §5.1 copied files and images go as a
+    // clipboard transfer to the ones that take clipboard media.
     let (clip_out, mut clip_rx) = mpsc::unbounded_channel();
     let clip = crate::clip::start(clip_out);
     {
-        let (sessions, peer_caps) = (sessions.clone(), peer_caps.clone());
+        let sink = clip.clone();
+        files.set_clip_sink(Box::new(move |items| sink.media(items)));
+    }
+    {
+        let (sessions, peer_caps, peer_names, files) = (sessions.clone(), peer_caps.clone(), peer_names.clone(), files.clone());
         tokio::spawn(async move {
-            while let Some(m) = clip_rx.recv().await {
-                let to: Vec<String> = peer_caps.lock().unwrap().iter().filter(|(_, c)| c.iter().any(|x| x == caps::CLIP)).map(|(id, _)| id.clone()).collect();
-                for id in to {
-                    sessions.send(&id, m.clone());
+            let with = |cap: &str| -> Vec<String> { peer_caps.lock().unwrap().iter().filter(|(_, c)| c.iter().any(|x| x == cap)).map(|(id, _)| id.clone()).collect() };
+            while let Some(out) = clip_rx.recv().await {
+                match out {
+                    crate::clip::Out::Text(m) => {
+                        for id in with(caps::CLIP) {
+                            sessions.send(&id, m.clone());
+                        }
+                    }
+                    crate::clip::Out::Files(paths) => {
+                        for id in with(caps::CLIP_MEDIA) {
+                            let name = peer_names.lock().unwrap().get(&id).cloned().unwrap_or_default();
+                            files.send_clip(&id, &name, paths.clone());
+                        }
+                    }
                 }
             }
         });
@@ -141,10 +224,30 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
+                        let _ = to_st.send(crate::screentime::ToSt::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
+                        peer_plats.lock().unwrap().insert(peer.id.clone(), peer.plat.clone());
+                        let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    // §4: a paired device renamed itself.
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("name") => {
+                        if let Some(name) = msg.get("name").and_then(|n| n.as_str()).map(str::trim).filter(|n| !n.is_empty()) {
+                            let name: String = name.chars().take(64).collect();
+                            let _ = store.lock().unwrap().rename_peer(&peer, &name);
+                            peer_names.lock().unwrap().insert(peer.clone(), name.clone());
+                            notify(Notice::PeerRenamed { id: peer, name });
+                        }
+                    }
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::screentime::is_st) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let plat = peer_plats.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let _ = to_st.send(crate::screentime::ToSt::Message { peer, name, plat, msg });
+                    }
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::notif::is_notif) => {
+                        let _ = to_notif.send(crate::notif::ToNotif::Message { peer, msg });
+                    }
                     // A device whose screen is shown here: its messages and frames go to its window. A mirror_stop
                     // also reaches this computer's own screen sharing below, when that peer is watching it.
                     Event::Message { peer, msg }
@@ -179,6 +282,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         peer_caps.lock().unwrap().remove(&peer);
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
+                        let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
+                        let _ = to_st.send(crate::screentime::ToSt::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
                 }
@@ -207,6 +312,33 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
                     }
+                    Some(Command::Connect { addr }) => match split_addr(&addr) {
+                        Some((h, p)) => dial(h, p, true),
+                        None => notify(Notice::ConnectFailed { text: "That isn't an address (try 192.168.1.20)".into() }),
+                    },
+                    Some(Command::Rename { name }) => {
+                        let name: String = name.trim().chars().take(64).collect();
+                        if !name.is_empty() && store.lock().unwrap().rename(&name).is_ok() {
+                            let id = {
+                                let mut m = me.lock().unwrap();
+                                m.name = name.clone();
+                                m.id.clone()
+                            };
+                            // Seen by name on the network again, and the connected devices hear it now.
+                            drop(advert.take());
+                            advert = Advert::start(&id, &name, port).ok();
+                            for p in sessions.connected() {
+                                sessions.send(&p, msg("name").str("name", name.as_str()).build());
+                            }
+                            notify(Notice::Renamed { name });
+                        }
+                    }
+                    Some(Command::ScreenTimeLooking) => {
+                        let _ = to_st.send(crate::screentime::ToSt::Looking);
+                    }
+                    Some(Command::Notif(n)) => {
+                        let _ = to_notif.send(n);
+                    }
                     Some(Command::ControlSettings) => {
                         let _ = to_control.send(crate::control::ToControl::Settings);
                     }
@@ -215,6 +347,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         sessions.send(&id, msg("unpair").build());
                         sessions.disconnect(&id);
                         let _ = store.lock().unwrap().forget(&id);
+                        let _ = to_st.send(crate::screentime::ToSt::Forget { peer: id.clone() });
                         notify(Notice::Forgotten { id });
                     }
                     None => {}
@@ -223,4 +356,41 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         }
     }
     Ok(())
+}
+
+/// "192.168.1.20", "host:47633", "[fe80::1]:47632" → (host, port); the default port when there is none.
+pub fn split_addr(a: &str) -> Option<(String, u16)> {
+    let a = a.trim().trim_start_matches("ws://").trim_end_matches('/');
+    if a.is_empty() || a.contains(char::is_whitespace) {
+        return None;
+    }
+    if let Some(rest) = a.strip_prefix('[') {
+        let (h, tail) = rest.split_once(']')?;
+        let port = match tail.strip_prefix(':') {
+            Some(p) => p.parse().ok()?,
+            None if tail.is_empty() => protocol::consts::PORT_FIRST,
+            None => return None,
+        };
+        return Some((h.to_string(), port));
+    }
+    match a.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') => Some((h.to_string(), p.parse().ok()?)),
+        Some(_) => Some((a.to_string(), protocol::consts::PORT_FIRST)), // a bare IPv6 address
+        None => Some((a.to_string(), protocol::consts::PORT_FIRST)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses() {
+        assert_eq!(split_addr(" 192.168.1.20 "), Some(("192.168.1.20".into(), 47632)));
+        assert_eq!(split_addr("pc.local:47633"), Some(("pc.local".into(), 47633)));
+        assert_eq!(split_addr("[fe80::1]:47640"), Some(("fe80::1".into(), 47640)));
+        assert_eq!(split_addr("fe80::1"), Some(("fe80::1".into(), 47632)));
+        assert_eq!(split_addr("a b"), None);
+        assert_eq!(split_addr("host:port"), None);
+    }
 }

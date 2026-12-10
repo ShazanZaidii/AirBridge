@@ -311,6 +311,11 @@ impl Client {
         Client { me, stored_key, pairing, eph: Ephemeral::generate(), nonce: nonce16(), state: ClientState::Start }
     }
 
+    /// Our key for the host, once its `hello` says who it is (dialled by address, its id wasn't known before).
+    pub fn set_stored_key(&mut self, key: Option<[u8; 32]>) {
+        self.stored_key = key;
+    }
+
     /// The first message: our `hello`.
     pub fn start(&mut self) -> Vec<Step> {
         self.state = ClientState::WaitHello;

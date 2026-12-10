@@ -22,11 +22,14 @@ pub struct Peer {
     key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hw: Option<String>,
+    /// "host:port" when this computer reached it by address (it's dialled again while it isn't connected).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addr: Option<String>,
 }
 
 impl Peer {
     pub fn new(name: &str, plat: &str, key: [u8; 32], hw: Option<String>) -> Peer {
-        Peer { name: name.into(), plat: plat.into(), key: B64.encode(key), hw }
+        Peer { name: name.into(), plat: plat.into(), key: B64.encode(key), hw, addr: None }
     }
     pub fn key(&self) -> Option<[u8; 32]> {
         B64.decode(&self.key).ok()?.try_into().ok()
@@ -77,6 +80,19 @@ impl Store {
         };
         let peers = std::fs::read(dir.join("peers.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Ok(Store { dir: dir.to_path_buf(), me, peers })
+    }
+
+    /// Renames this device (§4: `name` tells the connected devices).
+    pub fn rename(&mut self, name: &str) -> io::Result<()> {
+        self.me.name = name.to_string();
+        write_private(&self.dir.join("device.json"), &serde_json::to_vec_pretty(&self.me)?)
+    }
+
+    /// A paired device renamed itself.
+    pub fn rename_peer(&mut self, id: &str, name: &str) -> io::Result<()> {
+        let Some(mut p) = self.peers.get(id).cloned() else { return Ok(()) };
+        p.name = name.to_string();
+        self.save_peer(id, p)
     }
 
     pub fn peer(&self, id: &str) -> Option<&Peer> {
