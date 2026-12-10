@@ -60,4 +60,4 @@ x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput"] }
 ashpd = { version = "0.10", default-features = false, features = ["tokio"] }
 # libei (the InputCapture portal's input stream on Wayland).
 reis = { version = "0.7", features = ["tokio"] }
-arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+arboard = { version = "3", default-features = false, features = ["wayland-data-control", "image-data"] }
