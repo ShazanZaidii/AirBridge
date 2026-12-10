@@ -20,6 +20,8 @@ mod control;
 mod ghost;
 mod mirror;
 mod notif;
+#[cfg(target_os = "linux")]
+mod promirror;
 mod screentime;
 mod service;
 mod settings;
@@ -95,7 +97,7 @@ fn headless(addr: service::LinkHint) {
         Notice::Closed { id, unpaired } => println!("{id} {}", if unpaired { "unpaired" } else { "disconnected" }),
         Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
         Notice::Controlling { to } => println!("{}", to.map(|n| format!("Controlling {n}")).unwrap_or_else(|| "Back on this computer".into())),
-        Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) | Notice::AirWeb(_) => {}
+        Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) | Notice::AirWeb(_) | Notice::ProSetup(_) => {}
         Notice::ConnectFailed { text } => println!("{text}"),
         Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}

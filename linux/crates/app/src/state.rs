@@ -47,6 +47,9 @@ pub struct AppState {
     pub connect_error: String,
     /// AirWeb, while it runs.
     pub airweb: Option<crate::airweb::View>,
+    /// The Pro mirroring setup in the panel.
+    #[cfg(target_os = "linux")]
+    pub pro_setup: Option<crate::promirror::SetupView>,
     /// File transfers, newest first (the last few).
     pub transfers: Vec<crate::xfer::Transfer>,
     /// When each finished transfer finished (Settings › Tidy up hides it 5 s later).
@@ -97,6 +100,8 @@ impl AppState {
             Notice::ScreenTime(b) => self.screen_time = b.clone(),
             Notice::ConnectFailed { text } => self.connect_error = text.clone(),
             Notice::AirWeb(v) => self.airweb = v.clone(),
+            #[cfg(target_os = "linux")]
+            Notice::ProSetup(v) => self.pro_setup = v.clone(),
             Notice::PeerRenamed { id, name } => {
                 if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.name = name.clone();
