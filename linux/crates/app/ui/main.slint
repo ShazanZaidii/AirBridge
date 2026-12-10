@@ -31,6 +31,17 @@ export struct TransferRow {
     failed: bool,
 }
 
+/// A device that can sit on an edge of this screen (Settings › Displays).
+export struct PlacementRow {
+    id: string,
+    name: string,
+    online: bool,
+    /// 0 off, 1 left, 2 right, 3 top, 4 bottom.
+    edge: int,
+    /// 0 the whole edge, 1 its middle half, 2 its first half (top / left), 3 its second half.
+    span: int,
+}
+
 /// Small grey capitals above a section ("DEVICES"), like the Mac's section headers.
 component SectionHeader inherits Text {
     color: Ink.secondary;
@@ -214,6 +225,100 @@ component Tabs inherits Rectangle {
     }
 }
 
+/// A row of choices where one is picked (an edge, a span, the push strength); the pick is set at once.
+component Segmented inherits Rectangle {
+    in property <[string]> titles;
+    in property <int> selected;
+    in property <string> label;
+    callback picked(int);
+    height: 24px;
+    border-radius: 7px;
+    background: #ffffff0d;
+    accessible-role: tab-list;
+    accessible-label: label;
+    HorizontalLayout {
+        padding: 2px;
+        for t[i] in root.titles: Rectangle {
+            border-radius: 5px;
+            background: i == root.selected ? #ffffff2e : seg.has-hover ? #ffffff12 : transparent;
+            animate background { duration: 120ms; }
+            accessible-role: tab;
+            accessible-label: t;
+            accessible-item-selected: i == root.selected;
+            accessible-action-default => { root.picked(i); }
+            seg := TouchArea { clicked => { root.picked(i); } }
+            Text { text: t; color: i == root.selected ? Ink.text : Ink.secondary; font-size: 10.5px; font-weight: i == root.selected ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+}
+
+/// This screen with the devices around it, where each edge leads (like the Mac's Display Arrangement).
+component Arrangement inherits Rectangle {
+    in property <[PlacementRow]> rows;
+    in property <string> size-label;
+    height: 132px;
+    border-radius: 10px;
+    background: #ffffff08;
+    border-width: 1px;
+    border-color: Ink.hairline;
+    accessible-role: groupbox;
+    accessible-label: "Devices around this screen";
+    property <length> sw: 150px;
+    property <length> sh: 86px;
+    property <length> sx: (self.width - self.sw) / 2;
+    property <length> sy: (self.height - self.sh) / 2;
+    property <length> gap: 6px;
+    property <length> thick: 14px;
+    screen := Rectangle {
+        x: root.sx;
+        y: root.sy;
+        width: root.sw;
+        height: root.sh;
+        border-radius: 6px;
+        background: #ffffff1a;
+        border-width: 1px;
+        border-color: #ffffff2e;
+        VerticalLayout {
+            alignment: center;
+            Text { text: "This computer"; color: Ink.text; font-size: 11px; horizontal-alignment: center; }
+            Text { text: root.size-label; color: Ink.secondary; font-size: 10px; horizontal-alignment: center; }
+        }
+    }
+    for r in root.rows: Rectangle {
+        property <float> a: r.span == 0 ? 0 : r.span == 1 ? 0.25 : r.span == 2 ? 0 : 0.5;
+        property <float> b: r.span == 0 ? 1 : r.span == 1 ? 0.75 : r.span == 2 ? 0.5 : 1;
+        visible: r.edge != 0;
+        x: r.edge == 1 ? root.sx - root.gap - root.thick : r.edge == 2 ? root.sx + root.sw + root.gap : root.sx + self.a * root.sw;
+        y: r.edge == 3 ? root.sy - root.gap - root.thick : r.edge == 4 ? root.sy + root.sh + root.gap : root.sy + self.a * root.sh;
+        width: r.edge == 1 || r.edge == 2 ? root.thick : (self.b - self.a) * root.sw;
+        height: r.edge == 1 || r.edge == 2 ? (self.b - self.a) * root.sh : root.thick;
+        border-radius: 4px;
+        background: r.online ? #ffffff40 : #ffffff14;
+        accessible-role: text;
+        accessible-label: r.name + (r.online ? "" : ", offline");
+        Text {
+            text: r.edge == 1 || r.edge == 2 ? "" : r.name;
+            color: r.online ? Ink.text : Ink.secondary;
+            font-size: 9.5px;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    // The edge itself glows where it leads to a device that's online.
+    for r in root.rows: Rectangle {
+        property <float> a: r.span == 0 ? 0 : r.span == 1 ? 0.25 : r.span == 2 ? 0 : 0.5;
+        property <float> b: r.span == 0 ? 1 : r.span == 1 ? 0.75 : r.span == 2 ? 0.5 : 1;
+        visible: r.edge != 0 && r.online;
+        x: r.edge == 1 ? root.sx - 1px : r.edge == 2 ? root.sx + root.sw - 2px : root.sx + self.a * root.sw;
+        y: r.edge == 3 ? root.sy - 1px : r.edge == 4 ? root.sy + root.sh - 2px : root.sy + self.a * root.sh;
+        width: r.edge == 1 || r.edge == 2 ? 3px : (self.b - self.a) * root.sw;
+        height: r.edge == 1 || r.edge == 2 ? (self.b - self.a) * root.sh : 3px;
+        border-radius: 1.5px;
+        background: Ink.text;
+    }
+}
+
 export component MainWindow inherits Window {
     title: "AirBridge";
     icon: @image-url("../assets/icon-256.png");
@@ -244,6 +349,14 @@ export component MainWindow inherits Window {
     in-out property <bool> autostart;
     in-out property <bool> capture-keyboard;
     in-out property <bool> home-shortcuts;
+    in property <[PlacementRow]> placements;
+    in property <string> screen-label;
+    /// This computer's mouse can cross an edge (X11); on Wayland the Displays tab says why not.
+    in property <bool> can-lead;
+    /// 0 easy, 1 normal, 2 firm.
+    in property <int> push;
+    callback set-placement(string, int, int);
+    callback set-push(int);
     /// Add a device, open in place (from the tile, or when nothing is paired yet).
     in-out property <bool> adding: false;
     in-out property <bool> settings-open: false;
@@ -431,7 +544,7 @@ export component MainWindow inherits Window {
                 padding-top: 6px;
                 padding-bottom: 6px;
                 spacing: 4px;
-                Tabs { titles: ["General", "Computers"]; selected <=> root.settings-tab; }
+                Tabs { titles: ["General", "Computers", "Displays"]; selected <=> root.settings-tab; }
                 if root.settings-tab == 0: VerticalLayout {
                     SettingRow {
                         title: "Start when you log in";
@@ -453,6 +566,68 @@ export component MainWindow inherits Window {
                         hint: "Ctrl+C copies on a Mac too (sent as ⌘C). Off: keys as printed";
                         checked <=> root.home-shortcuts;
                         toggled(on) => { root.set-home-shortcuts(on); }
+                    }
+                }
+                if root.settings-tab == 2: VerticalLayout {
+                    padding-top: 4px;
+                    spacing: 8px;
+                    if !root.can-lead: Text {
+                        text: "Moving the pointer onto another device through a screen edge works on X11 sessions for now. On Wayland it needs the desktop's input capture, which comes next.";
+                        color: Ink.secondary;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    Arrangement { rows: root.placements; size-label: root.screen-label; }
+                    if root.placements.length == 0: Text {
+                        text: "Connect a Mac, PC or phone and it appears here, on a free side edge.";
+                        color: Ink.secondary;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    for p in root.placements: VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 3.5px;
+                                background: p.online ? Ink.text : #ffffff33;
+                            }
+                            Text { text: p.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: p.online ? "" : "Offline"; color: Ink.secondary; font-size: 10.5px; }
+                        }
+                        Segmented {
+                            label: "Edge for " + p.name;
+                            titles: ["Off", "Left", "Right", "Top", "Bottom"];
+                            selected: p.edge;
+                            picked(i) => { root.set-placement(p.id, i, p.span); }
+                        }
+                        if p.edge != 0: Segmented {
+                            label: "Part of the edge for " + p.name;
+                            titles: p.edge <= 2 ? ["Whole", "Middle", "Top half", "Bottom half"] : ["Whole", "Middle", "Left half", "Right half"];
+                            selected: p.span;
+                            picked(i) => { root.set-placement(p.id, p.edge, i); }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Ink.hairline; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Push-through"; color: Ink.text; font-size: 12px; vertical-alignment: center; }
+                        Segmented {
+                            label: "Push-through";
+                            horizontal-stretch: 1;
+                            titles: ["Easy", "Normal", "Firm"];
+                            selected: root.push;
+                            picked(i) => { root.set-push(i); }
+                        }
+                    }
+                    Text {
+                        text: "Resting the pointer on an edge never crosses. Keep pushing outward and it moves onto that device. Come back the same way, or press Ctrl+Alt+Super+Esc (or Esc three times).";
+                        color: Ink.secondary;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
                 }
             }

@@ -6,6 +6,7 @@ mod qr;
 
 use crate::service::{self, Command, Notice};
 use crate::state::{plat_label, AppState};
+use features::edge::{Edge, Layout};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -139,13 +140,41 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     }
     // Settings, shown in place in the main window: filled in each time it opens.
     {
-        let w = window.as_weak();
+        let (w, s) = (window.as_weak(), state.clone());
         window.on_open_settings(move || {
             let Some(w) = w.upgrade() else { return };
             let st = crate::settings::load(&net::store::default_dir());
             w.set_autostart(platform::autostart::enabled(&platform::autostart::default_dir()));
             w.set_capture_keyboard(st.capture_keyboard);
             w.set_home_shortcuts(st.home_shortcuts);
+            draw_displays(&w, &s.lock().unwrap());
+        });
+        // Settings › Displays: where each device sits and how hard to push.
+        let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
+        window.on_set_placement(move |id, edge, span| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            let mut layout = Layout::from_json(&st.layout);
+            let name = layout.map.get(id.as_str()).map(|p| p.name.clone()).unwrap_or_default();
+            let (a, b) = SPANS[span.clamp(0, 3) as usize];
+            layout.set(&id, EDGES[edge.clamp(0, 4) as usize], a, b, &name);
+            st.layout = layout.to_json();
+            crate::settings::save(&dir, &st);
+            let _ = c.send(Command::ControlSettings);
+            if let Some(w) = w.upgrade() {
+                draw_displays(&w, &s.lock().unwrap());
+            }
+        });
+        let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
+        window.on_set_push(move |i| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.push = PUSHES[i.clamp(0, 2) as usize];
+            crate::settings::save(&dir, &st);
+            let _ = c.send(Command::ControlSettings);
+            if let Some(w) = w.upgrade() {
+                draw_displays(&w, &s.lock().unwrap());
+            }
         });
         window.on_set_autostart(|on| {
             let exe = std::env::var("APPIMAGE").ok().or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
@@ -208,7 +237,42 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     Ok(())
 }
 
+/// Settings › Displays choices, by index: edges (0 = parked), spans, push strengths.
+const EDGES: [Option<Edge>; 5] = [None, Some(Edge::Left), Some(Edge::Right), Some(Edge::Top), Some(Edge::Bottom)];
+const SPANS: [(f64, f64); 4] = [(0.0, 1.0), (0.25, 0.75), (0.0, 0.5), (0.5, 1.0)];
+const PUSHES: [u32; 3] = [60, 100, 160];
+
+/// Settings › Displays from the saved layout: every device that can sit on an edge, online or not.
+fn draw_displays(w: &MainWindow, s: &AppState) {
+    let st = crate::settings::load(&net::store::default_dir());
+    let layout = Layout::from_json(&st.layout);
+    let mut rows: Vec<PlacementRow> = layout
+        .map
+        .iter()
+        .map(|(id, p)| {
+            let edge = EDGES.iter().position(|e| *e == p.edge).unwrap_or(0) as i32;
+            // The nearest of the four spans (the Mac may have saved a custom one).
+            let span = SPANS
+                .iter()
+                .enumerate()
+                .min_by(|x, y| ((x.1 .0 - p.start).abs() + (x.1 .1 - p.end).abs()).total_cmp(&((y.1 .0 - p.start).abs() + (y.1 .1 - p.end).abs())))
+                .map_or(0, |(i, _)| i as i32);
+            let online = s.devices.iter().any(|d| d.id == *id && d.connected);
+            let name = s.devices.iter().find(|d| d.id == *id).map_or(p.name.clone(), |d| d.name.clone());
+            PlacementRow { id: id.as_str().into(), name: name.into(), online, edge, span }
+        })
+        .collect();
+    rows.sort_by(|a, b| b.online.cmp(&a.online).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    w.set_placements(ModelRc::from(Rc::new(VecModel::from(rows))));
+    w.set_push(PUSHES.iter().position(|p| *p >= st.push).unwrap_or(1) as i32);
+    w.set_can_lead(crate::control::can_lead());
+    w.set_screen_label(platform::window::screen_size().map_or("".into(), |(sw, sh)| format!("{sw} × {sh}")).into());
+}
+
 fn draw(w: &MainWindow, s: &AppState) {
+    if w.get_settings_open() && w.get_settings_tab() == 2 {
+        draw_displays(w, s);
+    }
     w.set_address(local_address(s.port).into());
     w.set_phone_connected(s.devices.iter().any(|d| d.connected && d.plat == "android"));
     w.set_device_name(SharedString::from(s.name.as_str()));

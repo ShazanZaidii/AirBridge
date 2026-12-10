@@ -3,6 +3,7 @@
 //! - [`chords`]: shortcuts that keep their meaning on another system (Ctrl+C is ⌘C on a Mac).
 //! - [`clip`]: clipboard sync (§5): what to send, what to set, and never echoing a copy back.
 //! - [`control`]: being controlled (§8): the lease, entering and leaving through an edge, what to inject.
+//! - [`edge`]: controlling another device through a screen edge (§8 as `ctl_source`): the layout, the push, the hand-off.
 //! - [`keys`]: HID usage IDs to Linux key codes.
 //! - [`mirror`]: sharing this screen (§8.7): the request, sizes, frames, flow control.
 //! - [`xfer`]: file transfer (§6): offers, chunks, the window and acks, safe file names.
@@ -11,6 +12,7 @@
 pub mod chords;
 pub mod clip;
 pub mod control;
+pub mod edge;
 pub mod keys;
 pub mod mirror;
 pub mod view;

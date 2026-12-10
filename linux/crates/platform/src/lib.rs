@@ -8,6 +8,7 @@
 //! - [`capture`]: grabbing the screen for sharing (X11, and the ScreenCast portal with PipeWire on Wayland)
 //! - [`desktop`]: what the shortcut buttons mean on GNOME, KDE, Xfce, Cinnamon and MATE
 //! - [`input`]: injecting pointer and keyboard input (XTest on X11, the RemoteDesktop portal on Wayland)
+//! - [`pointer`]: this computer's own mouse and keyboard for controlling another device through a screen edge (X11)
 
 pub mod autostart;
 pub mod capture;
@@ -20,5 +21,6 @@ pub mod clipboard;
 pub mod files;
 pub mod firewall;
 pub mod input;
+pub mod pointer;
 #[cfg(target_os = "linux")]
 pub mod screencast;

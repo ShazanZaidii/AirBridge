@@ -68,6 +68,49 @@ pub fn hid_to_evdev(hid: u32) -> Option<u16> {
 const LETTERS: [u16; 26] = [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44];
 const KEYPAD: [u16; 9] = [79, 80, 81, 75, 76, 77, 71, 72, 73]; // KP 1..9
 
+/// A Linux key code to its HID usage (the reverse of [`hid_to_evdev`]).
+pub fn evdev_to_hid(code: u16) -> Option<u32> {
+    (0u32..=0xE7).find(|h| hid_to_evdev(*h) == Some(code))
+}
+
+/// §8.3 `mods` for the HID usages held down: 1 shift · 2 ctrl · 4 alt · 8 super.
+pub fn mods_of(down: &[u32]) -> u32 {
+    let has = |a, b| down.contains(&a) || down.contains(&b);
+    (has(0xE1, 0xE5) as u32) | (has(0xE0, 0xE4) as u32) << 1 | (has(0xE2, 0xE6) as u32) << 2 | (has(0xE3, 0xE7) as u32) << 3
+}
+
+/// The character a key types on a US keyboard (for a phone, which types `text`), `None` for keys that type nothing.
+pub fn us_text(hid: u32, shift: bool) -> Option<String> {
+    const PLAIN: &str = "1234567890";
+    const SHIFTED: &str = "!@#$%^&*()";
+    let c = match hid {
+        0x04..=0x1D => {
+            let c = (b'a' + (hid - 0x04) as u8) as char;
+            if shift { c.to_ascii_uppercase() } else { c }
+        }
+        0x1E..=0x27 => (if shift { SHIFTED } else { PLAIN }).as_bytes()[(hid - 0x1E) as usize] as char,
+        0x2C => ' ',
+        _ => {
+            let (a, b) = match hid {
+                0x2D => ('-', '_'),
+                0x2E => ('=', '+'),
+                0x2F => ('[', '{'),
+                0x30 => (']', '}'),
+                0x31 => ('\\', '|'),
+                0x33 => (';', ':'),
+                0x34 => ('\'', '"'),
+                0x35 => ('`', '~'),
+                0x36 => (',', '<'),
+                0x37 => ('.', '>'),
+                0x38 => ('/', '?'),
+                _ => return None,
+            };
+            if shift { b } else { a }
+        }
+    };
+    Some(c.to_string())
+}
+
 /// evdev mouse buttons.
 pub const BTN_LEFT: u16 = 0x110;
 pub const BTN_RIGHT: u16 = 0x111;
@@ -111,6 +154,17 @@ mod tests {
         for hid in (0x04..=0x27).chain(0xE0..=0xE7) {
             assert!(seen.insert(hid_to_evdev(hid).unwrap()), "duplicate for {hid:#x}");
         }
+    }
+
+    #[test]
+    fn reverse_mods_and_text() {
+        assert_eq!(evdev_to_hid(30), Some(0x04));
+        assert_eq!(evdev_to_hid(125), Some(0xE3));
+        assert_eq!(mods_of(&[0xE1, 0xE4]), 3);
+        assert_eq!(us_text(0x04, true).as_deref(), Some("A"));
+        assert_eq!(us_text(0x1E, true).as_deref(), Some("!"));
+        assert_eq!(us_text(0x34, false).as_deref(), Some("'"));
+        assert_eq!(us_text(0x28, false), None);
     }
 
     #[test]
