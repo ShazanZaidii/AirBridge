@@ -3,6 +3,7 @@
 //! freedesktop D-Bus, xdg-desktop-portal), never a distro-specific tool.
 //!
 //! - [`clipboard`]: read and write text on Wayland (data-control) and X11, polled for changes
+//! - [`activity`]: the app in front and the idle time, for this computer's screen time (X11)
 //! - [`autostart`]: start at login (freedesktop autostart)
 //! - [`firewall`]: open AirBridge's ports in firewalld or ufw through polkit
 //! - [`capture`]: grabbing the screen for sharing (X11, and the ScreenCast portal with PipeWire on Wayland)
@@ -12,6 +13,7 @@
 //! - [`pointer`]: this computer's own mouse and keyboard for controlling another device through a screen edge (X11,
 //!   and the InputCapture portal with libei on Wayland); [`edges`]: the edge geometry both use
 
+pub mod activity;
 pub mod autostart;
 pub mod capture;
 pub mod desktop;

@@ -45,4 +45,5 @@ pub mod caps {
     pub const CALL_RING_PICK: &str = "call_ring_pick";
     pub const BATTERY_SINK: &str = "battery_sink";
     pub const SCREENTIME_SINK: &str = "screentime_sink";
+    pub const SCREENTIME_SOURCE: &str = "screentime_source";
 }
