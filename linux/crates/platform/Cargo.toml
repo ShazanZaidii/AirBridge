@@ -19,6 +19,10 @@ pipewire.workspace = true
 wayland-client.workspace = true
 wayland-backend.workspace = true
 wayland-protocols.workspace = true
+reis.workspace = true
+futures-util.workspace = true
+wayland-protocols-wlr.workspace = true
+rustix.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

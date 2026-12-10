@@ -6,7 +6,8 @@
 //!   middle of the screen (so the desktop's acceleration applies), keys come as Linux key codes from the physical key.
 //! - Giving back: the grabs end and the cursor appears where the controller says.
 //!
-//! Wayland compositors keep the pointer to themselves; there it takes the InputCapture portal (not here yet).
+//! Wayland compositors keep the pointer to themselves; there the InputCapture portal does the same
+//! (`capture_portal`), and this module's [`EdgeWatch`] is the one handle for both.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -24,29 +25,42 @@ pub enum Ev {
     Moved { dx: f64, dy: f64 },
     /// Controlling: 0 left, 1 right, 2 middle.
     Button { b: u8, down: bool },
-    /// Controlling: wheel notches as content motion (+dy = content up = wheel down).
-    Scroll { dx: f64, dy: f64 },
+    /// Controlling: content motion (+dy = content up = wheel down), in notches or (`px`) pixels.
+    Scroll { dx: f64, dy: f64, px: bool },
+    /// The desktop's size is known or changed (Wayland learns it from the portal).
+    Screen { w: f64, h: f64 },
     /// Controlling: a Linux key code.
     Key { code: u16, down: bool },
     /// The grab couldn't be taken (a menu holds the pointer): give control back.
     Lost,
 }
 
-enum Cmd {
+pub(crate) enum Cmd {
     Grab,
     Release { x: f64, y: f64 },
+    /// Where devices sit: side, start, end (fractions of the whole edge). Wayland catches the pointer only there.
+    Edges(Vec<(crate::edges::Side, f64, f64)>),
 }
 
 pub struct EdgeWatch {
-    tx: mpsc::Sender<Cmd>,
+    tx: Box<dyn Fn(Cmd) + Send + Sync>,
+    /// The desktop in pixels; (0, 0) until known (then [`Ev::Screen`] says).
     pub screen: (f64, f64),
 }
 
 impl EdgeWatch {
-    /// Starts watching; `on` gets every event on the watcher's thread. Err on Wayland or without XInput2.
+    pub(crate) fn new(tx: Box<dyn Fn(Cmd) + Send + Sync>) -> EdgeWatch {
+        EdgeWatch { tx, screen: (0.0, 0.0) }
+    }
+
+    /// Starts watching; `on` gets every event on the watcher's thread. X11 (XInput2), or the InputCapture portal on
+    /// Wayland.
     pub fn start(mut on: impl FnMut(Ev) + Send + 'static) -> Result<EdgeWatch, String> {
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            return Err("Wayland: the pointer belongs to the compositor".into());
+            #[cfg(target_os = "linux")]
+            return crate::capture_portal::start(on);
+            #[cfg(not(target_os = "linux"))]
+            return Err("Wayland".into());
         }
         let (conn, n) = x11rb::connect(None).map_err(|e| format!("no X display: {e}"))?;
         let s = &conn.setup().roots[n];
@@ -65,17 +79,27 @@ impl EdgeWatch {
             .name("edge-watch".into())
             .spawn(move || run(conn, root, screen, hidden, rx, &mut on))
             .map_err(|e| e.to_string())?;
-        Ok(EdgeWatch { tx, screen })
+        Ok(EdgeWatch {
+            tx: Box::new(move |c| {
+                let _ = tx.send(c);
+            }),
+            screen,
+        })
     }
 
     /// Take the pointer and keyboard and hide the cursor.
     pub fn grab(&self) {
-        let _ = self.tx.send(Cmd::Grab);
+        (self.tx)(Cmd::Grab)
     }
 
     /// Give them back with the cursor at `(x, y)`.
     pub fn release(&self, x: f64, y: f64) {
-        let _ = self.tx.send(Cmd::Release { x, y });
+        (self.tx)(Cmd::Release { x, y })
+    }
+
+    /// The parts of the edges where devices sit (Wayland asks the desktop to catch the pointer there).
+    pub fn set_edges(&self, edges: Vec<(crate::edges::Side, f64, f64)>) {
+        (self.tx)(Cmd::Edges(edges))
     }
 }
 
@@ -144,7 +168,7 @@ fn run(conn: RustConnection, root: u32, screen: (f64, f64), hidden: u32, rx: mps
                     let _ = conn.flush();
                     grabbed = false;
                 }
-                Cmd::Grab => {}
+                Cmd::Grab | Cmd::Edges(_) => {}
             }
         }
         // Drain what's waiting; raw motion is summed into one watching step.
@@ -186,10 +210,10 @@ fn run(conn: RustConnection, root: u32, screen: (f64, f64), hidden: u32, rx: mps
                             1 => on(Ev::Button { b: 0, down: true }),
                             2 => on(Ev::Button { b: 2, down: true }),
                             3 => on(Ev::Button { b: 1, down: true }),
-                            4 => on(Ev::Scroll { dx: 0.0, dy: -1.0 }),
-                            5 => on(Ev::Scroll { dx: 0.0, dy: 1.0 }),
-                            6 => on(Ev::Scroll { dx: -1.0, dy: 0.0 }),
-                            7 => on(Ev::Scroll { dx: 1.0, dy: 0.0 }),
+                            4 => on(Ev::Scroll { dx: 0.0, dy: -1.0, px: false }),
+                            5 => on(Ev::Scroll { dx: 0.0, dy: 1.0, px: false }),
+                            6 => on(Ev::Scroll { dx: -1.0, dy: 0.0, px: false }),
+                            7 => on(Ev::Scroll { dx: 1.0, dy: 0.0, px: false }),
                             _ => {}
                         },
                         Event::ButtonRelease(e) if grabbed => match e.detail {
