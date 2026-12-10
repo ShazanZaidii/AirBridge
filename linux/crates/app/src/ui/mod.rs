@@ -199,6 +199,13 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         });
     }
     {
+        let (c, s) = (commands.clone(), state.clone());
+        window.on_connect(move |addr| {
+            s.lock().unwrap().connect_error.clear();
+            let _ = c.send(Command::Connect { addr: addr.into() });
+        });
+    }
+    {
         let c = commands.clone();
         window.on_rename(move |name| {
             let _ = c.send(Command::Rename { name: name.into() });
@@ -458,6 +465,7 @@ fn draw_displays(w: &MainWindow, s: &AppState) {
 }
 
 fn draw(w: &MainWindow, s: &AppState) {
+    w.set_connect_error(s.connect_error.as_str().into());
     if w.get_settings_open() && w.get_settings_tab() == 2 {
         draw_displays(w, s);
     }

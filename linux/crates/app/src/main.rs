@@ -74,6 +74,7 @@ fn headless(addr: service::LinkHint) {
         Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
         Notice::Controlling { to } => println!("{}", to.map(|n| format!("Controlling {n}")).unwrap_or_else(|| "Back on this computer".into())),
         Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) => {}
+        Notice::ConnectFailed { text } => println!("{text}"),
         Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}
     };

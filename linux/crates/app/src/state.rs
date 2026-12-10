@@ -43,6 +43,8 @@ pub struct AppState {
     pub call: Option<crate::notif::CallItem>,
     /// Every device's screen time (this computer's under the id "").
     pub screen_time: features::screentime::Board,
+    /// Why Connect by address didn't work (shown under the field).
+    pub connect_error: String,
     /// File transfers, newest first (the last few).
     pub transfers: Vec<crate::xfer::Transfer>,
 }
@@ -89,6 +91,7 @@ impl AppState {
             Notice::Call(c) => self.call = c.clone(),
             Notice::Renamed { name } => self.name = name.clone(),
             Notice::ScreenTime(b) => self.screen_time = b.clone(),
+            Notice::ConnectFailed { text } => self.connect_error = text.clone(),
             Notice::PeerRenamed { id, name } => {
                 if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.name = name.clone();

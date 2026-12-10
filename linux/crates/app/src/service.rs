@@ -38,6 +38,8 @@ pub enum Notice {
     Notifs(Vec<crate::notif::Item>),
     /// Every device's screen time to show (this computer's under the id "").
     ScreenTime(features::screentime::Board),
+    /// Connect by address didn't work.
+    ConnectFailed { text: String },
     /// This computer has a new name.
     Renamed { name: String },
     /// A paired device renamed itself.
@@ -69,6 +71,8 @@ pub enum Command {
     ScreenTimeLooking,
     /// Rename this computer.
     Rename { name: String },
+    /// Connect to a device by its address ("192.168.1.20" or "host:port").
+    Connect { addr: String },
     /// Something done in the panel's notification list.
     Notif(crate::notif::ToNotif),
 }
@@ -133,7 +137,43 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let peer_caps: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::default();
     let peer_names: Arc<Mutex<HashMap<String, String>>> = Arc::default();
     let peer_plats: Arc<Mutex<HashMap<String, String>>> = Arc::default();
-    tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
+    tokio::spawn(serve(listener, cfg.clone(), tx.clone(), sessions.clone()));
+    // Devices reached by address (Connect by address, or another Linux computer that only listens): dialled again while
+    // they aren't connected.
+    let dialing: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
+    let dial = {
+        let (cfg, tx, sessions, dialing, notify) = (cfg.clone(), tx.clone(), sessions.clone(), dialing.clone(), notify.clone());
+        move |host: String, port: u16, by_user: bool| {
+            let key = format!("{host}:{port}");
+            if !dialing.lock().unwrap().insert(key.clone()) {
+                return;
+            }
+            let (cfg, tx, sessions, dialing, notify) = (cfg.clone(), tx.clone(), sessions.clone(), dialing.clone(), notify.clone());
+            tokio::spawn(async move {
+                let r = net::host::dial(&host, port, cfg, tx, sessions).await;
+                dialing.lock().unwrap().remove(&key);
+                if let (Err(e), true) = (r, by_user) {
+                    notify(Notice::ConnectFailed { text: format!("Couldn't connect to {key}: {e}") });
+                }
+            });
+        }
+    };
+    {
+        let (store, sessions, dial) = (store.clone(), sessions.clone(), dial.clone());
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(15));
+            loop {
+                every.tick().await;
+                let live = sessions.connected();
+                let want: Vec<String> = store.lock().unwrap().peers().filter(|(id, _)| !live.contains(id)).filter_map(|(_, p)| p.addr.clone()).collect();
+                for a in want {
+                    if let Some((h, p)) = split_addr(&a) {
+                        dial(h, p, false);
+                    }
+                }
+            }
+        });
+    }
     let (to_control, control_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone()));
     // §6: files both ways.
@@ -272,6 +312,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
                     }
+                    Some(Command::Connect { addr }) => match split_addr(&addr) {
+                        Some((h, p)) => dial(h, p, true),
+                        None => notify(Notice::ConnectFailed { text: "That isn't an address (try 192.168.1.20)".into() }),
+                    },
                     Some(Command::Rename { name }) => {
                         let name: String = name.trim().chars().take(64).collect();
                         if !name.is_empty() && store.lock().unwrap().rename(&name).is_ok() {
@@ -312,4 +356,41 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         }
     }
     Ok(())
+}
+
+/// "192.168.1.20", "host:47633", "[fe80::1]:47632" → (host, port); the default port when there is none.
+pub fn split_addr(a: &str) -> Option<(String, u16)> {
+    let a = a.trim().trim_start_matches("ws://").trim_end_matches('/');
+    if a.is_empty() || a.contains(char::is_whitespace) {
+        return None;
+    }
+    if let Some(rest) = a.strip_prefix('[') {
+        let (h, tail) = rest.split_once(']')?;
+        let port = match tail.strip_prefix(':') {
+            Some(p) => p.parse().ok()?,
+            None if tail.is_empty() => protocol::consts::PORT_FIRST,
+            None => return None,
+        };
+        return Some((h.to_string(), port));
+    }
+    match a.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') => Some((h.to_string(), p.parse().ok()?)),
+        Some(_) => Some((a.to_string(), protocol::consts::PORT_FIRST)), // a bare IPv6 address
+        None => Some((a.to_string(), protocol::consts::PORT_FIRST)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses() {
+        assert_eq!(split_addr(" 192.168.1.20 "), Some(("192.168.1.20".into(), 47632)));
+        assert_eq!(split_addr("pc.local:47633"), Some(("pc.local".into(), 47633)));
+        assert_eq!(split_addr("[fe80::1]:47640"), Some(("fe80::1".into(), 47640)));
+        assert_eq!(split_addr("fe80::1"), Some(("fe80::1".into(), 47632)));
+        assert_eq!(split_addr("a b"), None);
+        assert_eq!(split_addr("host:port"), None);
+    }
 }
