@@ -30,6 +30,7 @@ media = { path = "crates/media" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 thiserror = "2"
 p256 = { version = "0.13", features = ["ecdh"] }
 hkdf = "0.12"
@@ -56,7 +57,7 @@ rustix = { version = "1", features = ["fs"] }
 qrcode = { version = "0.14", default-features = false }
 openh264 = "0.8"
 pipewire = "0.8"
-x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput"] }
+x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput", "screensaver"] }
 ashpd = { version = "0.10", default-features = false, features = ["tokio"] }
 # libei (the InputCapture portal's input stream on Wayland).
 reis = { version = "0.7", features = ["tokio"] }

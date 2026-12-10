@@ -173,6 +173,32 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         std::mem::forget(t); // lives as long as the app
     }
     {
+        let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
+        window.on_st_opened(move || {
+            let _ = c.send(Command::ScreenTimeLooking);
+            if let Some(w) = w.upgrade() {
+                draw_screen_time(&w, &s.lock().unwrap());
+            }
+        });
+        let (w, s) = (window.as_weak(), state.clone());
+        window.on_st_pick(move |i| {
+            ST_SEL.with(|c| c.set((i.max(0) as usize, 0)));
+            if let Some(w) = w.upgrade() {
+                draw_screen_time(&w, &s.lock().unwrap());
+            }
+        });
+        let (w, s) = (window.as_weak(), state.clone());
+        window.on_st_step(move |d| {
+            ST_SEL.with(|c| {
+                let (p, b) = c.get();
+                c.set((p, b + d as i64));
+            });
+            if let Some(w) = w.upgrade() {
+                draw_screen_time(&w, &s.lock().unwrap());
+            }
+        });
+    }
+    {
         let c = commands.clone();
         window.on_rename(move |name| {
             let _ = c.send(Command::Rename { name: name.into() });
@@ -312,6 +338,44 @@ thread_local! {
     static ICONS: std::cell::RefCell<std::collections::HashMap<String, slint::Image>> = Default::default();
 }
 
+thread_local! {
+    /// Screen Time: which device (index) and how many days back.
+    static ST_SEL: std::cell::Cell<(usize, i64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The Screen Time section: this computer first, then the other devices by name.
+fn draw_screen_time(w: &MainWindow, s: &AppState) {
+    let mut devs: Vec<(&String, &features::screentime::Device)> = s.screen_time.devices.iter().collect();
+    devs.sort_by_key(|(id, d)| (!id.is_empty(), d.name.to_lowercase()));
+    let (mut pick, mut back) = ST_SEL.with(|c| c.get());
+    pick = pick.min(devs.len().saturating_sub(1));
+    back = back.clamp(0, 29);
+    ST_SEL.with(|c| c.set((pick, back)));
+    let names: Vec<SharedString> = devs.iter().map(|(_, d)| d.name.as_str().into()).collect();
+    w.set_st_devices(ModelRc::from(Rc::new(VecModel::from(names))));
+    w.set_st_device(pick as i32);
+    let (key, label) = crate::screentime::day(back);
+    w.set_st_day_label(label.into());
+    let Some((_, dev)) = devs.get(pick) else { return };
+    let oldest = dev.days.keys().next().cloned().unwrap_or_default();
+    w.set_st_can_back(back < 29 && crate::screentime::day(back + 1).0 >= oldest);
+    w.set_st_can_forward(back > 0);
+    let day = dev.days.get(&key);
+    w.set_st_total(day.map_or("No use".into(), |d| features::screentime::amount(d.secs)).into());
+    let extra = day
+        .map(|d| [d.unlocks.map(|u| format!("{u} pickup{}", if u == 1 { "" } else { "s" })), d.notifs.map(|n| format!("{n} notification{}", if n == 1 { "" } else { "s" }))].into_iter().flatten().collect::<Vec<_>>().join(" · "))
+        .unwrap_or_default();
+    w.set_st_extra(extra.into());
+    let hours = day.and_then(|d| d.hours).unwrap_or([0; 24]);
+    let top = (*hours.iter().max().unwrap_or(&0)).max(1) as f32;
+    w.set_st_hours(ModelRc::from(Rc::new(VecModel::from(hours.iter().map(|h| *h as f32 / top).collect::<Vec<f32>>()))));
+    let mut apps = day.map(|d| d.apps.clone()).unwrap_or_default();
+    apps.sort_by_key(|a| std::cmp::Reverse(a.secs));
+    let most = apps.first().map_or(1, |a| a.secs.max(1)) as f32;
+    let rows: Vec<StApp> = apps.iter().take(6).map(|a| StApp { name: a.name.as_str().into(), time: features::screentime::amount(a.secs).into(), frac: a.secs as f32 / most }).collect();
+    w.set_st_apps(ModelRc::from(Rc::new(VecModel::from(rows))));
+}
+
 /// The call card at the top of the panel.
 fn draw_call(w: &MainWindow, c: Option<&crate::notif::CallItem>, now: u64) {
     w.set_call_visible(c.is_some());
@@ -421,6 +485,9 @@ fn draw(w: &MainWindow, s: &AppState) {
     w.set_unread(s.notifs.iter().filter(|n| !n.status).count() as i32);
     w.set_notifs(ModelRc::from(Rc::new(VecModel::from(notifs))));
     draw_call(w, s.call.as_ref(), now);
+    if w.get_st_open() {
+        draw_screen_time(w, s);
+    }
     let transfers: Vec<TransferRow> = s.transfers.iter().map(transfer_row).collect();
     w.set_transfers(ModelRc::from(Rc::new(VecModel::from(transfers))));
     if w.get_link() != s.link.as_str() {

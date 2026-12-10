@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA, caps::SCREENTIME_SINK];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -36,6 +36,8 @@ pub enum Notice {
     Controlling { to: Option<String> },
     /// Every phone notification to list, in order.
     Notifs(Vec<crate::notif::Item>),
+    /// Every device's screen time to show (this computer's under the id "").
+    ScreenTime(features::screentime::Board),
     /// This computer has a new name.
     Renamed { name: String },
     /// A paired device renamed itself.
@@ -63,6 +65,8 @@ pub enum Command {
     Send { peer: String, msg: serde_json::Value },
     /// The layout or the push strength changed in Settings › Displays.
     ControlSettings,
+    /// The panel's Screen Time opened.
+    ScreenTimeLooking,
     /// Rename this computer.
     Rename { name: String },
     /// Something done in the panel's notification list.
@@ -92,7 +96,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     if injector.is_some() || platform::input::portal_possible() {
         caps.push(caps::CTL_TARGET.into());
     }
-    // §8.1: this computer's mouse can cross an edge to another device (X11 for now).
+    // §15: this computer's own screen time (X11 tells which app is in front).
+    if crate::screentime::can_track() {
+        caps.push(caps::SCREENTIME_SOURCE.into());
+    }
+    // §8.1: this computer's mouse can cross an edge to another device.
     if crate::control::can_lead() {
         caps.push(caps::CTL_SOURCE.into());
     }
@@ -124,6 +132,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let sessions = Sessions::default();
     let peer_caps: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::default();
     let peer_names: Arc<Mutex<HashMap<String, String>>> = Arc::default();
+    let peer_plats: Arc<Mutex<HashMap<String, String>>> = Arc::default();
     tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
     let (to_control, control_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone()));
@@ -131,6 +140,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
     let (to_notif, notif_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
+    let (to_st, st_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
 
@@ -173,6 +184,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
+                        let _ = to_st.send(crate::screentime::ToSt::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
+                        peer_plats.lock().unwrap().insert(peer.id.clone(), peer.plat.clone());
                         let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
@@ -186,6 +199,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                             peer_names.lock().unwrap().insert(peer.clone(), name.clone());
                             notify(Notice::PeerRenamed { id: peer, name });
                         }
+                    }
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::screentime::is_st) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let plat = peer_plats.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let _ = to_st.send(crate::screentime::ToSt::Message { peer, name, plat, msg });
                     }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::notif::is_notif) => {
                         let _ = to_notif.send(crate::notif::ToNotif::Message { peer, msg });
@@ -225,6 +243,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
                         let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
+                        let _ = to_st.send(crate::screentime::ToSt::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
                 }
@@ -270,6 +289,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                             notify(Notice::Renamed { name });
                         }
                     }
+                    Some(Command::ScreenTimeLooking) => {
+                        let _ = to_st.send(crate::screentime::ToSt::Looking);
+                    }
                     Some(Command::Notif(n)) => {
                         let _ = to_notif.send(n);
                     }
@@ -281,6 +303,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         sessions.send(&id, msg("unpair").build());
                         sessions.disconnect(&id);
                         let _ = store.lock().unwrap().forget(&id);
+                        let _ = to_st.send(crate::screentime::ToSt::Forget { peer: id.clone() });
                         notify(Notice::Forgotten { id });
                     }
                     None => {}

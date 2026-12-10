@@ -27,6 +27,14 @@ export struct NotifAct {
     label: string,
 }
 
+/// An app in the Screen Time section.
+export struct StApp {
+    name: string,
+    time: string,
+    /// Its share of the most used app's time, 0…1.
+    frac: float,
+}
+
 /// A phone notification in the panel's list.
 export struct NotifRow {
     peer: string,
@@ -494,6 +502,21 @@ export component MainWindow inherits Window {
     in property <string> device-name;
     in-out property <bool> renaming: false;
     callback rename(string);
+    // Screen Time, in place (§15): a device, a day, the total, the hours, the apps.
+    in-out property <bool> st-open: false;
+    in property <[string]> st-devices;
+    in property <int> st-device;
+    in property <string> st-day-label;
+    in property <bool> st-can-back;
+    in property <bool> st-can-forward;
+    in property <string> st-total;
+    in property <string> st-extra;
+    /// 24 values, 0…1 of the busiest hour.
+    in property <[float]> st-hours;
+    in property <[StApp]> st-apps;
+    callback st-opened();
+    callback st-pick(int);
+    callback st-step(int);
     in property <string> address;
     in property <string> status;
     in property <[DeviceRow]> devices;
@@ -875,6 +898,102 @@ export component MainWindow inherits Window {
         // Settings, in place, and Quit.
         VerticalLayout {
             spacing: 0px;
+            MenuRow {
+                icon: @image-url("../assets/hourglass.svg");
+                label: "Screen Time";
+                chevron: true;
+                expanded: root.st-open;
+                clicked => {
+                    root.st-open = !root.st-open;
+                    if (root.st-open) { root.st-opened(); }
+                }
+            }
+            if root.st-open: VerticalLayout {
+                padding: 6px;
+                padding-top: 4px;
+                spacing: 10px;
+                if root.st-devices.length > 1: Segmented {
+                    label: "Device";
+                    titles: root.st-devices;
+                    selected: root.st-device;
+                    picked(i) => { root.st-pick(i); }
+                }
+                if root.st-devices.length == 0: Text {
+                    text: "No screen time yet. Turn on Screen Time in AirBridge on your phone, and this computer counts its own on X11.";
+                    color: Ink.secondary;
+                    font-size: 11.5px;
+                    wrap: word-wrap;
+                }
+                if root.st-devices.length > 0: HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: back.has-hover && root.st-can-back ? #ffffff1a : transparent;
+                        opacity: root.st-can-back ? 1 : 0.3;
+                        accessible-role: button;
+                        accessible-label: "Day before";
+                        accessible-action-default => { if (root.st-can-back) { root.st-step(1); } }
+                        back := TouchArea { enabled: root.st-can-back; clicked => { root.st-step(1); } }
+                        Image { source: @image-url("../assets/back.svg"); width: 12px; height: 12px; colorize: Ink.text; }
+                    }
+                    Text { text: root.st-day-label; color: Ink.text; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: fwd.has-hover && root.st-can-forward ? #ffffff1a : transparent;
+                        opacity: root.st-can-forward ? 1 : 0.3;
+                        accessible-role: button;
+                        accessible-label: "Day after";
+                        accessible-action-default => { if (root.st-can-forward) { root.st-step(-1); } }
+                        fwd := TouchArea { enabled: root.st-can-forward; clicked => { root.st-step(-1); } }
+                        Image { source: @image-url("../assets/chevron.svg"); width: 12px; height: 12px; colorize: Ink.text; }
+                    }
+                }
+                if root.st-devices.length > 0: VerticalLayout {
+                    spacing: 2px;
+                    Text { text: root.st-total; color: Ink.text; font-size: 22px; font-weight: 600; }
+                    if root.st-extra != "": Text { text: root.st-extra; color: Ink.secondary; font-size: 11px; }
+                }
+                // The day by hour: 24 bars, midnight to midnight.
+                if root.st-devices.length > 0: Rectangle {
+                    height: 56px;
+                    accessible-role: image;
+                    accessible-label: "Use by hour";
+                    HorizontalLayout {
+                        spacing: 2px;
+                        for h[i] in root.st-hours: Rectangle {
+                            Rectangle {
+                                y: parent.height - self.height;
+                                height: max(2px, h * 46px);
+                                border-radius: 2px;
+                                background: h > 0 ? #ffffffcc : #ffffff1a;
+                            }
+                        }
+                    }
+                }
+                if root.st-devices.length > 0: HorizontalLayout {
+                    Text { text: "12 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                    Text { text: "6 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                    Text { text: "12 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                    Text { text: "6 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                }
+                for a in root.st-apps: VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        Text { text: a.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: a.time; color: Ink.secondary; font-size: 11.5px; }
+                    }
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff14;
+                        Rectangle { x: 0; width: parent.width * a.frac; height: parent.height; border-radius: 2px; background: #ffffffb3; }
+                    }
+                }
+            }
             MenuRow {
                 icon: @image-url("../assets/gear-line.svg");
                 label: "Settings";
