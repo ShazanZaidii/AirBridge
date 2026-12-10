@@ -216,6 +216,39 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
             let _ = c.send(Command::Rename { name: name.into() });
         });
     }
+    // AirWeb in the panel.
+    {
+        let c = commands.clone();
+        window.on_aw_start(move || {
+            let _ = c.send(Command::AirWebStart);
+        });
+        let c = commands.clone();
+        window.on_aw_stop(move || {
+            let _ = c.send(Command::AirWebStop);
+        });
+        let c = commands.clone();
+        window.on_aw_new_link(move || {
+            let _ = c.send(Command::AirWebNewLink);
+        });
+        let c = commands.clone();
+        window.on_aw_ask_short(move || {
+            let _ = c.send(Command::AirWebShort);
+        });
+        let c = commands.clone();
+        window.on_aw_add(move || {
+            let _ = c.send(Command::AirWebPick);
+        });
+        let c = commands.clone();
+        window.on_aw_remove(move |id| {
+            let _ = c.send(Command::AirWebRemove { id: id.max(0) as u64 });
+        });
+        let s = state.clone();
+        window.on_aw_copy(move || {
+            if let Some(v) = s.lock().unwrap().airweb.as_ref() {
+                platform::clipboard::Clipboard::new().set_text(&v.link);
+            }
+        });
+    }
     // The phone's notifications in the panel.
     {
         use crate::notif::ToNotif;
@@ -469,7 +502,60 @@ fn draw_displays(w: &MainWindow, s: &AppState) {
     w.set_screen_label(platform::window::screen_size().map_or("".into(), |(sw, sh)| format!("{sw} × {sh}")).into());
 }
 
+thread_local! {
+    /// The QR code of the AirWeb link, made again only when the link changes.
+    static AW_QR: std::cell::RefCell<(String, slint::Image)> = Default::default();
+}
+
+/// "2.4 MB", "820 KB".
+fn size_text(n: u64) -> String {
+    match n {
+        0..=999 => format!("{n} B"),
+        1000..=999_999 => format!("{:.0} KB", n as f64 / 1e3),
+        1_000_000..=999_999_999 => format!("{:.1} MB", n as f64 / 1e6),
+        _ => format!("{:.2} GB", n as f64 / 1e9),
+    }
+}
+
+fn draw_airweb(w: &MainWindow, s: &AppState) {
+    let Some(v) = s.airweb.as_ref() else {
+        w.set_aw_running(false);
+        return;
+    };
+    w.set_aw_running(true);
+    w.set_aw_link(v.link.as_str().into());
+    let qr = AW_QR.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.0 != v.link {
+            *c = (v.link.clone(), qr::image(&v.link).unwrap_or_default());
+        }
+        c.1.clone()
+    });
+    w.set_aw_qr(qr);
+    w.set_aw_short(v.short.as_ref().map_or(String::new(), |(code, ttl)| format!("{}/j/{code} · {} min", v.base.trim_start_matches("http://"), ttl.div_ceil(60))).into());
+    let mut who = match v.peers.len() {
+        0 => "Nobody connected yet.".to_string(),
+        1 => format!("1 device connected: {}", v.peers[0]),
+        n => format!("{n} devices connected: {}", v.peers.join(" · ")),
+    };
+    for (name, done, total) in &v.incoming {
+        who.push_str(&format!("\nReceiving {name} · {}%", if *total > 0 { done * 100 / total } else { 0 }));
+    }
+    w.set_aw_who(who.into());
+    let files: Vec<AirFile> = v
+        .files
+        .iter()
+        .map(|(id, name, size, by)| AirFile {
+            id: *id as i32,
+            name: name.as_str().into(),
+            detail: format!("{} · {}", size_text(*size), by.as_ref().map_or("from this computer".to_string(), |b| format!("from {b}"))).into(),
+        })
+        .collect();
+    w.set_aw_files(ModelRc::from(Rc::new(VecModel::from(files))));
+}
+
 fn draw(w: &MainWindow, s: &AppState) {
+    draw_airweb(w, s);
     w.set_connect_error(s.connect_error.as_str().into());
     if w.get_settings_open() && w.get_settings_tab() == 2 {
         draw_displays(w, s);
