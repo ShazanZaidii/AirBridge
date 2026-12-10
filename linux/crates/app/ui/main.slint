@@ -234,6 +234,32 @@ component NotifLine inherits Rectangle {
     }
 }
 
+/// A round call button: Answer (prominent), Decline / End, Mute, Speaker.
+component CallButton inherits VerticalLayout {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> on;
+    in property <bool> prominent;
+    in property <bool> danger;
+    callback clicked;
+    spacing: 4px;
+    alignment: start;
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        x: (parent.width - self.width) / 2;
+        border-radius: 20px;
+        background: root.prominent ? (cb.has-hover ? #ffffff : #f4f4f6) : root.on ? #ffffffd9 : root.danger ? (cb.has-hover ? #ffffff38 : #ffffff26) : (cb.has-hover ? #ffffff26 : #ffffff14);
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-checked: root.on;
+        accessible-action-default => { root.clicked(); }
+        cb := TouchArea { clicked => { root.clicked(); } }
+        Image { source: root.icon; width: 18px; height: 18px; colorize: root.prominent || root.on ? #111114 : Ink.text; }
+    }
+    Text { text: root.label; color: Ink.secondary; font-size: 10.5px; horizontal-alignment: center; }
+}
+
 /// One of the big buttons under the devices ("Mirror phone", "Add device"), like the Mac's action tiles.
 component ActionTile inherits Rectangle {
     in property <image> icon;
@@ -489,6 +515,26 @@ export component MainWindow inherits Window {
     callback notif-reply(string, string, string);
     callback notif-action(string, string, int);
     callback notif-clear-all();
+    // The phone's call (§13.3): shown at the top while it rings or lasts.
+    in property <bool> call-visible;
+    in property <string> call-peer;
+    in property <string> call-id;
+    in property <string> call-name;
+    in property <string> call-detail;
+    in property <string> call-initials;
+    in property <image> call-photo;
+    in property <bool> call-has-photo;
+    /// ringing, active, held.
+    in property <string> call-state;
+    in-out property <int> call-elapsed;
+    in property <bool> call-muted;
+    in property <bool> call-speaker;
+    in property <bool> call-can-answer;
+    in property <bool> call-can-decline;
+    in property <bool> call-can-end;
+    in property <bool> call-can-mute;
+    in property <bool> call-can-speaker;
+    callback call-op(string, string, string);
     in-out property <bool> autostart;
     in-out property <bool> capture-keyboard;
     in-out property <bool> home-shortcuts;
@@ -555,6 +601,85 @@ export component MainWindow inherits Window {
 
         // This computer, as other devices see it.
         Text { text: root.device-name + " · " + root.status; color: Ink.secondary; font-size: 12px; overflow: elide; }
+
+        // The phone's call, at the top like the Mac's call panel. The audio stays on the phone.
+        if root.call-visible: Rectangle {
+            border-radius: 12px;
+            background: #ffffff12;
+            border-width: 1px;
+            border-color: #ffffff1f;
+            Timer {
+                interval: 1s;
+                running: root.call-state == "active";
+                triggered => { root.call-elapsed += 1; }
+            }
+            VerticalLayout {
+                padding: 12px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 22px;
+                        background: #ffffff26;
+                        clip: true;
+                        if root.call-has-photo: Image { source: root.call-photo; width: 44px; height: 44px; image-fit: cover; }
+                        if !root.call-has-photo && root.call-initials != "": Text { text: root.call-initials; color: Ink.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        if !root.call-has-photo && root.call-initials == "": Image { source: @image-url("../assets/person.svg"); width: 22px; height: 22px; colorize: Ink.text; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: root.call-name; color: Ink.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                        Text {
+                            text: root.call-state == "ringing" ? "Incoming call" + (root.call-detail != "" ? " · " + root.call-detail : "")
+                                : root.call-state == "held" ? "On hold"
+                                : (root.call-elapsed >= 3600 ? floor(root.call-elapsed / 3600) + ":" : "")
+                                  + (mod(floor(root.call-elapsed / 60), 60) < 10 && root.call-elapsed >= 3600 ? "0" : "") + mod(floor(root.call-elapsed / 60), 60)
+                                  + ":" + (mod(root.call-elapsed, 60) < 10 ? "0" : "") + mod(root.call-elapsed, 60);
+                            color: Ink.secondary;
+                            font-size: 11.5px;
+                            overflow: elide;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: space-around;
+                    if root.call-can-mute: CallButton {
+                        label: root.call-muted ? "Unmute" : "Mute";
+                        icon: @image-url("../assets/mic-off.svg");
+                        on: root.call-muted;
+                        clicked => { root.call-op(root.call-peer, root.call-id, root.call-muted ? "unmute" : "mute"); }
+                    }
+                    if root.call-can-speaker: CallButton {
+                        label: "Speaker";
+                        icon: @image-url("../assets/speaker.svg");
+                        on: root.call-speaker;
+                        clicked => { root.call-op(root.call-peer, root.call-id, root.call-speaker ? "speaker_off" : "speaker_on"); }
+                    }
+                    if root.call-can-decline: CallButton {
+                        label: "Decline";
+                        icon: @image-url("../assets/call-end.svg");
+                        danger: true;
+                        clicked => { root.call-op(root.call-peer, root.call-id, "decline"); }
+                    }
+                    if root.call-can-end: CallButton {
+                        label: "End";
+                        icon: @image-url("../assets/call-end.svg");
+                        danger: true;
+                        clicked => { root.call-op(root.call-peer, root.call-id, "end"); }
+                    }
+                    if root.call-can-answer: CallButton {
+                        label: "Answer";
+                        icon: @image-url("../assets/call.svg");
+                        prominent: true;
+                        clicked => { root.call-op(root.call-peer, root.call-id, "answer"); }
+                    }
+                }
+                Text { text: "The call's sound stays on the phone."; color: Ink.tertiary; font-size: 10.5px; horizontal-alignment: center; }
+            }
+        }
 
         // A device asking to pair: the same six digits show on both.
         if root.prompt-visible: Rectangle {

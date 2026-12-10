@@ -1,8 +1,9 @@
-//! A phone's notifications and battery on this computer (§13, §14): one task keeps each phone's list
+//! A phone's notifications, calls and battery on this computer (§13, §14): one task keeps each phone's list
 //! (`features::notif`), shows banners on the desktop (with Open, the notification's buttons and, on KDE, a reply field),
 //! answers what the user does with them and with the panel's list, and hands the window what to draw.
 
 use crate::service::Notice;
+use features::call::{self, Call};
 use features::notif::{self, Change, Phone};
 use net::host::Sessions;
 use platform::notify::{Banner, Event, Notifier};
@@ -22,6 +23,18 @@ pub enum ToNotif {
     Dismiss { peer: String, key: String },
     Reply { peer: String, key: String, text: String },
     Action { peer: String, key: String, i: u64 },
+    /// A call button in the panel: answer, decline, end, mute, unmute, speaker_on, speaker_off.
+    Call { peer: String, id: String, op: String },
+}
+
+/// The phone's call, as the panel shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallItem {
+    pub peer: String,
+    pub device: String,
+    pub call: Call,
+    /// The caller's photo on disk ("" = none).
+    pub photo: String,
 }
 
 /// One notification as the window lists it.
@@ -43,7 +56,12 @@ pub struct Item {
 }
 
 pub fn is_notif(t: &str) -> bool {
-    t.starts_with("notif_") || t == "dev_battery"
+    t.starts_with("notif_") || t == "dev_battery" || matches!(t, "call_state" | "call_photo" | "call_result")
+}
+
+fn photo_path(peer: &str, id: &str) -> PathBuf {
+    let safe = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>();
+    icon_dir().join(format!("call-{}-{}.jpg", safe(peer), safe(id)))
 }
 
 fn icon_dir() -> PathBuf {
@@ -77,6 +95,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
     // Banner ids both ways.
     let mut banners: HashMap<(String, String), u32> = HashMap::new();
     let mut by_id: HashMap<u32, (String, String)> = HashMap::new();
+    // The current call of each phone, and its banner.
+    let mut calls: HashMap<String, Call> = HashMap::new();
+    let mut call_banners: HashMap<u32, (String, String)> = HashMap::new();
     let _ = std::fs::create_dir_all(icon_dir());
 
     let publish = |phones: &HashMap<String, Phone>, names: &HashMap<String, String>| {
@@ -110,15 +131,74 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                 match m {
                     ToNotif::Ready { peer, name, caps } => {
                         names.insert(peer.clone(), name);
-                        if caps.iter().any(|c| c == "notif_source") {
-                            // §13.2: this computer wants notifications (calls come with the call feature).
-                            sessions.send(&peer, notif::sub(true, false));
+                        if caps.iter().any(|c| c == "notif_source" || c == "call_source") {
+                            // §13.2: this computer wants notifications and calls.
+                            sessions.send(&peer, notif::sub(true, true));
                         }
                     }
                     ToNotif::Message { peer, msg } => {
                         if let Some((pct, charging)) = notif::battery(&msg) {
                             notify(Notice::Battery { id: peer, level: Some((pct, charging)) });
                             continue;
+                        }
+                        match msg.get("t").and_then(|t| t.as_str()) {
+                            Some("call_photo") => {
+                                use base64::Engine;
+                                if let (Some(id), Some(jpg)) = (msg.get("id").and_then(|v| v.as_str()), msg.get("jpg").and_then(|v| v.as_str()).and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())) {
+                                    let _ = std::fs::write(photo_path(&peer, id), jpg);
+                                }
+                                continue;
+                            }
+                            Some("call_result") => {
+                                if let Some(text) = call::failure(&msg) {
+                                    crate::xfer::desktop_notice("AirBridge", &text);
+                                }
+                                continue;
+                            }
+                            Some("call_state") => {
+                                let Some(c) = Call::parse(&msg) else { continue };
+                                let device = names.get(&peer).cloned().unwrap_or_default();
+                                let photo = photo_path(&peer, &c.id);
+                                let photo = if photo.exists() { photo.to_string_lossy().into_owned() } else { String::new() };
+                                // The banner rings while it rings, and goes once answered or over.
+                                let banner = call_banners.iter().find(|(_, (p, id))| *p == peer && *id == c.id).map(|(b, _)| *b);
+                                if c.state == "ringing" {
+                                    if let (None, Some(nf)) = (banner, notifier.as_ref()) {
+                                        let mut actions = Vec::new();
+                                        if c.can("answer") {
+                                            actions.push(("answer".to_string(), "Answer".to_string()));
+                                        }
+                                        if c.can("decline") {
+                                            actions.push(("decline".to_string(), "Decline".to_string()));
+                                        }
+                                        let body = [c.detail(), format!("Calling on {device}")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+                                        let icon = if photo.is_empty() { "call-start".to_string() } else { photo.clone() };
+                                        let title = c.caller();
+                                        let b = Banner { replaces: 0, app: "Phone", icon: &icon, title: &title, body: &body, actions: &actions, reply: None, call: true };
+                                        if let Some(id) = nf.show(&b).await {
+                                            call_banners.insert(id, (peer.clone(), c.id.clone()));
+                                        }
+                                    }
+                                } else if let Some(b) = banner {
+                                    call_banners.remove(&b);
+                                    if let Some(nf) = notifier.as_ref() {
+                                        nf.close(b).await;
+                                    }
+                                }
+                                if c.state == "ended" {
+                                    calls.remove(&peer);
+                                    let _ = std::fs::remove_file(photo_path(&peer, &c.id));
+                                } else {
+                                    calls.insert(peer.clone(), c);
+                                }
+                                let shown = calls.iter().next().map(|(p, c)| {
+                                    let ph = photo_path(p, &c.id);
+                                    CallItem { peer: p.clone(), device: names.get(p).cloned().unwrap_or_default(), call: c.clone(), photo: if ph.exists() { ph.to_string_lossy().into_owned() } else { String::new() } }
+                                });
+                                notify(Notice::Call(shown));
+                                continue;
+                            }
+                            _ => {}
                         }
                         let phone = phones.entry(peer.clone()).or_default();
                         let changes = phone.apply(&msg);
@@ -144,7 +224,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                                     };
                                     let id_key = (peer.clone(), n.key.clone());
                                     let replaces = banners.get(&id_key).copied().unwrap_or(0);
-                                    let b = Banner { replaces, app: &n.app, icon: &icon, title: &title, body: &n.body(), actions: &actions, reply: n.reply.then_some(n.reply_label.as_str()) };
+                                    let b = Banner { replaces, app: &n.app, icon: &icon, title: &title, body: &n.body(), actions: &actions, reply: n.reply.then_some(n.reply_label.as_str()), call: false };
                                     if let Some(id) = nf.show(&b).await {
                                         banners.insert(id_key.clone(), id);
                                         by_id.insert(id, id_key);
@@ -165,6 +245,16 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                     }
                     ToNotif::Gone { peer } => {
                         notify(Notice::Battery { id: peer.clone(), level: None });
+                        if calls.remove(&peer).is_some() {
+                            notify(Notice::Call(None));
+                        }
+                        let gone: Vec<u32> = call_banners.iter().filter(|(_, (p, _))| *p == peer).map(|(b, _)| *b).collect();
+                        for b in gone {
+                            call_banners.remove(&b);
+                            if let Some(nf) = notifier.as_ref() {
+                                nf.close(b).await;
+                            }
+                        }
                         if let Some(mut p) = phones.remove(&peer) {
                             for c in p.apply(&serde_json::json!({"t":"notif_reset"})) {
                                 if let Change::Removed(key) = c {
@@ -186,6 +276,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                     ToNotif::Reply { peer, key, text } => {
                         sessions.send(&peer, notif::reply(&key, &text));
                     }
+                    ToNotif::Call { peer, id, op } => {
+                        sessions.send(&peer, call::action(&id, &op));
+                    }
                     ToNotif::Action { peer, key, i } => {
                         sessions.send(&peer, notif::action(&key, i));
                     }
@@ -194,6 +287,12 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
             e = ev_rx.recv() => {
                 let Some(e) = e else { continue };
                 match e {
+                    Event::Action { id, key } if call_banners.contains_key(&id) => {
+                        let (peer, call_id) = call_banners[&id].clone();
+                        if key == "answer" || key == "decline" {
+                            sessions.send(&peer, call::action(&call_id, &key));
+                        }
+                    }
                     Event::Action { id, key } => {
                         let Some((peer, nkey)) = by_id.get(&id).cloned() else { continue };
                         if key == "default" {
@@ -206,6 +305,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         if let Some((peer, nkey)) = by_id.get(&id).cloned() {
                             sessions.send(&peer, notif::reply(&nkey, &text));
                         }
+                    }
+                    Event::Closed { id, .. } if call_banners.contains_key(&id) => {
+                        call_banners.remove(&id);
                     }
                     Event::Closed { id, .. } => {
                         if let Some(k) = by_id.remove(&id) {

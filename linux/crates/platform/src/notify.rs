@@ -30,6 +30,8 @@ pub struct Banner<'a> {
     pub body: &'a str,
     pub actions: &'a [(String, String)],
     pub reply: Option<&'a str>,
+    /// An incoming call: urgent, stays up, the desktop's ringtone.
+    pub call: bool,
 }
 
 #[derive(Clone)]
@@ -49,7 +51,7 @@ impl Notifier {
 
     /// Shows (or with `replaces`, updates) a banner; its id.
     pub async fn show(&self, b: &Banner<'_>) -> Option<u32> {
-        let Banner { replaces, app, icon, title, body, actions, reply } = *b;
+        let Banner { replaces, app, icon, title, body, actions, reply, call } = *b;
         let mut list: Vec<&str> = Vec::new();
         if self.actions {
             for (k, l) in actions {
@@ -63,11 +65,20 @@ impl Notifier {
         }
         let mut hints: HashMap<&str, Value> = HashMap::new();
         hints.insert("desktop-entry", Value::from("airbridge"));
-        hints.insert("category", Value::from("im.received"));
+        if call {
+            hints.insert("category", Value::from("call.incoming"));
+            hints.insert("urgency", Value::from(2u8));
+            hints.insert("resident", Value::from(true));
+            hints.insert("sound-name", Value::from("phone-incoming-call"));
+        } else {
+            hints.insert("category", Value::from("im.received"));
+        }
         if let (Some(p), true) = (reply, self.inline_reply) {
             hints.insert("x-kde-reply-placeholder-text", Value::from(p));
         }
-        let r = self.conn.call_method(Some(DEST), PATH, Some(DEST), "Notify", &(app, replaces, icon, title, body, list, hints, -1i32)).await.ok()?;
+        // A call stays until it's answered or over (0 = never expires).
+        let timeout = if call { 0i32 } else { -1 };
+        let r = self.conn.call_method(Some(DEST), PATH, Some(DEST), "Notify", &(app, replaces, icon, title, body, list, hints, timeout)).await.ok()?;
         r.body().deserialize::<u32>().ok()
     }
 

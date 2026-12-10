@@ -39,6 +39,8 @@ pub struct AppState {
     pub controlling: Option<String>,
     /// The phones' notifications, in order.
     pub notifs: Vec<crate::notif::Item>,
+    /// The phone's call now.
+    pub call: Option<crate::notif::CallItem>,
     /// File transfers, newest first (the last few).
     pub transfers: Vec<crate::xfer::Transfer>,
 }
@@ -82,6 +84,7 @@ impl AppState {
             Notice::Controlled { by } => self.controlled_by = by.clone(),
             Notice::Controlling { to } => self.controlling = to.clone(),
             Notice::Notifs(n) => self.notifs = n.clone(),
+            Notice::Call(c) => self.call = c.clone(),
             Notice::Battery { id, level } => {
                 if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.battery = *level;

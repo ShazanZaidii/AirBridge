@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -36,6 +36,8 @@ pub enum Notice {
     Controlling { to: Option<String> },
     /// Every phone notification to list, in order.
     Notifs(Vec<crate::notif::Item>),
+    /// The phone's call (`None` = no call).
+    Call(Option<crate::notif::CallItem>),
     /// A device's battery (`None` = gone with the device).
     Battery { id: String, level: Option<(u8, bool)> },
 }
