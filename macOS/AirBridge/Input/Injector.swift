@@ -114,8 +114,17 @@ nonisolated final class Injector: @unchecked Sendable {
                 PeerBus.shared.send(to: peer, ["t": "ctl_leave", "reason": "loop"])
                 return
             }
+            // §8.1: without Accessibility nothing can be injected; say so at once instead of leaving the controller
+            // waiting for an ack.
+            guard AXIsProcessTrusted() else {
+                InputLog.shared.log("ctl_enter from \(name(peer)): unavailable, no Accessibility permission")
+                PeerBus.shared.send(to: peer, ["t": "ctl_leave", "reason": "unavailable"])
+                return
+            }
             let edge = (m["edge"] as? String).flatMap(ScreenEdge.init(rawValue:)) ?? .left
             enter(peer, edge, Msg.num(m["rel"]) ?? 0.5)
+            // §8.1: the cursor is up and input can be injected (a controller gives up after 600 ms without this).
+            PeerBus.shared.send(to: peer, ["t": "ctl_ack"])
             return
         case "ctl_leave":
             apply(ghost.leave(peer))
