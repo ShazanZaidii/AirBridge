@@ -664,7 +664,12 @@ namespace AirBridge
 
         private bool CanControl => _state.Phase == PhoneMirrorPhase.Streaming && _state.HasPicture && _state.Control;
 
-        private void Send(JsonObject m) => PeerBus.Send(_peer.Id, m);
+        private void Send(JsonObject m)
+        {
+            // A Pro mirroring session takes the window's input (8.9); otherwise the phone app does.
+            if (Phone.ProMirror.Input(_peer.Id, m)) return;
+            PeerBus.Send(_peer.Id, m);
+        }
 
         private void SendAction(string name)
         {

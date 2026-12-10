@@ -35,6 +35,13 @@ namespace AirBridge.Input
 
         public PhoneMirrorSession(string peer) { Peer = peer; }
 
+        /// <summary>Pro mirroring (8.9), set by the app: start it for this session (true = it took over; the action asks
+        /// for normal mirroring if adb can't reach the phone), whether it runs for a peer, and stopping it.</summary>
+        public static Func<PhoneMirrorSession, Action, bool>? ProStart;
+        public static Func<string, bool>? ProActive;
+        public static Action<string>? ProStop;
+        public static Action<string>? ProKey;
+
         public PhoneMirrorState State { get { lock (_lock) return _state; } }
 
         public void Start(int maxSide = 2400)
@@ -47,6 +54,12 @@ namespace AirBridge.Input
                 var p = PeerDirectory.Find(Peer);
                 Set(new PhoneMirrorState { Control = p?.Caps.Contains("ctl_target") == true, Typing = p?.Caps.Contains("type_target") == true });
             }
+            if (ProStart?.Invoke(this, () => SendStart(maxSide)) == true) return;
+            SendStart(maxSide);
+        }
+
+        private void SendStart(int maxSide)
+        {
             PeerBus.Send(Peer, new JsonObject
             {
                 ["t"] = "mirror_start",
@@ -63,7 +76,8 @@ namespace AirBridge.Input
                 _active = false;
                 DisposeDecoder();
             }
-            PeerBus.Send(Peer, Msg.Of("mirror_stop"));
+            if (ProActive?.Invoke(Peer) == true) ProStop?.Invoke(Peer);
+            else PeerBus.Send(Peer, Msg.Of("mirror_stop"));
         }
 
         public void PeerGone()
@@ -107,7 +121,10 @@ namespace AirBridge.Input
             else if (Msg.Str(m, "t") == "mirror_info") RequestKeyframe(force: true);
         }
 
-        public void OnFrame(ReadOnlyMemory<byte> frame)
+        public void OnFrame(ReadOnlyMemory<byte> frame) => OnFrame(frame, pro: false);
+
+        /// <summary>A video frame; <paramref name="pro"/> = from Pro mirroring (nothing to ack to the phone app).</summary>
+        public void OnFrame(ReadOnlyMemory<byte> frame, bool pro)
         {
             if (!MirrorFrame.TryParse(frame.Span, out ulong pts, out bool key, out _)) return;
             IMirrorVideoDecoder? dec;
@@ -119,7 +136,7 @@ namespace AirBridge.Input
                 ack = _acks.OnFrame(Environment.TickCount64);
             }
             // §8.7: acks are independent of decoding.
-            if (ack) PeerBus.Send(Peer, new JsonObject { ["t"] = "mirror_ack", ["pts"] = (long)pts });
+            if (ack && !pro) PeerBus.Send(Peer, new JsonObject { ["t"] = "mirror_ack", ["pts"] = (long)pts });
             if (dec == null) return;
             bool ok;
             try { ok = dec.Decode(frame.Span[10..], pts, key); }
@@ -135,7 +152,8 @@ namespace AirBridge.Input
                 if (!_active || (!force && now - _lastKeyReq < 500)) return;
                 _lastKeyReq = now;
             }
-            PeerBus.Send(Peer, Msg.Of("mirror_key"));
+            if (ProActive?.Invoke(Peer) == true) ProKey?.Invoke(Peer);
+            else PeerBus.Send(Peer, Msg.Of("mirror_key"));
         }
 
         private void OnDecoded(int w, int h, int stride, byte[] px)
