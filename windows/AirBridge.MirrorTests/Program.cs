@@ -27,6 +27,45 @@ JsonObject Ack(long pts) => new() { ["t"] = "mirror_ack", ["pts"] = pts };
 Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += advance; var f = new Frame(); p.OnFrame!(f); return f; }
 
 // ---------------------------------------------------------------- tests
+{ // Pro mirroring (8.9): scrcpy's wire format, adb's answers, the window's input as phone touches
+    var k = AirBridge.Phone.Scrcpy.Keycode(1, 66, 5, 0x41);
+    Check("scrcpy: a key code serializes like scrcpy's own test", k.SequenceEqual(new byte[] { 0, 1, 0, 0, 0, 0x42, 0, 0, 0, 5, 0, 0, 0, 0x41 }));
+    var t = AirBridge.Phone.Scrcpy.Touch(0, 100, 200, 1080, 1920);
+    Check("scrcpy: a touch is 32 bytes with full pressure", t.Length == 32 && t[22] == 0xff && t[23] == 0xff && t[2] == 0xff && t[9] == 0xfe);
+    Check("scrcpy: a clipboard paste", AirBridge.Phone.Scrcpy.SetClipboard(2, "hi", true).SequenceEqual(new byte[] { 9, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 2, (byte)'h', (byte)'i' }));
+    var cut = AirBridge.Phone.Scrcpy.Text(new string('é', 200));
+    Check("scrcpy: text is cut at a character boundary", AirBridge.Phone.Scrcpy.Be32(cut, 1) == 300);
+    var session = new byte[] { 0x80, 0, 0, 0, 0, 0, 0x04, 0x38, 0, 0, 0x09, 0x60 };
+    var h = AirBridge.Phone.Scrcpy.ParseHeader(session)!.Value;
+    Check("scrcpy: a session header carries the frame size", h.Session && h.Width == 1080 && h.Height == 2400);
+    var asm = new AirBridge.Phone.Scrcpy.Assembler();
+    var cfg = new byte[12]; cfg[0] = 0x40; cfg[11] = 3;
+    var key = new byte[12]; key[0] = 0x20; key[7] = 7; key[11] = 2;
+    Check("scrcpy: a config packet is held", asm.Packet(AirBridge.Phone.Scrcpy.ParseHeader(cfg)!.Value, new byte[] { 1, 2, 3 }) == null);
+    var au = asm.Packet(AirBridge.Phone.Scrcpy.ParseHeader(key)!.Value, new byte[] { 4, 5 });
+    Check("scrcpy: and prepended to the next packet", au != null && au.Value.Data.SequenceEqual(new byte[] { 1, 2, 3, 4, 5 }) && au.Value.Key && au.Value.Pts == 7);
+    var dm = new AirBridge.Phone.Scrcpy.DeviceMessages();
+    Check("scrcpy: the phone's clipboard arrives in pieces", dm.Feed(new byte[] { 0, 0, 0 }).Count == 0 && dm.Feed(new byte[] { 0, 2, (byte)'o', (byte)'k' }).SequenceEqual(new[] { "ok" }));
+    Check("adb: pairing", AirBridge.Phone.Scrcpy.ParsePair("Successfully paired to 1.2.3.4:5 [guid=adb-R5C-x]") == (true, "adb-R5C-x") && AirBridge.Phone.Scrcpy.ParsePair("Failed: Wrong password") == (false, "wrong code"));
+    Check("adb: connecting", AirBridge.Phone.Scrcpy.ParseConnect("connected to 1.2.3.4:41000") == null && AirBridge.Phone.Scrcpy.ParseConnect("failed to connect: Connection refused")!.Contains("Wireless debugging"));
+    var svcs = AirBridge.Phone.Scrcpy.ParseMdns("List of discovered mdns services\nadb-R5CR10-qqL\t_adb-tls-connect._tcp\t192.168.1.5:41000\nadb-R5CR10-zz\t_adb-tls-pairing._tcp\t192.168.1.5:37000\n");
+    Check("adb: mDNS services and the serial", svcs.Count == 2 && svcs[0].Serial == "R5CR10" && svcs[1].Pairing);
+    Check("adb: the phone is matched by serial, then address", AirBridge.Phone.Scrcpy.Match(svcs.Where(s => !s.Pairing).ToList(), "R5CR10", null, false)?.Port == 41000 && AirBridge.Phone.Scrcpy.Match(svcs, "X", "10.0.0.1", false) == null);
+    Check("adb: wm size and density", AirBridge.Phone.Scrcpy.ParseWm("Physical size: 1080x2400\nOverride size: 720x1600\nPhysical density: 420") == (720, 1600, 420));
+    Check("pairing code", AirBridge.Phone.Scrcpy.NormalizeCode("483 920") == "483920" && AirBridge.Phone.Scrcpy.NormalizeCode("48392a") == null);
+    var input = new AirBridge.Phone.Scrcpy.Input();
+    input.SetFrame(1000, 2000);
+    input.Translate(new JsonObject { ["t"] = "ptr_abs", ["x"] = 0.5, ["y"] = 0.25 }, () => null);
+    var down = input.Translate(new JsonObject { ["t"] = "ptr_btn", ["b"] = 0, ["down"] = true }, () => null);
+    Check("input: a press is a finger down at the point", down.Count == 1 && down[0].SequenceEqual(AirBridge.Phone.Scrcpy.Touch(0, 500, 500, 1000, 2000)));
+    input.Translate(new JsonObject { ["t"] = "ptr_btn", ["b"] = 0, ["down"] = false }, () => null);
+    Check("input: printable keys go as text", input.Translate(new JsonObject { ["t"] = "key", ["hid"] = 4, ["down"] = true, ["mods"] = 0, ["text"] = "a" }, () => null)[0][0] == 1);
+    Check("input: Ctrl+V pastes this PC's clipboard", input.Translate(new JsonObject { ["t"] = "key", ["hid"] = 0x19, ["down"] = true, ["mods"] = 2 }, () => "x")[0][0] == 9);
+    Check("input: Esc is Back", input.Translate(new JsonObject { ["t"] = "key", ["hid"] = 0x29, ["down"] = true, ["mods"] = 0 }, () => null)[0][5] == 4);
+    Check("input: Home is a key press and release", input.Translate(new JsonObject { ["t"] = "action", ["name"] = "home" }, () => null).Count == 2);
+    var f = AirBridge.Phone.Scrcpy.AirBridgeFrame(1_000_000, true, new byte[] { 0, 0, 0, 1, 0x65 });
+    Check("the AirBridge frame the mirror window decodes", f[0] == 3 && f[9] == 3 && f.Length == 15 && f[6] == 0x0F && f[7] == 0x42 && f[8] == 0x40);
+}
 { // a request from something that is not a sink is ignored
     var (core, p, h) = Make(); h.Sinks.Clear();
     core.Handle("phone", "mirror_start", Start());

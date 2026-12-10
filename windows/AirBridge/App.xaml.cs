@@ -106,6 +106,21 @@ namespace AirBridge
             }
             catch (Exception ex) { Log.Error("Input interceptor failed to start", ex); }
 
+            // Pro mirroring (8.9) for phones set up for it: the mirror session hands over to it.
+            Input.PhoneMirrorSession.ProStart = (session, fallback) =>
+            {
+                if (session.Peer is not string id || !Phone.ProMirror.Wanted(id)) return false;
+                string name = PeerBus.Peers().FirstOrDefault(x => x.Id == id)?.Name ?? "the phone";
+                string? ip = Peers?.ReadySessions().FirstOrDefault(x => x.PeerId == id)?.RemoteAddress?.Replace("::ffff:", "");
+                Phone.ProMirror.Start(session, name, ip, fallback);
+                return true;
+            };
+            Input.PhoneMirrorSession.ProActive = Phone.ProMirror.IsActive;
+            Input.PhoneMirrorSession.ProStop = Phone.ProMirror.Stop;
+            Phone.MirrorTrust.ProTrust = (id, op, pkg) =>
+                Phone.ProMirror.Trust(id, Peers?.ReadySessions().FirstOrDefault(x => x.PeerId == id)?.RemoteAddress?.Replace("::ffff:", ""), op, pkg);
+            Input.PhoneMirrorSession.ProKey = id => Phone.ProMirror.Input(id, new System.Text.Json.Nodes.JsonObject { ["t"] = "mirror_key" });
+
             // 3. Shell integration and network: off the UI thread, never blocking startup.
             Task.Run(() =>
             {

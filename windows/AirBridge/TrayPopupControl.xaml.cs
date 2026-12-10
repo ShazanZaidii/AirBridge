@@ -215,6 +215,28 @@ namespace AirBridge
                 mirror.Click += (_, _) => PhoneMirrorWindows.Show(mirrorPeer);
                 actions.Children.Add(mirror);
             }
+            // Pro mirroring (8.9) for phones: set it up, or turn it on/off and forget it.
+            if (mirrorPeer is { Platform: "android" } || (!p.Connected && Phone.ProMirror.Get(p.Id) != null))
+            {
+                var rec = Phone.ProMirror.Get(p.Id);
+                var pro = IconButton("\uE8EA", rec == null ? $"Set up Pro mirroring for {p.Name}" : $"Pro mirroring for {p.Name}: {(rec.Enabled ? "on" : "off")}");
+                pro.Click += (_, _) =>
+                {
+                    string? ip = App.Peers?.ReadySessions().FirstOrDefault(x => x.PeerId == p.Id)?.RemoteAddress?.Replace("::ffff:", "");
+                    if (Phone.ProMirror.Get(p.Id) is not Phone.ProMirror.Record r) { Phone.ProMirrorSetupWindow.Open(p.Id, p.Name, ip); return; }
+                    var menu = new ContextMenu();
+                    var toggle = new MenuItem { Header = "Use Pro mirroring", IsCheckable = true, IsChecked = r.Enabled };
+                    toggle.Click += (_, _) => Phone.ProMirror.SetEnabled(p.Id, toggle.IsChecked);
+                    var again = new MenuItem { Header = "Set Up Again…" };
+                    again.Click += (_, _) => Phone.ProMirrorSetupWindow.Open(p.Id, p.Name, ip);
+                    var forgetPro = new MenuItem { Header = "Forget Pro Mirroring" };
+                    forgetPro.Click += (_, _) => Phone.ProMirror.Forget(p.Id);
+                    menu.Items.Add(toggle); menu.Items.Add(again); menu.Items.Add(new Separator()); menu.Items.Add(forgetPro);
+                    menu.PlacementTarget = pro;
+                    menu.IsOpen = true;
+                };
+                actions.Children.Add(pro);
+            }
             if (p.Connected)
             {
                 var disconnect = IconButton("\uE711", $"Disconnect from {p.Name} (keeps the pairing)");
