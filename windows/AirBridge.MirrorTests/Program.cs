@@ -118,7 +118,7 @@ Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += a
     h.Clock += 0.1; Deliver(p, h, 0); h.Clock += 0.4; core.Handle("phone", "mirror_ack", Ack(p.Encoder.Encoded.Last()));
     Check("a second cut within 500 ms is not made", p.Encoder.Bitrates.Count == 1);
 }
-{ // no lag: nothing is cut; healthy for 5 s raises 10 % up to the request
+{ // no lag: nothing is cut; healthy for 2 s raises 20 % up to the request
     var (core, p, h) = Started(8_000_000);
     h.Clock += 1; p.OnFrame!(new Frame()); h.Clock += 0.02; core.Handle("phone", "mirror_ack", Ack(p.Encoder!.Encoded[0]));
     Check("low lag leaves the bitrate alone", p.Encoder.Bitrates.Count == 0);
@@ -127,7 +127,7 @@ Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += a
     Check("a cut happened", p.Encoder.Bitrates.Count == 1 && p.Encoder.Bitrates[0] == 6_000_000);
     h.Clock += 0.02; core.Handle("phone", "mirror_ack", Ack(long.MaxValue)); // keep acks flowing
     for (int i = 0; i < 260; i++) { h.Clock += 0.1; core.Tick(); h.Clock += 0.01; core.Handle("phone", "mirror_ack", Ack(long.MaxValue)); } // a healthy sink: ack 10 ms after each frame
-    Check("healthy streaming raises the bitrate in 10% steps", p.Encoder.Bitrates.Count > 1 && p.Encoder.Bitrates[1] == 6_600_000);
+    Check("healthy streaming raises the bitrate in 20% steps", p.Encoder.Bitrates.Count > 1 && p.Encoder.Bitrates[1] == 7_200_000);
     Check("it never goes above the request", p.Encoder.Bitrates.All(b => b <= 8_000_000) && p.Encoder.Bitrates.Last() == 8_000_000);
 }
 { // idle screen: the last picture is re-sent at 10 fps so acks keep flowing
