@@ -32,6 +32,8 @@ pub enum Notice {
     Transfer(crate::xfer::Transfer),
     /// Being controlled by this device now (`None` = not controlled).
     Controlled { by: Option<String> },
+    /// This computer's mouse and keyboard are controlling this device now (`None` = back here).
+    Controlling { to: Option<String> },
 }
 
 /// From the front end.
@@ -49,6 +51,8 @@ pub enum Command {
     Disconnect { id: String },
     /// A message to a ready device (the viewer's requests, acks and input).
     Send { peer: String, msg: serde_json::Value },
+    /// The layout or the push strength changed in Settings › Displays.
+    ControlSettings,
 }
 
 /// What to put in the pairing link instead of what this computer sees itself: an address and port other devices
@@ -73,6 +77,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let mut caps: Vec<String> = CAPS.iter().map(|s| s.to_string()).collect();
     if injector.is_some() || platform::input::portal_possible() {
         caps.push(caps::CTL_TARGET.into());
+    }
+    // §8.1: this computer's mouse can cross an edge to another device (X11 for now).
+    if crate::control::can_lead() {
+        caps.push(caps::CTL_SOURCE.into());
     }
     // §8.7: share this screen with mirror sinks, when it can be grabbed here.
     if crate::mirror::available() {
@@ -103,7 +111,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let peer_names: Arc<Mutex<HashMap<String, String>>> = Arc::default();
     tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
     let (to_control, control_rx) = mpsc::unbounded_channel();
-    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx));
+    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone()));
     // §6: files both ways.
     let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
@@ -133,6 +141,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
+                        let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
@@ -197,6 +206,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     }
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
+                    }
+                    Some(Command::ControlSettings) => {
+                        let _ = to_control.send(crate::control::ToControl::Settings);
                     }
                     Some(Command::Forget { id }) => {
                         // §3.5: tell it first if it is connected, then forget locally.

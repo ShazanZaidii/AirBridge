@@ -406,6 +406,6 @@ fn mime_of(name: &str) -> &'static str {
 }
 
 /// A desktop notification (any freedesktop desktop), when `notify-send` is there.
-fn desktop_notice(title: &str, body: &str) {
+pub fn desktop_notice(title: &str, body: &str) {
     let _ = std::process::Command::new("notify-send").args(["--app-name=AirBridge", "--icon=airbridge", title, body]).spawn();
 }

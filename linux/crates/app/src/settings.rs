@@ -17,6 +17,16 @@ pub struct Settings {
     /// Shortcuts keep this computer's meaning there (Ctrl+C is ⌘C on a Mac); off: keys as printed.
     #[serde(default = "yes")]
     pub home_shortcuts: bool,
+    /// Which device sits on which edge of this screen (`features::edge::Layout` as JSON).
+    #[serde(default)]
+    pub layout: serde_json::Value,
+    /// How far to push through an edge to cross: 60 easy, 100 normal, 160 firm.
+    #[serde(default = "normal")]
+    pub push: u32,
+}
+
+fn normal() -> u32 {
+    100
 }
 
 fn yes() -> bool {
@@ -25,7 +35,7 @@ fn yes() -> bool {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { setup_shown: false, firewall_opened: false, capture_keyboard: true, home_shortcuts: true }
+        Settings { setup_shown: false, firewall_opened: false, capture_keyboard: true, home_shortcuts: true, layout: serde_json::Value::Null, push: normal() }
     }
 }
 

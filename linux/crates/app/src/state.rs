@@ -33,6 +33,8 @@ pub struct AppState {
     pub prompts: Vec<Prompt>,
     /// The device controlling this computer right now.
     pub controlled_by: Option<String>,
+    /// The device this computer's mouse and keyboard are controlling right now.
+    pub controlling: Option<String>,
     /// File transfers, newest first (the last few).
     pub transfers: Vec<crate::xfer::Transfer>,
 }
@@ -73,6 +75,7 @@ impl AppState {
             }
             Notice::Forgotten { id } => self.devices.retain(|d| d.id != *id),
             Notice::Controlled { by } => self.controlled_by = by.clone(),
+            Notice::Controlling { to } => self.controlling = to.clone(),
             Notice::Transfer(t) => {
                 match self.transfers.iter_mut().find(|x| x.key == t.key) {
                     Some(x) => *x = t.clone(),
@@ -94,6 +97,9 @@ impl AppState {
     pub fn status(&self) -> String {
         if let Some(by) = &self.controlled_by {
             return format!("Controlled by {by}");
+        }
+        if let Some(to) = &self.controlling {
+            return format!("Controlling {to}");
         }
         match self.devices.iter().filter(|d| d.connected).count() {
             0 if self.devices.is_empty() => "Ready to pair".into(),
