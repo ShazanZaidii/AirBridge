@@ -85,6 +85,12 @@ impl AppState {
             Notice::Controlling { to } => self.controlling = to.clone(),
             Notice::Notifs(n) => self.notifs = n.clone(),
             Notice::Call(c) => self.call = c.clone(),
+            Notice::Renamed { name } => self.name = name.clone(),
+            Notice::PeerRenamed { id, name } => {
+                if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
+                    d.name = name.clone();
+                }
+            }
             Notice::Battery { id, level } => {
                 if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.battery = *level;

@@ -492,6 +492,8 @@ export component MainWindow inherits Window {
     changed content-height => { root.fit(); }
 
     in property <string> device-name;
+    in-out property <bool> renaming: false;
+    callback rename(string);
     in property <string> address;
     in property <string> status;
     in property <[DeviceRow]> devices;
@@ -600,7 +602,50 @@ export component MainWindow inherits Window {
         }
 
         // This computer, as other devices see it.
-        Text { text: root.device-name + " · " + root.status; color: Ink.secondary; font-size: 12px; overflow: elide; }
+        if !root.renaming: HorizontalLayout {
+            spacing: 6px;
+            Text { text: root.device-name + " · " + root.status; color: Ink.secondary; font-size: 12px; overflow: elide; vertical-alignment: center; }
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 5px;
+                background: pen.has-hover ? #ffffff1a : transparent;
+                accessible-role: button;
+                accessible-label: "Rename this computer";
+                accessible-action-default => { root.renaming = true; }
+                pen := TouchArea { clicked => { root.renaming = true; } }
+                Image { source: @image-url("../assets/pencil.svg"); width: 12px; height: 12px; colorize: pen.has-hover ? Ink.text : Ink.secondary; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        // Renaming in place: Enter saves, Esc keeps the old name.
+        if root.renaming: HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                height: 26px;
+                border-radius: 6px;
+                background: #ffffff14;
+                border-width: 1px;
+                border-color: #ffffff2e;
+                name-field := TextInput {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    text: root.device-name;
+                    color: Ink.text;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    accessible-label: "This computer's name";
+                    init => { self.focus(); self.select-all(); }
+                    accepted => { if (self.text != "") { root.rename(self.text); } root.renaming = false; }
+                    key-pressed(e) => {
+                        if (e.text == Key.Escape) { root.renaming = false; return accept; }
+                        reject
+                    }
+                }
+            }
+            Pill { label: "Save"; clicked => { if (name-field.text != "") { root.rename(name-field.text); } root.renaming = false; } }
+        }
 
         // The phone's call, at the top like the Mac's call panel. The audio stays on the phone.
         if root.call-visible: Rectangle {

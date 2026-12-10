@@ -36,6 +36,10 @@ pub enum Notice {
     Controlling { to: Option<String> },
     /// Every phone notification to list, in order.
     Notifs(Vec<crate::notif::Item>),
+    /// This computer has a new name.
+    Renamed { name: String },
+    /// A paired device renamed itself.
+    PeerRenamed { id: String, name: String },
     /// The phone's call (`None` = no call).
     Call(Option<crate::notif::CallItem>),
     /// A device's battery (`None` = gone with the device).
@@ -59,6 +63,8 @@ pub enum Command {
     Send { peer: String, msg: serde_json::Value },
     /// The layout or the push strength changed in Settings › Displays.
     ControlSettings,
+    /// Rename this computer.
+    Rename { name: String },
     /// Something done in the panel's notification list.
     Notif(crate::notif::ToNotif),
 }
@@ -107,12 +113,13 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let mut secret = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut secret);
     let (listener, port) = bind().await?;
-    let _advert = Advert::start(&me.id, &me.name, port).map_err(|e| eprintln!("airbridge: mDNS unavailable: {e}")).ok();
+    let mut advert = Advert::start(&me.id, &me.name, port).map_err(|e| eprintln!("airbridge: mDNS unavailable: {e}")).ok();
     let link = PairLink { id: me.id.clone(), name: me.name.clone(), plat: PLATFORM.into(), addr: hint.addr, port: Some(hint.port.unwrap_or(port)), secret };
     notify(Notice::Started { name: me.name.clone(), port, link: link.to_url(), paired });
 
     let store = Arc::new(Mutex::new(store));
-    let cfg = HostConfig { me, store: store.clone(), pairing: Arc::new(Mutex::new(HostPairing { qr_secret: Some(secret), confirm: true })) };
+    let me = Arc::new(Mutex::new(me));
+    let cfg = HostConfig { me: me.clone(), store: store.clone(), pairing: Arc::new(Mutex::new(HostPairing { qr_secret: Some(secret), confirm: true })) };
     let (tx, mut events) = mpsc::unbounded_channel();
     let sessions = Sessions::default();
     let peer_caps: Arc<Mutex<HashMap<String, Vec<String>>>> = Arc::default();
@@ -171,6 +178,15 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    // §4: a paired device renamed itself.
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("name") => {
+                        if let Some(name) = msg.get("name").and_then(|n| n.as_str()).map(str::trim).filter(|n| !n.is_empty()) {
+                            let name: String = name.chars().take(64).collect();
+                            let _ = store.lock().unwrap().rename_peer(&peer, &name);
+                            peer_names.lock().unwrap().insert(peer.clone(), name.clone());
+                            notify(Notice::PeerRenamed { id: peer, name });
+                        }
+                    }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::notif::is_notif) => {
                         let _ = to_notif.send(crate::notif::ToNotif::Message { peer, msg });
                     }
@@ -236,6 +252,23 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     }
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
+                    }
+                    Some(Command::Rename { name }) => {
+                        let name: String = name.trim().chars().take(64).collect();
+                        if !name.is_empty() && store.lock().unwrap().rename(&name).is_ok() {
+                            let id = {
+                                let mut m = me.lock().unwrap();
+                                m.name = name.clone();
+                                m.id.clone()
+                            };
+                            // Seen by name on the network again, and the connected devices hear it now.
+                            drop(advert.take());
+                            advert = Advert::start(&id, &name, port).ok();
+                            for p in sessions.connected() {
+                                sessions.send(&p, msg("name").str("name", name.as_str()).build());
+                            }
+                            notify(Notice::Renamed { name });
+                        }
                     }
                     Some(Command::Notif(n)) => {
                         let _ = to_notif.send(n);

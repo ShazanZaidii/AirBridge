@@ -20,7 +20,7 @@ async fn start() -> (u16, mpsc::UnboundedReceiver<Event>, Sessions, Arc<Mutex<St
     let store = Arc::new(Mutex::new(Store::open(dir.path()).unwrap()));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let cfg = HostConfig { me: id("linux", "linux"), store: store.clone(), pairing: Arc::new(Mutex::new(HostPairing { qr_secret: None, confirm: true })) };
+    let cfg = HostConfig { me: Arc::new(Mutex::new(id("linux", "linux"))), store: store.clone(), pairing: Arc::new(Mutex::new(HostPairing { qr_secret: None, confirm: true })) };
     let (tx, rx) = mpsc::unbounded_channel();
     let sessions = Sessions::default();
     tokio::spawn(serve(listener, cfg, tx, sessions.clone()));
