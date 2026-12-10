@@ -39,6 +39,34 @@ pub enum Do {
     Action(String),
     /// The status line changed: `Some(name)` = being controlled by that device.
     Status(Option<String>),
+    /// §8.8: the files the controller is dragging across, shown by the cursor (`None` = gone).
+    Ghost(Option<Ghost>),
+    /// §8.8: they were dropped here; they arrive as a transfer from `from`.
+    Dropped { what: String, from: String },
+}
+
+/// What a carried drag shows by the cursor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ghost {
+    /// "IMG_0001.jpg" or "3 items".
+    pub label: String,
+    /// image, video, audio, folder or file (of the first one).
+    pub kind: String,
+    pub count: u64,
+}
+
+impl Ghost {
+    pub fn parse(m: &Value) -> Ghost {
+        let names: Vec<&str> = m.get("names").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+        let count = m.u("count").unwrap_or(names.len() as u64).max(1);
+        let label = match (count, names.first()) {
+            (1, Some(n)) => n.to_string(),
+            (1, None) => "1 item".into(),
+            (n, _) => format!("{n} items"),
+        };
+        let kind = m.get("kinds").and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|k| k.as_str()).unwrap_or("file").to_string();
+        Ghost { label, kind, count }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +124,8 @@ pub struct Target {
     busy_told: Vec<(String, u64)>,
     /// Where and when the last click happened (for double-clicks).
     last_click: Option<((f64, f64), u64)>,
+    /// A carried drag's ghost is showing (§8.8).
+    ghost: Option<Ghost>,
     /// The pointer was last placed by a touch on the picture (`ptr_abs`), so `pos` is exactly where it is. Relative
     /// motion (a trackpad) goes through the desktop's acceleration, so after it `pos` is only an estimate.
     placed: bool,
@@ -103,7 +133,7 @@ pub struct Target {
 
 impl Target {
     pub fn new(screen: Option<(f64, f64)>) -> Target {
-        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], busy_told: vec![], last_click: None, placed: false }
+        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], busy_told: vec![], last_click: None, ghost: None, placed: false }
     }
 
     pub fn holder(&self) -> Option<&str> {
@@ -118,6 +148,9 @@ impl Target {
 
     fn end_lease(&mut self) -> Vec<Do> {
         let mut out = self.release_all();
+        if self.ghost.take().is_some() {
+            out.push(Do::Ghost(None));
+        }
         if self.lease.take().is_some() {
             out.push(Do::Status(None));
         }
@@ -149,6 +182,9 @@ impl Target {
                     };
                     out.push(Do::Send { peer: old.peer.clone(), msg: leave });
                     out.extend(self.release_all());
+                    if self.ghost.take().is_some() {
+                        out.push(Do::Ghost(None));
+                    }
                 }
                 let edge = m.s("edge").and_then(Edge::parse);
                 let rel = m.get("rel").and_then(|v| v.as_f64()).unwrap_or(0.5);
@@ -162,6 +198,24 @@ impl Target {
                 out
             }
             "ctl_leave" if self.holder() == Some(peer) => self.end_lease(),
+            // §8.8: only from the device that crossed in through an edge.
+            "drag_carry" | "drag_drop" | "drag_cancel" if self.lease.as_ref().is_some_and(|l| l.peer == peer && l.edge.is_some()) => {
+                if let Some(l) = self.lease.as_mut() {
+                    l.last_input = now;
+                }
+                match t {
+                    "drag_carry" => {
+                        let g = Ghost::parse(m);
+                        self.ghost = Some(g.clone());
+                        vec![Do::Ghost(Some(g))]
+                    }
+                    "drag_drop" => match self.ghost.take() {
+                        Some(g) => vec![Do::Ghost(None), Do::Dropped { what: g.label, from: name.to_string() }],
+                        None => vec![],
+                    },
+                    _ => self.ghost.take().map(|_| vec![Do::Ghost(None)]).unwrap_or_default(),
+                }
+            }
             "ptr_move" | "ptr_abs" | "ptr_scroll" | "ptr_btn" | "ptr_click" | "key" | "action" => {
                 let mut out = Vec::new();
                 match self.lease.as_mut() {
@@ -431,5 +485,22 @@ mod tests {
         t.on_message("p", "P", &json!({"t":"key","hid":4,"down":true}), 5);
         let d = t.peer_gone("p");
         assert_eq!(injects(&d), vec![Input::Key { code: 30, down: false }]);
+    }
+
+    #[test]
+    fn a_carried_drag_shows_a_ghost_and_drops() {
+        let mut t = Target::new(Some((1920.0, 1080.0)));
+        t.on_message("mac", "Mac", &json!({"t":"ctl_enter","edge":"left","rel":0.5}), 0);
+        let d = t.on_message("mac", "Mac", &json!({"t":"drag_carry","id":3,"names":["IMG_0001.jpg","notes.txt"],"kinds":["image","file"],"count":2}), 10);
+        assert_eq!(d, vec![Do::Ghost(Some(Ghost { label: "2 items".into(), kind: "image".into(), count: 2 }))]);
+        assert!(t.on_message("pc", "PC", &json!({"t":"drag_drop","id":3}), 20).is_empty(), "only the device that crossed in");
+        let d = t.on_message("mac", "Mac", &json!({"t":"drag_drop","id":3}), 30);
+        assert_eq!(d, vec![Do::Ghost(None), Do::Dropped { what: "2 items".into(), from: "Mac".into() }]);
+        t.on_message("mac", "Mac", &json!({"t":"drag_carry","id":4,"names":["a.pdf"],"kinds":["file"],"count":1}), 40);
+        assert!(t.on_message("mac", "Mac", &json!({"t":"ctl_leave"}), 50).contains(&Do::Ghost(None)), "leaving hides it");
+        // A trackpad (no edge) can't carry.
+        let mut t = Target::new(Some((1920.0, 1080.0)));
+        t.on_message("phone", "Phone", &json!({"t":"ptr_move","dx":1,"dy":1}), 0);
+        assert!(t.on_message("phone", "Phone", &json!({"t":"drag_carry","id":1,"names":["x"],"count":1}), 10).is_empty());
     }
 }
