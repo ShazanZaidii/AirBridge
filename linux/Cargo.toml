@@ -54,6 +54,6 @@ wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 qrcode = { version = "0.14", default-features = false }
 openh264 = "0.8"
 pipewire = "0.8"
-x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes"] }
+x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput"] }
 ashpd = { version = "0.10", default-features = false, features = ["tokio"] }
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
