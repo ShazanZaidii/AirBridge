@@ -41,6 +41,15 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
             item("3", "Calendar", "Standup", "In 10 minutes", 4_000_000, false, &[], false),
             item("4", "Spotify", "Now playing", "Some song", 9_000_000, false, &[], true),
         ];
+        if let Ok(st) = std::env::var("AIRBRIDGE_DEMO_CALL") {
+            let can: Vec<String> = if st == "ringing" { vec!["answer".into(), "decline".into()] } else { vec!["end".into(), "mute".into(), "speaker".into()] };
+            state.lock().unwrap().call = Some(crate::notif::CallItem {
+                peer: "demo".into(),
+                device: "Phone".into(),
+                call: features::call::Call { id: "c1".into(), state: st, name: "Asha Kapoor".into(), number: "+91 98765 43210".into(), label: "Mobile".into(), since: Some(now - 42_000), muted: false, speaker: true, can },
+                photo: String::new(),
+            });
+        }
     }
     let (commands, rx) = mpsc::unbounded_channel::<Command>();
 
@@ -182,6 +191,10 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         window.on_notif_action(move |peer, key, i| {
             let _ = c.send(Command::Notif(ToNotif::Action { peer: peer.into(), key: key.into(), i: i.max(0) as u64 }));
         });
+        let c = commands.clone();
+        window.on_call_op(move |peer, id, op| {
+            let _ = c.send(Command::Notif(ToNotif::Call { peer: peer.into(), id: id.into(), op: op.into() }));
+        });
         let (c, s) = (commands.clone(), state.clone());
         window.on_notif_clear_all(move || {
             for n in s.lock().unwrap().notifs.iter().filter(|n| !n.status) {
@@ -293,6 +306,30 @@ thread_local! {
     static ICONS: std::cell::RefCell<std::collections::HashMap<String, slint::Image>> = Default::default();
 }
 
+/// The call card at the top of the panel.
+fn draw_call(w: &MainWindow, c: Option<&crate::notif::CallItem>, now: u64) {
+    w.set_call_visible(c.is_some());
+    let Some(item) = c else { return };
+    let call = &item.call;
+    w.set_call_peer(item.peer.as_str().into());
+    w.set_call_id(call.id.as_str().into());
+    w.set_call_name(call.caller().into());
+    w.set_call_detail(call.detail().into());
+    w.set_call_initials(call.initials().into());
+    let photo = (!item.photo.is_empty()).then(|| slint::Image::load_from_path(std::path::Path::new(&item.photo)).ok()).flatten();
+    w.set_call_has_photo(photo.is_some());
+    w.set_call_photo(photo.unwrap_or_default());
+    w.set_call_state(call.state.as_str().into());
+    w.set_call_elapsed(call.since.map_or(0, |t| now.saturating_sub(t) / 1000) as i32);
+    w.set_call_muted(call.muted);
+    w.set_call_speaker(call.speaker);
+    w.set_call_can_answer(call.can("answer"));
+    w.set_call_can_decline(call.can("decline"));
+    w.set_call_can_end(call.can("end"));
+    w.set_call_can_mute(call.can("mute"));
+    w.set_call_can_speaker(call.can("speaker"));
+}
+
 fn notif_row(n: &crate::notif::Item, now: u64) -> NotifRow {
     let icon = if n.icon.is_empty() {
         None
@@ -377,6 +414,7 @@ fn draw(w: &MainWindow, s: &AppState) {
     let notifs: Vec<NotifRow> = s.notifs.iter().map(|n| notif_row(n, now)).collect();
     w.set_unread(s.notifs.iter().filter(|n| !n.status).count() as i32);
     w.set_notifs(ModelRc::from(Rc::new(VecModel::from(notifs))));
+    draw_call(w, s.call.as_ref(), now);
     let transfers: Vec<TransferRow> = s.transfers.iter().map(transfer_row).collect();
     w.set_transfers(ModelRc::from(Rc::new(VecModel::from(transfers))));
     if w.get_link() != s.link.as_str() {
