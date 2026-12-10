@@ -32,6 +32,8 @@ pub struct Banner<'a> {
     pub reply: Option<&'a str>,
     /// An incoming call: urgent, stays up, the desktop's ringtone.
     pub call: bool,
+    /// Silent: no sound with it.
+    pub quiet: bool,
 }
 
 #[derive(Clone)]
@@ -51,7 +53,7 @@ impl Notifier {
 
     /// Shows (or with `replaces`, updates) a banner; its id.
     pub async fn show(&self, b: &Banner<'_>) -> Option<u32> {
-        let Banner { replaces, app, icon, title, body, actions, reply, call } = *b;
+        let Banner { replaces, app, icon, title, body, actions, reply, call, quiet } = *b;
         let mut list: Vec<&str> = Vec::new();
         if self.actions {
             for (k, l) in actions {
@@ -65,6 +67,9 @@ impl Notifier {
         }
         let mut hints: HashMap<&str, Value> = HashMap::new();
         hints.insert("desktop-entry", Value::from("airbridge"));
+        if quiet {
+            hints.insert("suppress-sound", Value::from(true));
+        }
         if call {
             hints.insert("category", Value::from("call.incoming"));
             hints.insert("urgency", Value::from(2u8));

@@ -49,6 +49,8 @@ pub struct AppState {
     pub airweb: Option<crate::airweb::View>,
     /// File transfers, newest first (the last few).
     pub transfers: Vec<crate::xfer::Transfer>,
+    /// When each finished transfer finished (Settings › Tidy up hides it 5 s later).
+    pub finished: std::collections::HashMap<String, std::time::Instant>,
 }
 
 impl AppState {
@@ -106,6 +108,9 @@ impl AppState {
                 }
             }
             Notice::Transfer(t) => {
+                if t.state == crate::xfer::State::Done {
+                    self.finished.entry(t.key.clone()).or_insert_with(std::time::Instant::now);
+                }
                 match self.transfers.iter_mut().find(|x| x.key == t.key) {
                     Some(x) => *x = t.clone(),
                     None => self.transfers.insert(0, t.clone()),

@@ -80,6 +80,8 @@ pub enum Command {
     ScreenTimeLooking,
     /// Rename this computer.
     Rename { name: String },
+    /// A switch or the clipboard filters changed in Settings: everyone reads them again.
+    SettingsChanged,
     /// Connect to a device by its address ("192.168.1.20" or "host:port").
     Connect { addr: String },
     /// Something done in the panel's notification list.
@@ -408,6 +410,12 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         }
                         airweb_short = None;
                         notify(Notice::AirWeb(None));
+                    }
+                    Some(Command::SettingsChanged) => {
+                        clip.reload();
+                        let _ = to_notif.send(crate::notif::ToNotif::Settings);
+                        let _ = to_st.send(crate::screentime::ToSt::Settings);
+                        let _ = to_control.send(crate::control::ToControl::Settings);
                     }
                     Some(Command::ScreenTimeLooking) => {
                         let _ = to_st.send(crate::screentime::ToSt::Looking);
