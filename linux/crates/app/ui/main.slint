@@ -160,12 +160,15 @@ component ToolPill inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     callback clicked;
-    height: 28px;
+    height: 32px;
     horizontal-stretch: 1;
     min-width: 60px;
     preferred-width: 90px;
-    border-radius: 8px;
+    border-radius: 9px;
     background: root.on ? #ffffff26 : tp.has-hover ? #ffffff1a : #ffffff0d;
+    border-width: 1px;
+    border-color: root.on ? #ffffff2e : Ink.hairline;
+    animate background, border-color { duration: 120ms; }
     accessible-role: button;
     accessible-label: label;
     accessible-checked: on;
@@ -173,9 +176,11 @@ component ToolPill inherits Rectangle {
     tp := TouchArea { clicked => { root.clicked(); } }
     HorizontalLayout {
         alignment: center;
+        padding-left: 6px;
+        padding-right: 6px;
         spacing: 5px;
         Image { source: root.icon; width: 13px; height: 13px; colorize: Ink.text; y: (parent.height - self.height) / 2; }
-        Text { text: root.label; color: Ink.text; font-size: 11.5px; vertical-alignment: center; }
+        Text { text: root.label; color: Ink.text; font-size: 12px; font-weight: 500; vertical-alignment: center; overflow: elide; }
     }
 }
 
@@ -317,23 +322,26 @@ component ActionTile inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     callback clicked;
-    height: 58px;
+    height: 64px;
     // Tiles in a row share it evenly, whatever their labels.
     min-width: 60px;
     preferred-width: 120px;
     horizontal-stretch: 1;
-    border-radius: 9px;
-    background: area.has-hover && root.enabled ? #ffffff1a : #ffffff0f;
+    border-radius: 12px;
+    background: area.has-hover && root.enabled ? #ffffff1c : #ffffff10;
+    border-width: 1px;
+    border-color: area.has-hover && root.enabled ? #ffffff2e : Ink.hairline;
     opacity: root.enabled ? 1 : 0.45;
+    animate background, border-color { duration: 120ms; }
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { if (root.enabled) { clicked(); } }
     area := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
     VerticalLayout {
         alignment: center;
-        spacing: 5px;
-        HorizontalLayout { alignment: center; Image { source: root.icon; width: 19px; height: 19px; colorize: Ink.text; } }
-        Text { text: root.label; color: Ink.text; font-size: 11.5px; horizontal-alignment: center; }
+        spacing: 7px;
+        HorizontalLayout { alignment: center; Image { source: root.icon; width: 21px; height: 21px; colorize: Ink.text; } }
+        Text { text: root.label; color: Ink.text; font-size: 12.5px; font-weight: 500; horizontal-alignment: center; }
     }
 }
 
@@ -535,11 +543,13 @@ component Arrangement inherits Rectangle {
 export component MainWindow inherits Window {
     title: "AirBridge";
     icon: @image-url("../assets/icon-256.png");
+    default-font-family: "Inter";
+    default-font-size: 13px;
     /// Opened from the tray icon like a menu bar app's panel: no title bar, closes when you click elsewhere or press Esc.
     in property <bool> panel: false;
     no-frame: panel;
-    preferred-width: 340px;
-    min-width: 320px;
+    preferred-width: 360px;
+    min-width: 360px;
     // As tall as what it shows (no dead space); the window follows when Settings or Add a device open.
     preferred-height: body.preferred-height;
     out property <length> content-height: body.preferred-height;
@@ -580,6 +590,9 @@ export component MainWindow inherits Window {
     in property <int> call-ring;
     callback set-ring(int);
     in-out property <bool> phone-sounds: true;
+    /// §13.4: calls answered here use this computer's speakers and mic (shown only where PipeWire can do it).
+    in-out property <bool> talk-here: true;
+    in property <bool> can-talk-here: false;
     in-out property <bool> phone-battery: true;
     in-out property <bool> track-screen-time: true;
     /// A Settings switch by its settings.json name.
@@ -1454,6 +1467,7 @@ export component MainWindow inherits Window {
                             wrap: word-wrap;
                         }
                     }
+                    if root.phone-calls && root.can-talk-here: SettingRow { title: "Talk on this computer"; hint: "Calls you answer here use its mic and speakers (Bluetooth)"; checked <=> root.talk-here; toggled(on) => { root.set-flag("talk_here", on); } }
                     SettingRow { title: "Sounds"; hint: "Play a sound for phone notifications"; checked <=> root.phone-sounds; toggled(on) => { root.set-flag("phone_sounds", on); } }
                     SettingRow { title: "Phone battery"; hint: "Show it beside the phone"; checked <=> root.phone-battery; toggled(on) => { root.set-flag("phone_battery", on); } }
                 }

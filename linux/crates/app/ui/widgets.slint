@@ -141,7 +141,7 @@ export component DesktopWidgetsWindow inherits Window {
                     spacing: 2px;
                     width: 132px;
                     Text { text: "Screen Time"; color: Ink.secondary; font-size: 11px; font-weight: 600; }
-                    Text { text: root.st-total == "" ? "—" : root.st-total; color: Ink.text; font-size: 26px; font-weight: 700; }
+                    Text { text: root.st-total == "" ? "-" : root.st-total; color: Ink.text; font-size: 26px; font-weight: 700; }
                     Text { text: root.st-total == "" ? "No screen time yet today" : "Today · " + root.st-devices; color: Ink.tertiary; font-size: 10px; wrap: word-wrap; }
                     Rectangle { vertical-stretch: 1; }
                     // Today by hour.
