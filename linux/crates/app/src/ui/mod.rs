@@ -746,6 +746,8 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_desktop_widgets(st.desktop_widgets);
     w.set_call_ring(st.call_ring as i32);
     w.set_phone_sounds(st.phone_sounds);
+    w.set_talk_here(st.talk_here);
+    w.set_can_talk_here(crate::callaudio::available());
     w.set_phone_battery(st.phone_battery);
     w.set_track_screen_time(st.track_screen_time);
     w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());

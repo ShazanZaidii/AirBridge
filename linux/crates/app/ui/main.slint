@@ -580,6 +580,9 @@ export component MainWindow inherits Window {
     in property <int> call-ring;
     callback set-ring(int);
     in-out property <bool> phone-sounds: true;
+    /// §13.4: calls answered here use this computer's speakers and mic (shown only where PipeWire can do it).
+    in-out property <bool> talk-here: true;
+    in property <bool> can-talk-here: false;
     in-out property <bool> phone-battery: true;
     in-out property <bool> track-screen-time: true;
     /// A Settings switch by its settings.json name.
@@ -1454,6 +1457,7 @@ export component MainWindow inherits Window {
                             wrap: word-wrap;
                         }
                     }
+                    if root.phone-calls && root.can-talk-here: SettingRow { title: "Talk on this computer"; hint: "Calls you answer here use its mic and speakers (Bluetooth)"; checked <=> root.talk-here; toggled(on) => { root.set-flag("talk_here", on); } }
                     SettingRow { title: "Sounds"; hint: "Play a sound for phone notifications"; checked <=> root.phone-sounds; toggled(on) => { root.set-flag("phone_sounds", on); } }
                     SettingRow { title: "Phone battery"; hint: "Show it beside the phone"; checked <=> root.phone-battery; toggled(on) => { root.set-flag("phone_battery", on); } }
                 }

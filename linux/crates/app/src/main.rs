@@ -15,6 +15,7 @@ mod tray;
 #[cfg(target_os = "linux")]
 mod airweb;
 mod batteryshare;
+mod callaudio;
 mod clip;
 mod control;
 #[cfg(target_os = "linux")]

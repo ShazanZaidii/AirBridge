@@ -52,6 +52,9 @@ pub struct Settings {
     /// Ring on this computer (§13.5): 0 Smart, 1 Always, 2 Never.
     #[serde(default)]
     pub call_ring: u8,
+    /// Calls answered here use this computer's speakers and microphone over Bluetooth (§13.4).
+    #[serde(default = "yes")]
+    pub talk_here: bool,
 }
 
 impl Settings {
@@ -69,6 +72,7 @@ impl Settings {
             "track_screen_time" => &mut self.track_screen_time,
             "capture_keyboard" => &mut self.capture_keyboard,
             "home_shortcuts" => &mut self.home_shortcuts,
+            "talk_here" => &mut self.talk_here,
             _ => return false,
         };
         *f = on;
@@ -104,6 +108,7 @@ impl Default for Settings {
             share_notifs: true,
             desktop_widgets: false,
             call_ring: 0,
+            talk_here: true,
         }
     }
 }
