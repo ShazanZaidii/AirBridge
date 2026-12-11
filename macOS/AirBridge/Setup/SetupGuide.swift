@@ -131,8 +131,8 @@ struct SetupStep: Identifiable {
                           else { Self.open("x-apple.systempreferences:com.apple.preference.security?Privacy_Focus") }
                       }),
             SetupStep(id: "fda", symbol: "externaldrive", title: "Full Disk Access",
-                      why: "Reads this Mac's own app usage history, so the Screen Time widget has the whole day, not just since AirBridge started.",
-                      without: "The Screen Time widget only counts from when AirBridge was opened.",
+                      why: "Reads this Mac's own app usage history, so the Screen Time widget has the whole day, and the notifications Notification Center holds, so they show on your other computers too.",
+                      without: "The Screen Time widget only counts from when AirBridge was opened, and your other computers don't see this Mac's notifications.",
                       action: "Open Full Disk Access Settings",
                       state: { MacUsageHistory.canRead() ? .done : .todo },
                       run: { Self.open("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") }),
