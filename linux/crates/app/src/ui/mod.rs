@@ -730,6 +730,7 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_tidy(st.tidy);
     w.set_phone_notifs(st.phone_notifs);
     w.set_phone_calls(st.phone_calls);
+    w.set_share_notifs(st.share_notifs);
     w.set_call_ring(st.call_ring as i32);
     w.set_phone_sounds(st.phone_sounds);
     w.set_phone_battery(st.phone_battery);

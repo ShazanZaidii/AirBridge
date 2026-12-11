@@ -22,6 +22,8 @@ mod mirror;
 mod notif;
 #[cfg(target_os = "linux")]
 mod promirror;
+#[cfg(target_os = "linux")]
+mod deskshare;
 mod ringer;
 mod screentime;
 mod service;

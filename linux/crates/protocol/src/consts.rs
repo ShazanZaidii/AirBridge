@@ -40,6 +40,7 @@ pub mod caps {
     /// A mirror sink that shows the source's cursor shape with its own pointer (`mirror_cursor` messages, §8.7).
     pub const MIRROR_CURSOR: &str = "mirror_cursor";
     pub const NOTIF_SINK: &str = "notif_sink";
+    pub const NOTIF_SOURCE: &str = "notif_source";
     pub const CALL_SINK: &str = "call_sink";
     pub const CALL_RING: &str = "call_ring";
     pub const CALL_RING_PICK: &str = "call_ring_pick";
