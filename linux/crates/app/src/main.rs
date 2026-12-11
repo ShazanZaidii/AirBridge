@@ -14,12 +14,20 @@ mod instance;
 mod tray;
 #[cfg(target_os = "linux")]
 mod airweb;
+mod batteryshare;
 mod clip;
 mod control;
 #[cfg(target_os = "linux")]
 mod ghost;
 mod mirror;
 mod notif;
+#[cfg(target_os = "linux")]
+mod promirror;
+#[cfg(target_os = "linux")]
+mod deskshare;
+#[cfg(target_os = "linux")]
+mod widgets;
+mod ringer;
 mod screentime;
 mod service;
 mod settings;
@@ -52,6 +60,14 @@ fn main() {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
         });
+        return;
+    }
+    // `--desktop-widgets`: the desktop widgets' own process, started by AirBridge (widgets.rs).
+    #[cfg(target_os = "linux")]
+    if args.iter().any(|a| a == "--desktop-widgets") {
+        if let Err(e) = widgets::run() {
+            eprintln!("airbridge: desktop widgets: {e}");
+        }
         return;
     }
     if args.iter().any(|a| a == "--headless") {
@@ -95,7 +111,7 @@ fn headless(addr: service::LinkHint) {
         Notice::Closed { id, unpaired } => println!("{id} {}", if unpaired { "unpaired" } else { "disconnected" }),
         Notice::Controlled { by } => println!("{}", by.map(|n| format!("Controlled by {n}")).unwrap_or_else(|| "Not controlled".into())),
         Notice::Controlling { to } => println!("{}", to.map(|n| format!("Controlling {n}")).unwrap_or_else(|| "Back on this computer".into())),
-        Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) | Notice::AirWeb(_) => {}
+        Notice::Notifs(_) | Notice::Battery { .. } | Notice::Call(_) | Notice::Renamed { .. } | Notice::PeerRenamed { .. } | Notice::ScreenTime(_) | Notice::AirWeb(_) | Notice::ProSetup(_) => {}
         Notice::ConnectFailed { text } => println!("{text}"),
         Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}

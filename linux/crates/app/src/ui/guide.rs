@@ -44,6 +44,7 @@ fn step_done(kind: StepKind) -> bool {
         StepKind::Firewall => settings::load(&net::store::default_dir()).firewall_opened,
         StepKind::Autostart => autostart::enabled(&autostart::default_dir()),
         StepKind::Control => platform::input::portal_allowed(),
+        StepKind::Widgets => settings::load(&net::store::default_dir()).desktop_widgets,
     }
 }
 
@@ -97,7 +98,7 @@ impl GuideWindow {
 
     /// Every setup step is done (the main window then hides its Set up button).
     pub fn complete(&self) -> bool {
-        self.steps.iter().all(|s| step_done(s.kind))
+        self.steps.iter().filter(|s| s.kind != StepKind::Widgets).all(|s| step_done(s.kind))
     }
 
     /// Redraws the pairing page when a device connects while the guide is open.
@@ -158,6 +159,15 @@ impl GuideWindow {
                 if let Err(e) = autostart::set(&autostart::default_dir(), true, &exe()) {
                     eprintln!("airbridge: start at login: {e}");
                 }
+                self.draw();
+            }
+            StepKind::Widgets => {
+                let dir = net::store::default_dir();
+                let mut s = settings::load(&dir);
+                s.desktop_widgets = true;
+                settings::save(&dir, &s);
+                #[cfg(target_os = "linux")]
+                crate::widgets::set_shown(true);
                 self.draw();
             }
         }

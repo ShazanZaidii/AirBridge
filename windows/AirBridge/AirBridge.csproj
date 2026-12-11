@@ -58,5 +58,11 @@
 	<!-- The identity package the zip build registers on Windows 11 (tools/make_identity_package.py builds it). -->
 	<ItemGroup>
 		<None Include="Identity\AirBridge.Identity.msix" CopyToOutputDirectory="PreserveNewest" Link="Identity\AirBridge.Identity.msix" />
+		<!-- Pro mirroring (8.9): the scrcpy server pushed to the phone, with its license. -->
+		<None Include="ProMirror\scrcpy-server-v5.0.1" CopyToOutputDirectory="PreserveNewest" />
+		<!-- Windows 11 widgets (AirBridge.Widgets project): their identity package (tools/make_widgets_package.py). -->
+		<None Include="Identity\AirBridge.Widgets.msix" CopyToOutputDirectory="PreserveNewest" Link="Identity\AirBridge.Widgets.msix" />
+		<None Include="ProMirror\scrcpy-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="ProMirror\ACKNOWLEDGEMENTS.txt" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 </Project>

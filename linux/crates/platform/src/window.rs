@@ -53,6 +53,68 @@ pub fn skip_taskbar(title: &str) -> bool {
     conn.flush().is_ok()
 }
 
+/// Keeps this process's window titled `title` on the desktop like a widget: under other windows, on every workspace,
+/// out of the taskbar and the window switcher. X11 (EWMH; XWayland windows too on GNOME and KDE).
+pub fn keep_on_desktop(title: &str) -> bool {
+    let Ok((conn, screen)) = x11rb::connect(None) else { return false };
+    let root = conn.setup().roots[screen].root;
+    let atom = |name: &str| conn.intern_atom(false, name.as_bytes()).ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let (Some(state), Some(taskbar), Some(pager), Some(below), Some(sticky), Some(desktop)) =
+        (atom("_NET_WM_STATE"), atom("_NET_WM_STATE_SKIP_TASKBAR"), atom("_NET_WM_STATE_SKIP_PAGER"), atom("_NET_WM_STATE_BELOW"), atom("_NET_WM_STATE_STICKY"), atom("_NET_WM_DESKTOP"))
+    else {
+        return false;
+    };
+    let Some(w) = own_window(&conn, root, title) else { return false };
+    for (a, b) in [(taskbar, pager), (below, sticky)] {
+        let ev = ClientMessageEvent::new(32, w, state, [1u32, a, b, 1, 0]);
+        let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev);
+    }
+    // All workspaces.
+    let ev = ClientMessageEvent::new(32, w, desktop, [0xFFFF_FFFFu32, 1, 0, 0, 0]);
+    let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev);
+    conn.flush().is_ok()
+}
+
+/// A drag starting anywhere on the desktop (X11: the XDND selection gets a new owner, which every file manager sets as
+/// a drag begins) and ending (no button held any more). For the drop dock: AirBridge comes forward to be dropped on.
+pub fn watch_drags(on: impl Fn(bool) + Send + 'static) -> bool {
+    use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
+    use x11rb::protocol::Event;
+    let Ok((conn, n)) = x11rb::connect(None) else { return false };
+    let root = conn.setup().roots[n].root;
+    let Some(sel) = conn.intern_atom(false, b"XdndSelection").ok().and_then(|c| c.reply().ok()).map(|r| r.atom) else { return false };
+    if conn.xfixes_query_version(5, 0).ok().and_then(|c| c.reply().ok()).is_none() {
+        return false;
+    }
+    if conn.xfixes_select_selection_input(root, sel, SelectionEventMask::SET_SELECTION_OWNER).ok().and_then(|c| c.check().ok()).is_none() {
+        return false;
+    }
+    std::thread::Builder::new()
+        .name("drag-watch".into())
+        .spawn(move || loop {
+            let Ok(ev) = conn.wait_for_event() else { return };
+            let Event::XfixesSelectionNotify(e) = ev else { continue };
+            if e.owner == 0 {
+                continue;
+            }
+            on(true);
+            // Until the button is let go.
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            loop {
+                let held = conn.query_pointer(root).ok().and_then(|c| c.reply().ok()).is_some_and(|q| {
+                    use x11rb::protocol::xproto::KeyButMask;
+                    q.mask.intersects(KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3)
+                });
+                if !held {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(60));
+            }
+            on(false);
+        })
+        .is_ok()
+}
+
 /// Where the pointer is, asked often (an open X11 connection). X11 only.
 pub struct PointerProbe {
     conn: x11rb::rust_connection::RustConnection,

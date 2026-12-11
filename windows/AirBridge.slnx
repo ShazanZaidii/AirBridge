@@ -15,4 +15,11 @@
     <Platform Solution="Release|ARM64" Project="ARM64" />
     <Build Solution="*|x86" Project="false" />
   </Project>
+  <Project Path="AirBridge.Widgets/AirBridge.Widgets.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+    <Platform Solution="Debug|ARM64" Project="x64" />
+    <Platform Solution="Release|ARM64" Project="ARM64" />
+    <Build Solution="*|x86" Project="false" />
+  </Project>
 </Solution>

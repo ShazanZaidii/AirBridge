@@ -28,6 +28,8 @@ pub enum ToSt {
     Forget { peer: String },
     /// The panel's Screen Time opened: ask the devices for fresh numbers.
     Looking,
+    /// "This computer's screen time" changed in Settings.
+    Settings,
 }
 
 pub fn is_st(t: &str) -> bool {
@@ -35,8 +37,20 @@ pub fn is_st(t: &str) -> bool {
 }
 
 /// This computer tracks its own screen time (X11).
+/// This desktop can tell how long it's used (X11; on Wayland, ext-idle-notify or GNOME's IdleMonitor). Asked once.
 pub fn can_track() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some()
+    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CAN.get_or_init(platform::activity::Activity::available)
+}
+
+/// Settings › Screen Time's line under "This computer's screen time".
+pub fn own_hint() -> &'static str {
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase().split(':').any(|d| d == "GNOME");
+    match (can_track(), std::env::var_os("WAYLAND_DISPLAY").is_some() && gnome) {
+        (false, _) => "This desktop doesn't tell apps how long it's in use, so this computer can't count its own",
+        (true, true) => "Count it and share it with your devices (GNOME doesn't tell apps which window is in front, so without the apps)",
+        (true, false) => "Count it and share it with your devices",
+    }
 }
 
 fn data_dir() -> PathBuf {
@@ -73,16 +87,19 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
     let mine = Arc::new(Mutex::new(Accumulator::from_json(&load("screentime.json"))));
     let mut board = Board::from_json(&load("screentime-devices.json"));
     let changed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Settings › Screen Time: count and share this computer's own.
+    let tracking = Arc::new(std::sync::atomic::AtomicBool::new(crate::settings::load(&net::store::default_dir()).track_screen_time));
+    let mine_on = |t: &Arc<std::sync::atomic::AtomicBool>| can_track() && t.load(std::sync::atomic::Ordering::Relaxed);
     if can_track() {
-        let (mine, changed) = (mine.clone(), changed.clone());
+        let (mine, changed, tracking) = (mine.clone(), changed.clone(), tracking.clone());
         let _ = std::thread::Builder::new().name("screen-time".into()).spawn(move || {
-            let Some(act) = platform::activity::Activity::open() else { return };
+            let Some(act) = platform::activity::Activity::open(IDLE_SECS) else { return };
             let mut last = now_local();
             let mut saved = Instant::now();
             loop {
                 std::thread::sleep(SAMPLE);
                 let now = now_local();
-                let away = act.idle_secs().is_none_or(|s| s >= IDLE_SECS);
+                let away = !tracking.load(std::sync::atomic::Ordering::Relaxed) || act.idle_secs().is_none_or(|s| s >= IDLE_SECS);
                 if !away && (now - last).num_seconds() <= SAMPLE.as_secs() as i64 * 3 {
                     if let Some((id, name)) = act.front() {
                         let mut m = mine.lock().unwrap();
@@ -116,7 +133,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                     ToSt::Ready { peer, caps, .. } => {
                         if caps.iter().any(|c| c == "screentime_sink") && can_track() {
                             sinks.push(peer.clone());
-                            sessions.send(&peer, message(&mine));
+                            if mine_on(&tracking) {
+                                sessions.send(&peer, message(&mine));
+                            }
                         }
                         if caps.iter().any(|c| c == "screentime_source") {
                             sources.push(peer);
@@ -139,12 +158,16 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                             }
                         }
                         // §15: answered at once, at most every 10 s per device.
-                        Some("screen_time_request") if can_track() && asked.get(&peer).is_none_or(|t| t.elapsed() > Duration::from_secs(10)) => {
+                        Some("screen_time_request") if mine_on(&tracking) && asked.get(&peer).is_none_or(|t| t.elapsed() > Duration::from_secs(10)) => {
                             asked.insert(peer.clone(), Instant::now());
                             sessions.send(&peer, message(&mine));
                         }
                         _ => {}
                     },
+                    ToSt::Settings => {
+                        tracking.store(crate::settings::load(&net::store::default_dir()).track_screen_time, std::sync::atomic::Ordering::Relaxed);
+                        notify(Notice::ScreenTime(shown(&board, &mine.lock().unwrap())));
+                    }
                     ToSt::Looking => {
                         for p in &sources {
                             sessions.send(p, json!({"t":"screen_time_request"}));
@@ -154,7 +177,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                 }
             }
             _ = tick.tick() => {
-                if changed.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                if changed.swap(false, std::sync::atomic::Ordering::Relaxed) && mine_on(&tracking) {
                     let m = message(&mine);
                     for p in &sinks {
                         sessions.send(p, m.clone());

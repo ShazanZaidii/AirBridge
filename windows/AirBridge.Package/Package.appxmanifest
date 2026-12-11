@@ -6,7 +6,8 @@
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 desktop desktop2 rescap">
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap3 desktop desktop2 rescap com">
 
 	<Identity
 	  Name="950c48f1-ccef-4230-a5b8-0a80b8e23443"
@@ -22,6 +23,8 @@
 	<Dependencies>
 		<TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.19041.0" />
 		<TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.19041.0" />
+		<!-- The Windows 11 widgets' provider (AirBridge.Widgets.exe) runs on the Windows App Runtime 2. -->
+		<PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.7.2.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
 	</Dependencies>
 
 	<Resources>
@@ -65,6 +68,44 @@
 						<desktop2:Rule Direction="in" IPProtocol="UDP" Profile="all" LocalPortMin="5353" LocalPortMax="5353" />
 					</desktop2:FirewallRules>
 				</desktop2:Extension>
+
+				<!-- Windows 11 widgets (AirBridge.Widgets project): Batteries and Screen Time on the Widgets board. The same
+				     provider and definitions as the zip build's tools/make_widgets_package.py. -->
+				<com:Extension Category="windows.comServer">
+					<com:ComServer>
+						<com:ExeServer Executable="AirBridge.Widgets\AirBridge.Widgets.exe" Arguments="-RegisterProcessAsComServer" DisplayName="AirBridge Widgets">
+							<com:Class Id="5B1E3C7A-9D2F-4A6E-8B1C-AE4F2D7C9013" DisplayName="AirBridge Widgets" />
+						</com:ExeServer>
+					</com:ComServer>
+				</com:Extension>
+				<uap3:Extension Category="windows.appExtension">
+					<uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="AirBridge" Id="AirBridgeWidgets" PublicFolder="AirBridge.Widgets\Assets">
+						<uap3:Properties>
+							<WidgetProvider>
+								<ProviderIcons><Icon Path="AirBridge.Widgets\Assets\ProviderIcon.png" /></ProviderIcons>
+								<Activation><CreateInstance ClassId="5B1E3C7A-9D2F-4A6E-8B1C-AE4F2D7C9013" /></Activation>
+								<Definitions>
+							<Definition Id="AirBridgeBatteries" DisplayName="AirBridge Batteries" Description="Your phone's and your devices' battery" AllowMultiple="false">
+								<Capabilities><Capability><Size Name="small" /></Capability><Capability><Size Name="medium" /></Capability></Capabilities>
+								<ThemeResources>
+									<Icons><Icon Path="AirBridge.Widgets\Assets\Batteries_Icon.png" /></Icons>
+									<Screenshots><Screenshot Path="AirBridge.Widgets\Assets\Batteries_Screenshot.png" DisplayAltText="Your phone's and your devices' battery" /></Screenshots>
+									<DarkMode /><LightMode />
+								</ThemeResources>
+							</Definition>
+							<Definition Id="AirBridgeScreenTime" DisplayName="AirBridge Screen Time" Description="Today's screen time across your devices" AllowMultiple="false">
+								<Capabilities><Capability><Size Name="medium" /></Capability><Capability><Size Name="large" /></Capability></Capabilities>
+								<ThemeResources>
+									<Icons><Icon Path="AirBridge.Widgets\Assets\ScreenTime_Icon.png" /></Icons>
+									<Screenshots><Screenshot Path="AirBridge.Widgets\Assets\ScreenTime_Screenshot.png" DisplayAltText="Today's screen time across your devices" /></Screenshots>
+									<DarkMode /><LightMode />
+								</ThemeResources>
+							</Definition>
+								</Definitions>
+							</WidgetProvider>
+						</uap3:Properties>
+					</uap3:AppExtension>
+				</uap3:Extension>
 			</Extensions>
 		</Application>
 	</Applications>

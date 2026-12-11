@@ -24,6 +24,8 @@ pub enum Out {
 
 enum In {
     Text(Value),
+    /// The filters changed in Settings.
+    Reload,
     /// Received clipboard content: (file, mime) each.
     Media(Vec<(PathBuf, String)>),
 }
@@ -37,6 +39,10 @@ pub struct ClipHandle {
 impl ClipHandle {
     pub fn received(&self, m: Value) {
         let _ = self.to_thread.send(In::Text(m));
+    }
+    /// The clipboard filters changed.
+    pub fn reload(&self) {
+        let _ = self.to_thread.send(In::Reload);
     }
     /// A clipboard transfer finished: put it on the clipboard.
     pub fn media(&self, items: Vec<(PathBuf, String)>) {
@@ -76,6 +82,7 @@ pub fn start(outgoing: mpsc::UnboundedSender<Out>) -> ClipHandle {
                 return;
             }
             let mut sync = ClipSync::default();
+            sync.filters = crate::settings::load(&net::store::default_dir()).clip_filters;
             // What is on the clipboard at start isn't a new copy.
             if let Some(t) = board.text() {
                 let _ = sync.local(&t, 0);
@@ -95,6 +102,7 @@ pub fn start(outgoing: mpsc::UnboundedSender<Out>) -> ClipHandle {
                         }
                     }
                     Ok(In::Media(items)) => set_media(&mut board, &mut sync, items),
+                    Ok(In::Reload) => sync.filters = crate::settings::load(&net::store::default_dir()).clip_filters,
                     Err(std_mpsc::RecvTimeoutError::Timeout) => {
                         tick = tick.wrapping_add(1);
                         // §5.1: files first, then text, then an image (rich copies carry text and a picture).

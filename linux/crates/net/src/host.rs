@@ -51,9 +51,15 @@ enum Out {
 pub struct Sessions {
     live: Arc<Mutex<HashMap<String, mpsc::UnboundedSender<Out>>>>,
     prompts: Arc<Mutex<HashMap<u64, oneshot::Sender<bool>>>>,
+    /// Where each ready peer connected from (Pro mirroring finds the phone's adb service by it).
+    ips: Arc<Mutex<HashMap<String, std::net::IpAddr>>>,
 }
 
 impl Sessions {
+    /// The address a ready peer is connected from.
+    pub fn ip(&self, peer: &str) -> Option<std::net::IpAddr> {
+        self.ips.lock().unwrap().get(peer).copied()
+    }
     /// Sends a JSON message to a ready peer; false when it isn't connected.
     pub fn send(&self, peer: &str, m: Value) -> bool {
         self.live.lock().unwrap().get(peer).is_some_and(|tx| tx.send(Out::Text(m)).is_ok())
@@ -133,9 +139,14 @@ async fn accept(tcp: TcpStream) -> Result<Ws, BoxError> {
     Ok(tokio_tungstenite::accept_hdr_async(tcp, check).await?)
 }
 
-async fn connection(conn: u64, tcp: TcpStream, _addr: SocketAddr, cfg: HostConfig, events: mpsc::UnboundedSender<Event>, sessions: Sessions) -> Result<(), BoxError> {
+async fn connection(conn: u64, tcp: TcpStream, addr: SocketAddr, cfg: HostConfig, events: mpsc::UnboundedSender<Event>, sessions: Sessions) -> Result<(), BoxError> {
     let mut ws = accept(tcp).await?;
     let Some((ready, peer)) = handshake(conn, &mut ws, &cfg, &events, &sessions).await? else { return Ok(()) };
+    let ip = match addr.ip() {
+        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(std::net::IpAddr::V6(v6), std::net::IpAddr::V4),
+        v4 => v4,
+    };
+    sessions.ips.lock().unwrap().insert(peer.id.clone(), ip);
     run(ws, ready, peer, cfg, events, sessions).await
 }
 

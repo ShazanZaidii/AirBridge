@@ -66,6 +66,34 @@ class SystemActions(private val host: TargetController) {
         if (now - lastVolumeStep < 40) return // debounce double-fired keys
         lastVolumeStep = now
         val am = svc.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // First as the phone's own key (VolumeKeys): the way that keeps working where app volume calls are dropped.
+        val key = when (direction) {
+            AudioManager.ADJUST_RAISE -> KeyEvent.KEYCODE_VOLUME_UP
+            AudioManager.ADJUST_LOWER -> KeyEvent.KEYCODE_VOLUME_DOWN
+            else -> KeyEvent.KEYCODE_VOLUME_MUTE
+        }
+        val before = VolumeKeys.snapshot(am)
+        if (VolumeKeys.atLimit(am, key)) return
+        if (VolumeKeys.press(svc, key)) {
+            // A first press while the system's volume slider is hidden may only bring it up (measured on Android 17):
+            // then once more, now that it shows; only if that changes nothing either, set the level directly.
+            host.main.postDelayed({
+                if (VolumeKeys.snapshot(am) != before || key == KeyEvent.KEYCODE_VOLUME_MUTE) return@postDelayed
+                VolumeKeys.press(svc, key)
+                host.main.postDelayed({
+                    if (VolumeKeys.snapshot(am) == before) {
+                        Log.w("AirBridgeVolume", "volume key changed nothing; setting it directly")
+                        volumeDirect(am, direction, SystemClock.uptimeMillis())
+                    }
+                }, 250)
+            }, 250)
+            return
+        }
+        volumeDirect(am, direction, now)
+    }
+
+    /** 3.2's way: the volume panel, then the level set directly (dropped on some phones, see VolumeKeys). */
+    private fun volumeDirect(am: AudioManager, direction: Int, now: Long) {
         val apply = {
             if (direction == AudioManager.ADJUST_TOGGLE_MUTE) {
                 am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)

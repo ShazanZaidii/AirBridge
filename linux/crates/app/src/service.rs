@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA, caps::SCREENTIME_SINK];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::CALL_RING, caps::CALL_RING_PICK, caps::BATTERY_SINK, caps::CLIP_MEDIA, caps::SCREENTIME_SINK];
 
 /// For the front end.
 #[derive(Debug, Clone)]
@@ -40,6 +40,9 @@ pub enum Notice {
     ScreenTime(features::screentime::Board),
     /// AirWeb's state for the panel (`None` = not running).
     AirWeb(Option<crate::airweb::View>),
+    /// The panel's Pro mirroring setup (`None` = closed).
+    #[cfg(target_os = "linux")]
+    ProSetup(Option<crate::promirror::SetupView>),
     /// Connect by address didn't work.
     ConnectFailed { text: String },
     /// This computer has a new name.
@@ -80,6 +83,15 @@ pub enum Command {
     ScreenTimeLooking,
     /// Rename this computer.
     Rename { name: String },
+    /// A switch or the clipboard filters changed in Settings: everyone reads them again.
+    SettingsChanged,
+    /// Pro mirroring: the setup's steps, use it or not for a phone, forget it.
+    #[cfg(target_os = "linux")]
+    ProSetup(crate::promirror::Setup),
+    #[cfg(target_os = "linux")]
+    ProEnable { peer: String, on: bool },
+    #[cfg(target_os = "linux")]
+    ProForget { peer: String },
     /// Connect to a device by its address ("192.168.1.20" or "host:port").
     Connect { addr: String },
     /// Something done in the panel's notification list.
@@ -111,9 +123,19 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         // §8.8: files dragged across onto this screen arrive as a transfer.
         caps.push("drag_files".into());
     }
-    // §15: this computer's own screen time (X11 tells which app is in front).
+    // §15: this computer's own screen time (X11, or what the Wayland desktop tells: see platform::activity).
     if crate::screentime::can_track() {
         caps.push(caps::SCREENTIME_SOURCE.into());
+    }
+    // §13 as a source: this computer's own notifications (Settings › General).
+    #[cfg(target_os = "linux")]
+    if crate::deskshare::enabled() {
+        caps.push(caps::NOTIF_SOURCE.into());
+    }
+    // §8.10: "Mirror without asking" granted over Pro mirroring's adb link (when adb is here).
+    #[cfg(target_os = "linux")]
+    if crate::promirror::adb_path().is_some() {
+        caps.push("mirror_trust".into());
     }
     // §8.1: this computer's mouse can cross an edge to another device.
     if crate::control::can_lead() {
@@ -191,6 +213,18 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone(), files.clone()));
     let (to_notif, notif_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
+    #[cfg(target_os = "linux")]
+    let (to_pro, pro_rx) = mpsc::unbounded_channel();
+    #[cfg(target_os = "linux")]
+    tokio::spawn(crate::promirror::run_setup(sessions.clone(), notify.clone(), pro_rx));
+    // §13 as a source: this computer's own notifications on the devices that show them.
+    #[cfg(target_os = "linux")]
+    let (to_desk, desk_rx) = mpsc::unbounded_channel();
+    #[cfg(target_os = "linux")]
+    tokio::spawn(crate::deskshare::run(sessions.clone(), desk_rx));
+    // §14: this computer's battery to the computers that list batteries.
+    let (to_bat, bat_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::batteryshare::run(sessions.clone(), bat_rx));
     let (to_st, st_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
@@ -257,11 +291,25 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
                         let _ = to_st.send(crate::screentime::ToSt::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
                         peer_plats.lock().unwrap().insert(peer.id.clone(), peer.plat.clone());
+                        #[cfg(target_os = "linux")]
+                        crate::promirror::remember_ip(&peer.id, sessions.ip(&peer.id));
                         let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
+                        let _ = to_bat.send(crate::batteryshare::ToBat::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
+                        #[cfg(target_os = "linux")]
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
                     Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
+                    // §8.10: the phone asks for "Mirror without asking".
+                    #[cfg(target_os = "linux")]
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("mirror_trust") => {
+                        let (sessions, ip) = (sessions.clone(), sessions.ip(&peer));
+                        tokio::spawn(async move {
+                            let answer = crate::promirror::mirror_trust(&peer, ip, &msg).await;
+                            sessions.send(&peer, answer);
+                        });
+                    }
                     // §4: a paired device renamed itself.
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("name") => {
                         if let Some(name) = msg.get("name").and_then(|n| n.as_str()).map(str::trim).filter(|n| !n.is_empty()) {
@@ -275,6 +323,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
                         let plat = peer_plats.lock().unwrap().get(&peer).cloned().unwrap_or_default();
                         let _ = to_st.send(crate::screentime::ToSt::Message { peer, name, plat, msg });
+                    }
+                    // Commands from a device showing this computer's notifications (sink → source).
+                    #[cfg(target_os = "linux")]
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::deskshare::is_command) => {
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Message { peer, msg });
                     }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::notif::is_notif) => {
                         let _ = to_notif.send(crate::notif::ToNotif::Message { peer, msg });
@@ -314,6 +367,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
                         let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
+                        let _ = to_bat.send(crate::batteryshare::ToBat::Gone { peer: peer.clone() });
+                        #[cfg(target_os = "linux")]
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Gone { peer: peer.clone() });
                         let _ = to_st.send(crate::screentime::ToSt::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
@@ -343,6 +399,21 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Some(Command::Send { peer, msg }) => {
                         sessions.send(&peer, msg);
                     }
+                    #[cfg(target_os = "linux")]
+                    Some(Command::ProSetup(s)) => {
+                        let s = match s {
+                            crate::promirror::Setup::Begin { peer, name, .. } => {
+                                let ip = sessions.ip(&peer);
+                                crate::promirror::Setup::Begin { peer, name, ip }
+                            }
+                            other => other,
+                        };
+                        let _ = to_pro.send(s);
+                    }
+                    #[cfg(target_os = "linux")]
+                    Some(Command::ProEnable { peer, on }) => crate::promirror::set_enabled(&peer, on),
+                    #[cfg(target_os = "linux")]
+                    Some(Command::ProForget { peer }) => crate::promirror::forget(&peer),
                     Some(Command::Connect { addr }) => match split_addr(&addr) {
                         Some((h, p)) => dial(h, p, true),
                         None => notify(Notice::ConnectFailed { text: "That isn't an address (try 192.168.1.20)".into() }),
@@ -408,6 +479,14 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         }
                         airweb_short = None;
                         notify(Notice::AirWeb(None));
+                    }
+                    Some(Command::SettingsChanged) => {
+                        clip.reload();
+                        let _ = to_notif.send(crate::notif::ToNotif::Settings);
+                        #[cfg(target_os = "linux")]
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Settings);
+                        let _ = to_st.send(crate::screentime::ToSt::Settings);
+                        let _ = to_control.send(crate::control::ToControl::Settings);
                     }
                     Some(Command::ScreenTimeLooking) => {
                         let _ = to_st.send(crate::screentime::ToSt::Looking);

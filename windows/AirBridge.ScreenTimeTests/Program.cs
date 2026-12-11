@@ -81,5 +81,43 @@ board.Forget("Q");
 Check("a forgotten device's numbers go", !board.Devices.ContainsKey("Q"));
 Check("durations", ScreenTimeText.Duration(0) == "0 min" && ScreenTimeText.Duration(30) == "under a minute" && ScreenTimeText.Duration(2700) == "45 min" && ScreenTimeText.Duration(11520) == "3 h 12 min" && ScreenTimeText.Duration(7200) == "2 h");
 
+// Windows 11 widgets: AirBridge's widgets.json and the cards' data made from it.
+{
+    var wb = new ScreenTimeBoard();
+    var wnow = new DateTime(2026, 12, 11, 15, 0, 0);
+    string wd = ScreenTimeAccumulator.DayKey(wnow);
+    var wmsg = new System.Text.Json.Nodes.JsonObject
+    {
+        ["t"] = "screen_time", ["v"] = 1,
+        ["days"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+        {
+            ["day"] = wd, ["s"] = 5400,
+            ["apps"] = new System.Text.Json.Nodes.JsonArray(
+                new System.Text.Json.Nodes.JsonObject { ["id"] = "wa", ["name"] = "WhatsApp", ["s"] = 3000 },
+                new System.Text.Json.Nodes.JsonObject { ["id"] = "yt", ["name"] = "YouTube", ["s"] = 2400 }),
+        }),
+    };
+    bool merged = wb.Apply("P", "Pixel", "android", wmsg, DateTime.UtcNow);
+    var feed = AirBridge.Phone.WidgetData.Build(new[]
+    {
+        ("Pixel", "android", (BatteryLevel?)new BatteryLevel(87, true)),
+        ("Mac", "macos", (BatteryLevel?)new BatteryLevel(54, false)),
+        ("Desktop", "windows", (BatteryLevel?)null),
+    }, new BatteryLevel(72, false), wb, wnow);
+    var bat = AirBridge.Widgets.Templates.BatteriesData(feed);
+    var devs = bat["devices"]!.AsArray();
+    Check("widgets: a device without a battery isn't listed, this PC is last", merged && devs.Count == 3 && (string)devs[2]!["name"]! == "This PC");
+    Check("widgets: charging and kind", (string)devs[0]!["state"]! == "Charging" && (string)devs[1]!["state"]! == "Computer" && (int)devs[0]!["pct"]! == 87);
+    Check("widgets: batteries not empty", (bool)bat["empty"]! == false);
+    var st = AirBridge.Widgets.Templates.ScreenTimeData(feed);
+    Check("widgets: today's total and devices", (string)st["total"]! == "1 h 30 min" && (string)st["devices"]! == "On 1 device");
+    Check("widgets: most used app first", (string)st["apps"]![0]!["name"]! == "WhatsApp" && (string)st["apps"]![0]!["time"]! == "50 min");
+    var wnone = AirBridge.Widgets.Templates.ScreenTimeData(new System.Text.Json.Nodes.JsonObject());
+    var noBat = AirBridge.Widgets.Templates.BatteriesData(new System.Text.Json.Nodes.JsonObject());
+    Check("widgets: nothing yet shows the empty lines", (bool)wnone["empty"]! && (string)wnone["total"]! == "0m" && (bool)noBat["empty"]!);
+    Check("widgets: the card templates are JSON", System.Text.Json.Nodes.JsonNode.Parse(AirBridge.Widgets.Templates.Batteries) is System.Text.Json.Nodes.JsonObject
+        && System.Text.Json.Nodes.JsonNode.Parse(AirBridge.Widgets.Templates.ScreenTime) is System.Text.Json.Nodes.JsonObject);
+}
+
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

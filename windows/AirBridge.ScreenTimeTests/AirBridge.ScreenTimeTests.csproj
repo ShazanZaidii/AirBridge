@@ -11,5 +11,9 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<Compile Include="../AirBridge/Net/ScreenTimeCore.cs" Link="Shared/ScreenTimeCore.cs" />
+		<!-- the Windows 11 widgets' data (AirBridge side) and their cards (AirBridge.Widgets side) -->
+		<Compile Include="../AirBridge/Net/DeviceBatteryCore.cs" Link="Shared/DeviceBatteryCore.cs" />
+		<Compile Include="../AirBridge/Phone/WidgetData.cs" Link="Shared/WidgetData.cs" />
+		<Compile Include="../AirBridge.Widgets/Templates.cs" Link="Shared/Templates.cs" />
 	</ItemGroup>
 </Project>

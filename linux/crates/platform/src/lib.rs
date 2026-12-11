@@ -21,6 +21,10 @@ pub mod launcher;
 pub mod window;
 #[cfg(target_os = "linux")]
 pub mod wayland_keys;
+#[cfg(target_os = "linux")]
+pub mod wayland_activity;
+#[cfg(target_os = "linux")]
+pub mod notify_watch;
 pub mod clipboard;
 pub mod files;
 pub mod firewall;
@@ -30,6 +34,7 @@ pub mod xdnd;
 pub mod edges;
 pub mod glow;
 pub mod notify;
+pub mod power;
 #[cfg(target_os = "linux")]
 mod capture_portal;
 #[cfg(target_os = "linux")]

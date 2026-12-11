@@ -79,10 +79,30 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     let send = {
         let (c, p) = (commands.clone(), peer.to_string());
         move |m: Value| {
+            // A Pro mirroring session takes the window's input, acks and stop (§8.9); otherwise the phone app does.
+            #[cfg(target_os = "linux")]
+            if crate::promirror::input(&p, &m) {
+                return;
+            }
             let _ = c.send(Command::Send { peer: p.clone(), msg: m });
         }
     };
-    send(view::start(1920, 1200));
+    #[cfg(target_os = "linux")]
+    let pro = !computer && crate::promirror::wanted(peer);
+    #[cfg(not(target_os = "linux"))]
+    let pro = false;
+    if pro {
+        #[cfg(target_os = "linux")]
+        {
+            let (c, p) = (commands.clone(), peer.to_string());
+            crate::promirror::start(peer, name, crate::promirror::ip_of(peer), move || {
+                // adb couldn't reach the phone: normal mirroring instead.
+                let _ = c.send(Command::Send { peer: p, msg: view::start(1920, 1200) });
+            });
+        }
+    } else {
+        send(view::start(1920, 1200));
+    }
     spawn_decoder(win.as_weak(), rx, send.clone(), device.clone(), computer);
 
     let input = Rc::new(std::cell::RefCell::new(Input::new(plat, computer)));

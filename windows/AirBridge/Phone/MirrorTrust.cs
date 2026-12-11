@@ -106,13 +106,21 @@ namespace AirBridge.Phone
             return match.Count == 1 ? match[0].Serial : null;
         }
 
+        /// <summary>Set by the app: grant over Pro mirroring's adb link (peer, op, pkg); null answer = not set up for it.</summary>
+        public static Func<string, string, string, Task<JsonObject?>>? ProTrust;
+
         /// <summary>Session (network thread): a <c>mirror_trust</c> message.</summary>
         public static void Handle(string peerId, JsonObject m)
         {
             string? op = m["op"] is JsonValue ov && ov.TryGetValue(out string? o) ? o : null;
             string? pkg = m["pkg"] is JsonValue pv && pv.TryGetValue(out string? p) ? p : null;
             if (op is not ("grant" or "revoke") || pkg == null || !ValidPackage(pkg)) return;
-            Task.Run(() => Run(peerId, op, pkg, watch: true));
+            Task.Run(async () =>
+            {
+                // A phone set up for Pro mirroring is reached over Wireless debugging; otherwise USB debugging.
+                if (ProTrust != null && await ProTrust(peerId, op, pkg) is JsonObject answer) { PeerBus.Send(peerId, answer); return; }
+                Run(peerId, op, pkg, watch: true);
+            });
         }
 
         private static void Run(string peerId, string op, string pkg, bool watch)

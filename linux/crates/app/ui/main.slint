@@ -7,6 +7,7 @@ import { Ink, Backdrop, Pill, Switch } from "theme.slint";
 export { SetupWindow } from "setup.slint";
 export { ViewerWindow } from "viewer.slint";
 export { GhostWindow } from "ghost.slint";
+export { DesktopWidgetsWindow, WBattery, WApp } from "widgets.slint";
 
 export struct DeviceRow {
     id: string,
@@ -20,6 +21,8 @@ export struct DeviceRow {
     can-send: bool,
     /// "87%" or "87% · charging" when it sends its battery, else "".
     battery: string,
+    /// Pro mirroring: 0 not set up, 1 on, 2 set up but off.
+    pro: int,
 }
 
 /// A button of a phone notification.
@@ -34,6 +37,12 @@ export struct StApp {
     time: string,
     /// Its share of the most used app's time, 0…1.
     frac: float,
+}
+
+/// A clipboard filter: 0 starts with, 1 contains, 2 ends with.
+export struct ClipFilter {
+    kind: int,
+    keyword: string,
 }
 
 /// A file in AirWeb's pool.
@@ -143,6 +152,31 @@ component MenuItem inherits Rectangle {
 component MenuSeparator inherits Rectangle {
     height: 9px;
     Rectangle { y: 4px; height: 1px; x: 6px; width: parent.width - 12px; background: #ffffff1a; }
+}
+
+/// One of the tool buttons under the tiles (Displays, Clipboard, Screen Time), like the Mac's.
+component ToolPill inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked;
+    height: 28px;
+    horizontal-stretch: 1;
+    min-width: 60px;
+    preferred-width: 90px;
+    border-radius: 8px;
+    background: root.on ? #ffffff26 : tp.has-hover ? #ffffff1a : #ffffff0d;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checked: on;
+    accessible-action-default => { clicked(); }
+    tp := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 5px;
+        Image { source: root.icon; width: 13px; height: 13px; colorize: Ink.text; y: (parent.height - self.height) / 2; }
+        Text { text: root.label; color: Ink.text; font-size: 11.5px; vertical-alignment: center; }
+    }
 }
 
 /// A small text button inside a notification ("Reply", "Mark as read").
@@ -515,6 +549,46 @@ export component MainWindow inherits Window {
     in property <string> device-name;
     in-out property <bool> renaming: false;
     callback rename(string);
+    // Pro mirroring (§8.9): the setup in place.
+    in property <bool> pro-open;
+    in property <string> pro-name;
+    in property <string> pro-text;
+    in property <string> pro-error;
+    in property <bool> pro-need-code;
+    in property <bool> pro-busy;
+    in property <bool> pro-can-download;
+    in property <bool> pro-done;
+    callback pro-begin(string, string);
+    callback pro-code(string);
+    callback pro-download();
+    callback pro-cancel();
+    callback pro-enable(string, bool);
+    callback pro-forget(string);
+    in-out property <bool> displays-open: false;
+    in-out property <bool> clip-open: false;
+    in property <[ClipFilter]> clip-filters;
+    in-out property <int> clip-kind: 0;
+    callback clip-add(int, string);
+    callback clip-remove(int);
+    in-out property <bool> drop-dock: true;
+    in-out property <bool> tidy: true;
+    in-out property <bool> phone-notifs: true;
+    in-out property <bool> phone-calls: true;
+    in-out property <bool> share-notifs: true;
+    in-out property <bool> desktop-widgets;
+    /// Ring on this computer: 0 Smart, 1 Always, 2 Never.
+    in property <int> call-ring;
+    callback set-ring(int);
+    in-out property <bool> phone-sounds: true;
+    in-out property <bool> phone-battery: true;
+    in-out property <bool> track-screen-time: true;
+    /// A Settings switch by its settings.json name.
+    callback set-flag(string, bool);
+    // The drop dock: files dropped on this window are sent ("Send report.pdf to:" when it isn't clear to whom).
+    in property <bool> drop-hover;
+    in property <string> drop-label;
+    callback drop-send(string);
+    callback drop-cancel();
     // AirWeb (docs/airweb.md), in place.
     in-out property <bool> aw-open: false;
     in property <bool> aw-running;
@@ -598,6 +672,8 @@ export component MainWindow inherits Window {
     /// This computer's mouse can cross an edge (X11); on Wayland the Displays tab says why not.
     in property <bool> can-lead;
     in property <bool> wayland;
+    /// Settings › Screen Time: what this desktop lets AirBridge count.
+    in property <string> st-hint: "Count it and share it with your devices";
     /// 0 easy, 1 normal, 2 firm.
     in property <int> push;
     callback set-placement(string, int, int);
@@ -909,6 +985,59 @@ export component MainWindow inherits Window {
             if root.connect-error != "": Text { text: root.connect-error; color: Ink.secondary; font-size: 11px; wrap: word-wrap; }
         }
 
+        if root.drop-label != "": VerticalLayout {
+            spacing: 6px;
+            Text { text: "Send " + root.drop-label + " to:"; color: Ink.text; font-size: 12.5px; font-weight: 600; wrap: word-wrap; }
+            for d in root.devices: HorizontalLayout {
+                visible: d.connected && d.can-send;
+                height: self.visible ? 30px : 0px;
+                Pill { label: d.name; prominent: true; clicked => { root.drop-send(d.id); } }
+            }
+            HorizontalLayout { alignment: start; Pill { label: "Cancel"; clicked => { root.drop-cancel(); } } }
+        }
+
+        if root.pro-open: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                SectionHeader { text: "PRO MIRRORING · " + root.pro-name; horizontal-stretch: 1; vertical-alignment: center; }
+                Pill { label: root.pro-done ? "Done" : "Cancel"; clicked => { root.pro-cancel(); } }
+            }
+            if !root.pro-done && !root.pro-need-code: Text {
+                text: "Shows and controls the phone through its own Wireless debugging: no prompt each time, nothing shown on the phone. Set it up once.";
+                color: Ink.tertiary;
+                font-size: 10.5px;
+                wrap: word-wrap;
+            }
+            Text { text: root.pro-text; color: Ink.text; font-size: 12px; wrap: word-wrap; }
+            if root.pro-error != "": Text { text: root.pro-error; color: Ink.secondary; font-size: 11.5px; wrap: word-wrap; }
+            if root.pro-need-code && !root.pro-busy: HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    background: #ffffff14;
+                    border-width: 1px;
+                    border-color: #ffffff2e;
+                    code := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        color: Ink.text;
+                        font-size: 14px;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        input-type: number;
+                        accessible-label: "Wi-Fi pairing code";
+                        init => { self.focus(); }
+                        accepted => { root.pro-code(self.text); }
+                    }
+                    if code.text == "": Text { x: 8px; text: "6-digit code"; color: Ink.tertiary; font-size: 12px; vertical-alignment: center; height: 100%; }
+                }
+                Pill { label: "Pair"; prominent: true; clicked => { root.pro-code(code.text); } }
+            }
+            if root.pro-can-download && !root.pro-busy: HorizontalLayout { alignment: start; Pill { label: "Download platform-tools"; clicked => { root.pro-download(); } } }
+        }
+
         // The things people do most, one click each.
         VerticalLayout {
             spacing: 8px;
@@ -931,6 +1060,218 @@ export component MainWindow inherits Window {
             }
         }
 
+        // Like the Mac's tool buttons: where devices sit, what the clipboard keeps to itself, screen time. Each opens in place.
+        HorizontalLayout {
+            spacing: 6px;
+            ToolPill { icon: @image-url("../assets/displays.svg"); label: "Displays"; on: root.displays-open; clicked => { root.displays-open = !root.displays-open; if (root.displays-open) { root.open-settings(); } } }
+            ToolPill { icon: @image-url("../assets/filter.svg"); label: "Clipboard"; on: root.clip-open; clicked => { root.clip-open = !root.clip-open; if (root.clip-open) { root.open-settings(); } } }
+            ToolPill { icon: @image-url("../assets/hourglass.svg"); label: "Screen Time"; on: root.st-open; clicked => { root.st-open = !root.st-open; if (root.st-open) { root.st-opened(); } } }
+        }
+        if root.displays-open: VerticalLayout {
+            padding-top: 4px;
+            spacing: 8px;
+            if !root.can-lead: Text {
+                text: "No display here, so the pointer can't cross onto another device.";
+                color: Ink.secondary;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            Arrangement { rows: root.placements; size-label: root.screen-label; }
+            if root.placements.length == 0: Text {
+                text: "Connect a Mac, PC or phone and it appears here, on a free side edge.";
+                color: Ink.secondary;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            for p in root.placements: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 3.5px;
+                        background: p.online ? Ink.text : #ffffff33;
+                    }
+                    Text { text: p.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: p.online ? "" : "Offline"; color: Ink.secondary; font-size: 10.5px; }
+                }
+                Segmented {
+                    label: "Edge for " + p.name;
+                    titles: ["Off", "Left", "Right", "Top", "Bottom"];
+                    selected: p.edge;
+                    picked(i) => { root.set-placement(p.id, i, p.span); }
+                }
+                if p.edge != 0: Segmented {
+                    label: "Part of the edge for " + p.name;
+                    titles: p.edge <= 2 ? ["Whole", "Middle", "Top half", "Bottom half"] : ["Whole", "Middle", "Left half", "Right half"];
+                    selected: p.span;
+                    picked(i) => { root.set-placement(p.id, p.edge, i); }
+                }
+            }
+            Rectangle { height: 1px; background: Ink.hairline; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: "Push-through"; color: Ink.text; font-size: 12px; vertical-alignment: center; }
+                Segmented {
+                    label: "Push-through";
+                    horizontal-stretch: 1;
+                    titles: ["Easy", "Normal", "Firm"];
+                    selected: root.push;
+                    picked(i) => { root.set-push(i); }
+                }
+            }
+            if root.wayland: Text {
+                text: "On Wayland the desktop lends AirBridge the pointer at these edges (GNOME 45 or later, KDE Plasma 6.1 or later). It may ask you once to allow it.";
+                color: Ink.secondary;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Resting the pointer on an edge never crosses. Keep pushing outward and it moves onto that device. Come back the same way, or press Ctrl+Alt+Super+Esc (or Esc three times).";
+                color: Ink.secondary;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+        // Clipboard filters: copied text that matches one stays on this computer.
+        if root.clip-open: VerticalLayout {
+            spacing: 6px;
+            SectionHeader { text: "CLIPBOARD FILTERS"; }
+            Text { text: "Copied text that matches a filter isn't shared with your other devices (passwords, codes, anything private)."; color: Ink.secondary; font-size: 11px; wrap: word-wrap; }
+            for f[i] in root.clip-filters: HorizontalLayout {
+                spacing: 8px;
+                Text { text: f.kind == 0 ? "Starts with" : f.kind == 1 ? "Contains" : "Ends with"; color: Ink.secondary; font-size: 11.5px; vertical-alignment: center; }
+                Text { text: "\"" + f.keyword + "\""; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                Rectangle {
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: del.has-hover ? #ffffff26 : transparent;
+                    accessible-role: button;
+                    accessible-label: "Remove the filter " + f.keyword;
+                    accessible-action-default => { root.clip-remove(i); }
+                    del := TouchArea { clicked => { root.clip-remove(i); } }
+                    Image { source: @image-url("../assets/close.svg"); width: 10px; height: 10px; colorize: Ink.secondary; }
+                }
+            }
+            if root.clip-filters.length == 0: Text { text: "No filters: everything you copy is shared."; color: Ink.tertiary; font-size: 11px; }
+            Segmented {
+                label: "Filter kind";
+                titles: ["Starts with", "Contains", "Ends with"];
+                selected: root.clip-kind;
+                picked(i) => { root.clip-kind = i; }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 26px;
+                    border-radius: 6px;
+                    background: #ffffff14;
+                    border-width: 1px;
+                    border-color: #ffffff2e;
+                    kw := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        color: Ink.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accessible-label: "Filter text";
+                        accepted => { if (self.text != "") { root.clip-add(root.clip-kind, self.text); self.text = ""; } }
+                    }
+                    if kw.text == "": Text { x: 8px; text: "Text to keep private"; color: Ink.tertiary; font-size: 12px; vertical-alignment: center; height: 100%; }
+                }
+                Pill { label: "Add"; clicked => { if (kw.text != "") { root.clip-add(root.clip-kind, kw.text); kw.text = ""; } } }
+            }
+        }
+        if root.st-open: VerticalLayout {
+            padding: 6px;
+            padding-top: 4px;
+            spacing: 10px;
+            if root.st-devices.length > 1: Segmented {
+                label: "Device";
+                titles: root.st-devices;
+                selected: root.st-device;
+                picked(i) => { root.st-pick(i); }
+            }
+            if root.st-devices.length == 0: Text {
+                text: "No screen time yet. Turn on Screen Time in AirBridge on your phone, and this computer counts its own on X11.";
+                color: Ink.secondary;
+                font-size: 11.5px;
+                wrap: word-wrap;
+            }
+            if root.st-devices.length > 0: HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: back.has-hover && root.st-can-back ? #ffffff1a : transparent;
+                    opacity: root.st-can-back ? 1 : 0.3;
+                    accessible-role: button;
+                    accessible-label: "Day before";
+                    accessible-action-default => { if (root.st-can-back) { root.st-step(1); } }
+                    back := TouchArea { enabled: root.st-can-back; clicked => { root.st-step(1); } }
+                    Image { source: @image-url("../assets/back.svg"); width: 12px; height: 12px; colorize: Ink.text; }
+                }
+                Text { text: root.st-day-label; color: Ink.text; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: fwd.has-hover && root.st-can-forward ? #ffffff1a : transparent;
+                    opacity: root.st-can-forward ? 1 : 0.3;
+                    accessible-role: button;
+                    accessible-label: "Day after";
+                    accessible-action-default => { if (root.st-can-forward) { root.st-step(-1); } }
+                    fwd := TouchArea { enabled: root.st-can-forward; clicked => { root.st-step(-1); } }
+                    Image { source: @image-url("../assets/chevron.svg"); width: 12px; height: 12px; colorize: Ink.text; }
+                }
+            }
+            if root.st-devices.length > 0: VerticalLayout {
+                spacing: 2px;
+                Text { text: root.st-total; color: Ink.text; font-size: 22px; font-weight: 600; }
+                if root.st-extra != "": Text { text: root.st-extra; color: Ink.secondary; font-size: 11px; }
+            }
+            // The day by hour: 24 bars, midnight to midnight.
+            if root.st-devices.length > 0: Rectangle {
+                height: 56px;
+                accessible-role: image;
+                accessible-label: "Use by hour";
+                HorizontalLayout {
+                    spacing: 2px;
+                    for h[i] in root.st-hours: Rectangle {
+                        Rectangle {
+                            y: parent.height - self.height;
+                            height: max(2px, h * 46px);
+                            border-radius: 2px;
+                            background: h > 0 ? #ffffffcc : #ffffff1a;
+                        }
+                    }
+                }
+            }
+            if root.st-devices.length > 0: HorizontalLayout {
+                Text { text: "12 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                Text { text: "6 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                Text { text: "12 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+                Text { text: "6 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
+            }
+            for a in root.st-apps: VerticalLayout {
+                spacing: 3px;
+                HorizontalLayout {
+                    Text { text: a.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: a.time; color: Ink.secondary; font-size: 11.5px; }
+                }
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #ffffff14;
+                    Rectangle { x: 0; width: parent.width * a.frac; height: parent.height; border-radius: 2px; background: #ffffffb3; }
+                }
+            }
+        }
         // AirWeb, in place: a link any browser on this network opens to swap files, no app needed.
         if root.aw-open: VerticalLayout {
             spacing: 8px;
@@ -1011,7 +1352,7 @@ export component MainWindow inherits Window {
             }
             Flickable {
                 height: min(notif-list.preferred-height, 380px);
-                viewport-height: notif-list.preferred-height;
+                content-height: notif-list.preferred-height;
                 notif-list := VerticalLayout {
                     spacing: 6px;
                     for n in root.notifs: NotifLine {
@@ -1034,102 +1375,6 @@ export component MainWindow inherits Window {
         VerticalLayout {
             spacing: 0px;
             MenuRow {
-                icon: @image-url("../assets/hourglass.svg");
-                label: "Screen Time";
-                chevron: true;
-                expanded: root.st-open;
-                clicked => {
-                    root.st-open = !root.st-open;
-                    if (root.st-open) { root.st-opened(); }
-                }
-            }
-            if root.st-open: VerticalLayout {
-                padding: 6px;
-                padding-top: 4px;
-                spacing: 10px;
-                if root.st-devices.length > 1: Segmented {
-                    label: "Device";
-                    titles: root.st-devices;
-                    selected: root.st-device;
-                    picked(i) => { root.st-pick(i); }
-                }
-                if root.st-devices.length == 0: Text {
-                    text: "No screen time yet. Turn on Screen Time in AirBridge on your phone, and this computer counts its own on X11.";
-                    color: Ink.secondary;
-                    font-size: 11.5px;
-                    wrap: word-wrap;
-                }
-                if root.st-devices.length > 0: HorizontalLayout {
-                    spacing: 6px;
-                    Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 6px;
-                        background: back.has-hover && root.st-can-back ? #ffffff1a : transparent;
-                        opacity: root.st-can-back ? 1 : 0.3;
-                        accessible-role: button;
-                        accessible-label: "Day before";
-                        accessible-action-default => { if (root.st-can-back) { root.st-step(1); } }
-                        back := TouchArea { enabled: root.st-can-back; clicked => { root.st-step(1); } }
-                        Image { source: @image-url("../assets/back.svg"); width: 12px; height: 12px; colorize: Ink.text; }
-                    }
-                    Text { text: root.st-day-label; color: Ink.text; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
-                    Rectangle {
-                        width: 24px;
-                        height: 24px;
-                        border-radius: 6px;
-                        background: fwd.has-hover && root.st-can-forward ? #ffffff1a : transparent;
-                        opacity: root.st-can-forward ? 1 : 0.3;
-                        accessible-role: button;
-                        accessible-label: "Day after";
-                        accessible-action-default => { if (root.st-can-forward) { root.st-step(-1); } }
-                        fwd := TouchArea { enabled: root.st-can-forward; clicked => { root.st-step(-1); } }
-                        Image { source: @image-url("../assets/chevron.svg"); width: 12px; height: 12px; colorize: Ink.text; }
-                    }
-                }
-                if root.st-devices.length > 0: VerticalLayout {
-                    spacing: 2px;
-                    Text { text: root.st-total; color: Ink.text; font-size: 22px; font-weight: 600; }
-                    if root.st-extra != "": Text { text: root.st-extra; color: Ink.secondary; font-size: 11px; }
-                }
-                // The day by hour: 24 bars, midnight to midnight.
-                if root.st-devices.length > 0: Rectangle {
-                    height: 56px;
-                    accessible-role: image;
-                    accessible-label: "Use by hour";
-                    HorizontalLayout {
-                        spacing: 2px;
-                        for h[i] in root.st-hours: Rectangle {
-                            Rectangle {
-                                y: parent.height - self.height;
-                                height: max(2px, h * 46px);
-                                border-radius: 2px;
-                                background: h > 0 ? #ffffffcc : #ffffff1a;
-                            }
-                        }
-                    }
-                }
-                if root.st-devices.length > 0: HorizontalLayout {
-                    Text { text: "12 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
-                    Text { text: "6 AM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
-                    Text { text: "12 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
-                    Text { text: "6 PM"; color: Ink.tertiary; font-size: 9.5px; horizontal-stretch: 1; }
-                }
-                for a in root.st-apps: VerticalLayout {
-                    spacing: 3px;
-                    HorizontalLayout {
-                        Text { text: a.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
-                        Text { text: a.time; color: Ink.secondary; font-size: 11.5px; }
-                    }
-                    Rectangle {
-                        height: 4px;
-                        border-radius: 2px;
-                        background: #ffffff14;
-                        Rectangle { x: 0; width: parent.width * a.frac; height: parent.height; border-radius: 2px; background: #ffffffb3; }
-                    }
-                }
-            }
-            MenuRow {
                 icon: @image-url("../assets/gear-line.svg");
                 label: "Settings";
                 chevron: true;
@@ -1145,13 +1390,31 @@ export component MainWindow inherits Window {
                 padding-top: 6px;
                 padding-bottom: 6px;
                 spacing: 4px;
-                Tabs { titles: ["General", "Computers", "Displays"]; selected <=> root.settings-tab; }
+                Tabs { titles: ["General", "Computers", "Phone", "Screen Time"]; selected <=> root.settings-tab; }
                 if root.settings-tab == 0: VerticalLayout {
                     SettingRow {
                         title: "Start when you log in";
                         hint: "AirBridge runs in the background so your devices stay connected";
                         checked <=> root.autostart;
                         toggled(on) => { root.set-autostart(on); }
+                    }
+                    SettingRow {
+                        title: "Drop dock";
+                        hint: "Start dragging files and AirBridge comes out to drop them on";
+                        checked <=> root.drop-dock;
+                        toggled(on) => { root.set-flag("drop_dock", on); }
+                    }
+                    SettingRow {
+                        title: "Tidy up finished transfers";
+                        hint: "Hide them 5 seconds after they finish";
+                        checked <=> root.tidy;
+                        toggled(on) => { root.set-flag("tidy", on); }
+                    }
+                    SettingRow {
+                        title: "Desktop widgets";
+                        hint: "Batteries and Screen Time on the desktop, under your windows";
+                        checked <=> root.desktop-widgets;
+                        toggled(on) => { root.set-flag("desktop_widgets", on); }
                     }
                     if root.setup-needed: MenuRow { label: "Set Up AirBridge…"; clicked => { root.open-setup(); } }
                 }
@@ -1170,71 +1433,36 @@ export component MainWindow inherits Window {
                     }
                 }
                 if root.settings-tab == 2: VerticalLayout {
-                    padding-top: 4px;
-                    spacing: 8px;
-                    if !root.can-lead: Text {
-                        text: "No display here, so the pointer can't cross onto another device.";
-                        color: Ink.secondary;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    Arrangement { rows: root.placements; size-label: root.screen-label; }
-                    if root.placements.length == 0: Text {
-                        text: "Connect a Mac, PC or phone and it appears here, on a free side edge.";
-                        color: Ink.secondary;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    for p in root.placements: VerticalLayout {
-                        spacing: 4px;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Rectangle {
-                                width: 7px;
-                                height: 7px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 3.5px;
-                                background: p.online ? Ink.text : #ffffff33;
-                            }
-                            Text { text: p.name; color: Ink.text; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
-                            Text { text: p.online ? "" : "Offline"; color: Ink.secondary; font-size: 10.5px; }
-                        }
+                    SettingRow { title: "Phone notifications"; hint: "Show them on this computer"; checked <=> root.phone-notifs; toggled(on) => { root.set-flag("phone_notifs", on); } }
+                    SettingRow { title: "This computer's notifications"; hint: "Show them on your other computers too"; checked <=> root.share-notifs; toggled(on) => { root.set-flag("share_notifs", on); } }
+                    SettingRow { title: "Phone calls"; hint: "See and answer calls here"; checked <=> root.phone-calls; toggled(on) => { root.set-flag("phone_calls", on); } }
+                    if root.phone-calls: VerticalLayout {
+                        padding: 8px;
+                        padding-top: 2px;
+                        spacing: 6px;
+                        Text { text: "Ring on this computer"; color: Ink.text; font-size: 12.5px; }
                         Segmented {
-                            label: "Edge for " + p.name;
-                            titles: ["Off", "Left", "Right", "Top", "Bottom"];
-                            selected: p.edge;
-                            picked(i) => { root.set-placement(p.id, i, p.span); }
+                            label: "Ring on this computer";
+                            titles: ["Smart", "Always", "Never"];
+                            selected: root.call-ring;
+                            picked(i) => { root.set-ring(i); }
                         }
-                        if p.edge != 0: Segmented {
-                            label: "Part of the edge for " + p.name;
-                            titles: p.edge <= 2 ? ["Whole", "Middle", "Top half", "Bottom half"] : ["Whole", "Middle", "Left half", "Right half"];
-                            selected: p.span;
-                            picked(i) => { root.set-placement(p.id, p.edge, i); }
-                        }
-                    }
-                    Rectangle { height: 1px; background: Ink.hairline; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text { text: "Push-through"; color: Ink.text; font-size: 12px; vertical-alignment: center; }
-                        Segmented {
-                            label: "Push-through";
-                            horizontal-stretch: 1;
-                            titles: ["Easy", "Normal", "Firm"];
-                            selected: root.push;
-                            picked(i) => { root.set-push(i); }
+                        Text {
+                            text: root.call-ring == 0 ? "Rings when you're at this computer, not while you're using the phone. Only one computer rings." : root.call-ring == 1 ? "Rings for every call (the phone keeps quiet)." : "Calls show here without ringing.";
+                            color: Ink.secondary;
+                            font-size: 11px;
+                            wrap: word-wrap;
                         }
                     }
-                    if root.wayland: Text {
-                        text: "On Wayland the desktop lends AirBridge the pointer at these edges (GNOME 45 or later, KDE Plasma 6.1 or later). It may ask you once to allow it.";
-                        color: Ink.secondary;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        text: "Resting the pointer on an edge never crosses. Keep pushing outward and it moves onto that device. Come back the same way, or press Ctrl+Alt+Super+Esc (or Esc three times).";
-                        color: Ink.secondary;
-                        font-size: 11px;
-                        wrap: word-wrap;
+                    SettingRow { title: "Sounds"; hint: "Play a sound for phone notifications"; checked <=> root.phone-sounds; toggled(on) => { root.set-flag("phone_sounds", on); } }
+                    SettingRow { title: "Phone battery"; hint: "Show it beside the phone"; checked <=> root.phone-battery; toggled(on) => { root.set-flag("phone_battery", on); } }
+                }
+                if root.settings-tab == 3: VerticalLayout {
+                    SettingRow {
+                        title: "This computer's screen time";
+                        hint: root.st-hint;
+                        checked <=> root.track-screen-time;
+                        toggled(on) => { root.set-flag("track_screen_time", on); }
                     }
                 }
             }
@@ -1264,9 +1492,22 @@ export component MainWindow inherits Window {
             if root.menu-device.can-show && root.menu-device.connected: MenuItem { label: "Show Screen"; clicked => { root.menu-id = ""; root.show-screen(root.menu-device.id); } }
             if root.menu-device.can-send && root.menu-device.connected: MenuItem { label: "Send Files…"; clicked => { root.menu-id = ""; root.send-files(root.menu-device.id); } }
             if root.menu-device.connected && (root.menu-device.can-show || root.menu-device.can-send): MenuSeparator { }
+            if root.menu-device.plat == "android" && root.menu-device.connected && root.menu-device.pro == 0: MenuItem { label: "Set Up Pro Mirroring…"; clicked => { root.menu-id = ""; root.pro-begin(root.menu-device.id, root.menu-device.name); } }
+            if root.menu-device.plat == "android" && root.menu-device.pro != 0: MenuItem { label: root.menu-device.pro == 1 ? "Pro Mirroring: On" : "Pro Mirroring: Off"; clicked => { root.menu-id = ""; root.pro-enable(root.menu-device.id, root.menu-device.pro != 1); } }
+            if root.menu-device.plat == "android" && root.menu-device.pro != 0: MenuItem { label: "Forget Pro Mirroring"; clicked => { root.menu-id = ""; root.pro-forget(root.menu-device.id); } }
+            if root.menu-device.plat == "android" && (root.menu-device.connected || root.menu-device.pro != 0): MenuSeparator { }
             if root.menu-device.connected: MenuItem { label: "Disconnect"; clicked => { root.menu-id = ""; root.disconnect(root.menu-device.id); } }
             if root.menu-device.connected: MenuSeparator { }
             MenuItem { label: "Forget Device"; danger: true; clicked => { root.menu-id = ""; root.forget(root.menu-device.id); } }
         }
+    }
+
+    // Files dragged over the window (the drop dock).
+    if root.drop-hover: Rectangle {
+        background: #000000a8;
+        border-radius: 12px;
+        border-width: 2px;
+        border-color: #ffffff59;
+        Text { text: "Drop to send to your devices"; color: Ink.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
     }
 }
