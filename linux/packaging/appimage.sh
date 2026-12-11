@@ -3,6 +3,7 @@
 #   CARGO_TARGET_DIR=... packaging/appimage.sh [out-dir]
 # The AppImage carries the program and the few libraries a desktop may lack; glibc, the graphics stack, PipeWire,
 # D-Bus and the X11/Wayland client libraries come from the system (they must match its services).
+# Needs curl and file (appimagetool uses it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ARCH=$(uname -m)
