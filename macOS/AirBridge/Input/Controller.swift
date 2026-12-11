@@ -618,6 +618,9 @@ nonisolated final class Controller: @unchecked Sendable {
         // never a moment with no cursor anywhere. It is hidden in remoteAck.
         PeerBus.shared.send(to: peer, ["t": "ctl_enter", "edge": edge.opposite.rawValue, "rel": Msg.round(rel, 10000)])
         PeerBus.shared.send(to: peer, ["t": "key_state", "caps": capsOn])
+        // §16: if we just crossed onto a locked device, offer Touch ID straight away - no menu, just tap the sensor.
+        let crossedName = peerName(peer)
+        DispatchQueue.main.async { PhoneUnlocker.shared.offerOnCross(peerId: peer, name: crossedName) }
         if case let .carrying(id, _) = carry.phase {
             // §8.8: the held button stays local (never forwarded); the target shows a ghost instead.
             carryURLs = files

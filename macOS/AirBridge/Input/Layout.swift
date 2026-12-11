@@ -209,7 +209,7 @@ nonisolated struct DisplayGeometry: Sendable {
         return Double(max(0, min(1, (along - lo) / max(1, len))))
     }
 
-    /// True if `p` (on display `r`) sits on the outer `edge` of the desktop — no display beyond it.
+    /// True if `p` (on display `r`) sits on the outer `edge` of the desktop - no display beyond it.
     func isOuter(_ p: CGPoint, of r: CGRect, _ edge: ScreenEdge) -> Bool {
         switch edge {
         case .left: return p.x <= r.minX + 0.5 && !contains(CGPoint(x: r.minX - 2, y: p.y))

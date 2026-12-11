@@ -103,14 +103,46 @@ nonisolated final class MacNotifSource: @unchecked Sendable {
                     }
                 }
             case "notif_dismiss":
-                send(peer, Self.result(key, "dismiss", false, "failed"))
+                // A notification Notification Center is drawing (banner, alert, open list) is closed like a click on
+                // its X. One already tucked away in the list can't be reached; the device just stops showing it.
+                guard let item = current[key] else { send(peer, Self.result(key, "dismiss", false, "gone")); return }
+                Self.axQueue.async {
+                    let ok = NotificationCenterAX.dismiss(title: item.title, body: Self.bodyLine(item.text))
+                    self.queue.async {
+                        if ok { self.forget(key) }
+                        self.send(peer, Self.result(key, "dismiss", ok, "not_shown"))
+                    }
+                }
             case "notif_reply":
-                send(peer, Self.result(key, "reply", false, "no_reply"))
+                // Reply the way a person does: the banner's Reply, the text, Send (Messages, WhatsApp, Slack…).
+                guard let item = current[key] else { send(peer, Self.result(key, "reply", false, "gone")); return }
+                let text = String((msg["text"] as? String ?? "").prefix(4000))
+                guard !text.isEmpty else { send(peer, Self.result(key, "reply", false, "failed")); return }
+                Self.axQueue.async {
+                    let ok = NotificationCenterAX.reply(title: item.title, body: Self.bodyLine(item.text), text: text)
+                    self.queue.async { self.send(peer, Self.result(key, "reply", ok, "not_shown")) }
+                }
             case "notif_action":
                 send(peer, Self.result(key, "action", false, "no_action"))
             default: break
             }
         }
+    }
+
+    /// Pressing buttons in Notification Center waits for it to redraw: never on the main thread or the reading queue.
+    static let axQueue = DispatchQueue(label: "com.shazan.airbridge.mac-notifs.ax")
+
+    static func bodyLine(_ s: String) -> String { String(s.split(separator: "\n").last ?? "") }
+
+    /// Apps whose banners offer Reply; the device shows a reply box for these.
+    static let replyApps: Set<String> = ["com.apple.MobileSMS", "net.whatsapp.WhatsApp", "desktop.WhatsApp", "ru.keepcoder.Telegram",
+                                         "com.tinyspeck.slackmacgap", "com.hnc.Discord", "org.whispersystems.signal-desktop"]
+
+    /// Closed from another device: stop listing it there (queue).
+    private func forget(_ key: String) {
+        guard current.removeValue(forKey: key) != nil else { return }
+        order.removeAll { $0 == key }
+        for p in sinks where !unsubscribed.contains(p) { send(p, ["t": "notif_remove", "key": key]) }
     }
 
     // MARK: Reading (queue)
@@ -175,7 +207,7 @@ nonisolated final class MacNotifSource: @unchecked Sendable {
 
     private func post(_ i: Item, alert: Bool) -> [String: Any] {
         ["t": "notif_post", "key": i.key, "pkg": i.pkg, "app": appName(i.pkg), "title": String(i.title.prefix(200)),
-         "text": String(i.text.prefix(2000)), "ts": i.ts, "cat": "other", "reply": false, "alert": alert]
+         "text": String(i.text.prefix(2000)), "ts": i.ts, "cat": "other", "reply": Self.replyApps.contains(i.pkg), "alert": alert]
     }
 
     private func appName(_ bundle: String) -> String {

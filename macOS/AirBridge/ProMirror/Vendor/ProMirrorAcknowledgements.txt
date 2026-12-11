@@ -1,4 +1,4 @@
-AirBridge Pro mirroring — third-party software
+AirBridge Pro mirroring - third-party software
 =============================================
 
 Pro mirroring uses two unmodified third-party programs, bundled in this app's Resources folder.
