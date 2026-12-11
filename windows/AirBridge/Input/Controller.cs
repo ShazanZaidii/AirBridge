@@ -9,10 +9,10 @@ namespace AirBridge.Input
     /// PC → remote target ("universal control" controller side, §8.1–8.3).
     ///
     /// Threads:
-    ///  * hook thread — owns both low-level hooks and a bare message loop. Callbacks only read the struct, update
+    ///  * hook thread - owns both low-level hooks and a bare message loop. Callbacks only read the struct, update
     ///    small arrays, maybe SetCursorPos once on entry, and enqueue. Commands from other threads are posted to it,
     ///    so all routing state is single-threaded.
-    ///  * sender thread — coalesces moves (≤120/s), maps keys (HID, ToUnicodeEx), hides/restores the cursor,
+    ///  * sender thread - coalesces moves (≤120/s), maps keys (HID, ToUnicodeEx), hides/restores the cursor,
     ///    synthesises local key-ups, calls PeerBus, watches for a lost hook, polls caps lock.
     ///
     /// Recall hotkey while controlling: Ctrl+Alt+Esc (tracked from physical events inside the hook).

@@ -167,11 +167,11 @@ namespace AirBridge.Net
             if (s.Terminal) return false;
             if (s.FailReason is "unpaired" or "bad_mac")
             {
-                // §3.2: the host no longer knows us — forget the key and ask the user to pair again.
+                // §3.2: the host no longer knows us - forget the key and ask the user to pair again.
                 _svc.ForgetLocally(loop.PeerId, $"{s.PeerName} no longer recognises this PC. Pair again from the tray.");
                 return false;
             }
-            // §3.4 pause after bye replaced — except when the replacement is a link upgrade (§10.1): that session must be
+            // §3.4 pause after bye replaced - except when the replacement is a link upgrade (§10.1): that session must be
             // redialled when the link ends. LinkManager also clears the pause on teardown (PeerService.ResumeDialing).
             if (s.ByeReason == "replaced" && !_svc.Links.SuppressReplacedPause(loop.PeerId)) loop.Suspended = true;
             return true;

@@ -201,7 +201,7 @@ namespace AirBridge.Net.Link
         }
 
         /// <summary>Client dial loop: the "do not redial after bye replaced" pause does not apply while a link for this peer is
-        /// active (§10.1 exception) — the replaced LAN session must come back when the link ends.</summary>
+        /// active (§10.1 exception) - the replaced LAN session must come back when the link ends.</summary>
         public bool SuppressReplacedPause(string peerId)
         {
             lock (_gate) return _links.ContainsKey(peerId);
@@ -334,7 +334,7 @@ namespace AirBridge.Net.Link
                     else if (l.Phase != LinkPhase.Closing) Fail(l, LinkWire.Reason.User, send: false, fromPeer: true);
                     return;
                 case "link_offer":
-                    // A phone-hosted group (wfd_go, T2): Windows would join as a Wi-Fi client — not part of phase A0.
+                    // A phone-hosted group (wfd_go, T2): Windows would join as a Wi-Fi client - not part of phase A0.
                     s.EnqueueJson(LinkWire.Fail(lid, LinkWire.Reason.JoinFailed));
                     LinkLog.Ev(lid, "fail", ("peer", LinkWire.Id8(peerId)), ("reason", LinkWire.Reason.JoinFailed),
                                ("why", $"offer type {LinkWire.Str(o, "type")} not supported"));

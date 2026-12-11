@@ -105,6 +105,8 @@ namespace AirBridge
                 _ => "Smart",
             };
             RingRow.Visibility = Phone.PhoneSettings.ShowCalls ? Visibility.Visible : Visibility.Collapsed;
+            TalkSwitch.IsChecked = Phone.PhoneSettings.TalkHere;
+            TalkRow.Visibility = Phone.PhoneSettings.ShowCalls && Phone.CallAudio.Supported ? Visibility.Visible : Visibility.Collapsed;
             StartupRow.Visibility = Startup.Supported ? Visibility.Visible : Visibility.Collapsed;
             if (Startup.Supported) StartupSwitch.IsChecked = Startup.Enabled;
             GlassRow.Visibility = UiKit.GlassSupported ? Visibility.Visible : Visibility.Collapsed;
@@ -536,6 +538,11 @@ namespace AirBridge
         {
             Phone.PhoneSettings.ShowNotifs = !Phone.PhoneSettings.ShowNotifs;
             Refresh();
+        }
+
+        private void ToggleTalkHere_Click(object sender, RoutedEventArgs e)
+        {
+            Phone.PhoneSettings.TalkHere = TalkSwitch.IsChecked == true;
         }
 
         private void TogglePhoneCalls_Click(object sender, RoutedEventArgs e)

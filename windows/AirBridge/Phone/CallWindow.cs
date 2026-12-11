@@ -289,7 +289,7 @@ namespace AirBridge.Phone
             void Item(string header, bool enabled, Action a) { var i = new MenuItem { Header = header, IsEnabled = enabled }; i.Click += (_, _) => a(); m.Items.Add(i); }
             if (c.State == PhoneCallState.Ringing)
             {
-                Item("Answer", c.Can.Contains("answer"), () => PhoneNotifHub.CallAction(_call, "answer"));
+                Item("Answer", c.Can.Contains("answer"), () => PhoneNotifHub.AnswerHere(_call));
                 Item("Decline", c.Can.Contains("decline"), () => PhoneNotifHub.CallAction(_call, "decline"));
             }
             else Item(c.Muted ? "Unmute" : "Mute", c.Can.Contains("mute"), () => PhoneNotifHub.CallAction(_call, _call.Muted ? "unmute" : "mute"));
@@ -320,7 +320,7 @@ namespace AirBridge.Phone
             if (c.State == PhoneCallState.Ringing)
             {
                 _buttons.Children.Add(Round("", "Decline", Red, c.Can.Contains("decline"), () => PhoneNotifHub.CallAction(_call, "decline")));
-                _buttons.Children.Add(Round("", "Accept", Green, c.Can.Contains("answer"), () => PhoneNotifHub.CallAction(_call, "answer")));
+                _buttons.Children.Add(Round("", "Accept", Green, c.Can.Contains("answer"), () => PhoneNotifHub.AnswerHere(_call)));
             }
             else
             {
@@ -417,7 +417,7 @@ namespace AirBridge.Phone
 
         /// <summary>
         /// "Audio": a menu of the phone's routes (earpiece as the phone's name, speaker, wired and Bluetooth headsets by
-        /// name) with a check on the one in use, like the Mac's. The PC itself isn't offered: no hands-free link here.
+        /// name) with a check on the one in use, like the Mac's, plus "This PC" (§13.4 hands-free) where it can carry calls.
         /// </summary>
         private Button AudioButton(IReadOnlyList<PhoneRoute> routes)
         {
@@ -438,6 +438,17 @@ namespace AirBridge.Phone
                     var dev = r.Id;
                     item.Click += (_, _) => PhoneNotifHub.CallRoute(_call, dev);
                     menu.Items.Add(item);
+                }
+                if (CallAudio.Supported)
+                {
+                    var pc = _call.Routes.FirstOrDefault(r => r.Computer);
+                    var here = new MenuItem
+                    {
+                        Header = "This PC", IsChecked = pc != null && pc.Id == _call.Route,
+                        Icon = new TextBlock { Text = "\uE7F8", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13 },
+                    };
+                    here.Click += (_, _) => { if (pc != null) PhoneNotifHub.CallRoute(_call, pc.Id); else PhoneNotifHub.MoveHere(_call); };
+                    menu.Items.Add(here);
                 }
                 menu.IsOpen = true;
             });

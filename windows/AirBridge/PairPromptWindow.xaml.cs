@@ -7,7 +7,7 @@ using AirBridge.Net;
 namespace AirBridge
 {
     /// <summary>
-    /// Host-side prompt for a `confirm` pairing (§3.3): "&lt;name&gt; (&lt;platform&gt;) wants to pair — 483 920 — Accept / Reject".
+    /// Host-side prompt for a `confirm` pairing (§3.3): "&lt;name&gt; (&lt;platform&gt;) wants to pair - 483 920 - Accept / Reject".
     /// Closing the window counts as Reject. It closes itself when the request ends (accepted, timed out, the other
     /// device cancelled or disconnected).
     /// </summary>

@@ -22,7 +22,7 @@ namespace AirBridge.Net.Link
     ///   Aborted(RadioNotAvailable) → <c>radio_off</c>, Aborted(ResourceInUse) → <c>hotspot_active</c> (no retry);
     /// - a <see cref="WiFiDirectConnectionListener"/> whose ConnectionRequested calls <see cref="WiFiDirectDevice.FromIdAsync(string)"/>
     ///   per request on the WPF dispatcher (the MS sample: "FromIdAsync needs to be called from the UI thread"), times out at 5 s
-    ///   and carries on (the socket may still work), and KEEPS every returned <see cref="WiFiDirectDevice"/> alive until teardown —
+    ///   and carries on (the socket may still work), and KEEPS every returned <see cref="WiFiDirectDevice"/> alive until teardown -
     ///   the documented fix for Windows dropping legacy clients every ~2 minutes;
     /// - publisher/listener/devices live in fields (no GC); <see cref="Dispose"/> stops and releases everything; idempotent.
     /// Publisher <c>StatusChanged</c> after Started is not trusted (Wi-Fi off leaves Status == Started with no event): the
