@@ -26,15 +26,27 @@ namespace AirBridge.Phone
 
         public static string DataPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AirBridge", "widgets.json");
 
-        /// <summary>The widgets can work here: Windows 11 22H2+, the Windows App Runtime 2, the widgets program beside AirBridge.</summary>
+        /// <summary>The installer (MSIX) build: its own package declares the widgets (AirBridge.Package), nothing to register.</summary>
+        public static bool InInstallerBuild
+        {
+            get
+            {
+                try { return PackageIdentity.Has && Windows.ApplicationModel.Package.Current.Id.Name != "AirBridge.Identity"; }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>The widgets can work here: Windows 11 22H2+, and either the installer build (which brings the Windows
+        /// App Runtime 2 with it) or the zip build with the runtime installed and the widgets program beside AirBridge.</summary>
         public static bool Supported
         {
             get
             {
                 try
                 {
-                    return Environment.OSVersion.Version.Build >= FirstWidgetsBuild
-                        && File.Exists(Path.Combine(AppContext.BaseDirectory, "AirBridge.Widgets.exe"))
+                    if (Environment.OSVersion.Version.Build < FirstWidgetsBuild) return false;
+                    if (InInstallerBuild) return true;
+                    return File.Exists(Path.Combine(AppContext.BaseDirectory, "AirBridge.Widgets.exe"))
                         && new PackageManager().FindPackagesForUser("", RuntimeFamily).Any();
                 }
                 catch { return false; }
@@ -46,7 +58,7 @@ namespace AirBridge.Phone
         public static void Start() => ThreadPool.QueueUserWorkItem(_ =>
         {
             if (!Supported) return;
-            Register();
+            if (!InInstallerBuild) Register();
             DeviceBatteryStore.Changed += Soon;
             ScreenTimeShown.Changed += Soon;
             _debounce = new Timer(_ => Write(), null, Timeout.Infinite, Timeout.Infinite);
