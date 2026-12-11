@@ -283,6 +283,17 @@
         <!-- Exported only because System UI opens it from the tile (QS_TILE_PREFERENCES).
              Always landscape (either side, by the sensor, whatever auto-rotate says), and usable from
              the lock screen like v1: showWhenLocked + turnScreenOn. -->
+        <!-- §16: invisible; wakes the phone and puts a trusted lock screen away for a computer's Touch ID. -->
+        <activity
+            android:name=".phone.unlock.UnlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".control.trackpad.TrackpadActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"

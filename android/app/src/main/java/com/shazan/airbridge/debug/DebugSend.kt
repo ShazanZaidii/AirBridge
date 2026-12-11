@@ -67,6 +67,17 @@ object DebugSend {
             }
         }
         ContextCompat.registerReceiver(ctx, vol, IntentFilter(ACTION_VOLUME), ContextCompat.RECEIVER_EXPORTED)
+        // §16 test: --es allow true|false sets the switch; otherwise logs the lock state and runs one request.
+        val unlock = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val U = com.shazan.airbridge.phone.unlock.PhoneUnlock
+                i.getStringExtra("allow")?.let { U.setAllowed(c, it == "true"); Log.i(TAG, "unlock allowed=$it"); return }
+                val l = U.read(c)
+                Log.i(TAG, "unlock state $l plan=${U.plan(U.allowed(c), l)}")
+                if (i.getStringExtra("go") == "1") U.onMessage("debug", org.json.JSONObject().put("t", "unlock_request").put("id", "dbg"))
+            }
+        }
+        ContextCompat.registerReceiver(ctx, unlock, IntentFilter("com.shazan.airbridge.DEBUG_UNLOCK"), ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun tcpUpload(host: String, port: Int, conns: Int, mb: Int) {

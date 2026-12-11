@@ -73,7 +73,9 @@ object Protocol {
             // §13.4: we tell call-audio computers our Bluetooth name and which headset takes calls.
             listOf(com.shazan.airbridge.phone.calls.CallAudioInfo.CAP) +
             // §15: answers `screen_time_request` with a fresh report.
-            listOf(com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SOURCE)
+            listOf(com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SOURCE) +
+            // §16: a computer that checked its owner's fingerprint may open a trusted lock screen.
+            listOf(com.shazan.airbridge.phone.unlock.PhoneUnlock.CAP)
     }
 
     /** §8.9: Android 11+ has Wireless debugging, which a computer's Pro mirroring uses. */

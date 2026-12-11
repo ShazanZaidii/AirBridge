@@ -30,4 +30,10 @@
     <string name="xfer_cancel_keep">Keep going</string>
     <string name="xfer_cancel_yes">Cancel transfer</string>
     <string name="xfer_cancelling">Cancelling…</string>
+    <!-- §16 Unlock with a computer's fingerprint -->
+    <string name="unlock_section">Unlock with a computer</string>
+    <string name="unlock_switch">Unlock with Touch ID</string>
+    <string name="unlock_switch_sub">A computer can open this phone after it checks your fingerprint. AirBridge never stores or types your PIN: the phone opens only when Android already trusts it, the way it does with a smartwatch.</string>
+    <string name="unlock_trust">Trust your computer</string>
+    <string name="unlock_trust_sub">Security › Extend Unlock (or Smart Lock) › Trusted devices › add your computer. While it is connected over Bluetooth, Touch ID opens the phone. After a restart, or hours without use, Android asks for the PIN once, like it does with your fingerprint.</string>
 </resources>
