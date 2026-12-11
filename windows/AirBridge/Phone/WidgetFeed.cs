@@ -23,6 +23,10 @@ namespace AirBridge.Phone
         private const string RuntimeFamily = "Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe";
         private static Timer? _timer, _debounce;
         private static string _last = "";
+        private static int _started;
+
+        /// <summary>Where Microsoft offers the Windows App Runtime (the widgets' only requirement besides Windows 11 22H2).</summary>
+        public const string RuntimeDownload = "https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads";
 
         public static string DataPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AirBridge", "widgets.json");
 
@@ -57,7 +61,8 @@ namespace AirBridge.Phone
         /// every minute for this PC's battery and the time of day). Elsewhere it does nothing.</summary>
         public static void Start() => ThreadPool.QueueUserWorkItem(_ =>
         {
-            if (!Supported) return;
+            // Again after the Windows App Runtime was installed (setup guide): starts once it can work.
+            if (!Supported || Interlocked.Exchange(ref _started, 1) == 1) return;
             if (!InInstallerBuild) Register();
             DeviceBatteryStore.Changed += Soon;
             ScreenTimeShown.Changed += Soon;

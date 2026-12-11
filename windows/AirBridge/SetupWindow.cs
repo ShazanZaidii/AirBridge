@@ -107,6 +107,24 @@ namespace AirBridge
                 Phone.PcNotifSource.Supported ? "Allow" : "",
                 async () => Phone.PcNotifSource.Supported ? (await Phone.PcNotifSource.AccessAllowed() ? StepState.Done : StepState.Todo) : StepState.Optional,
                 async () => { await Phone.PcNotifSource.RequestAccess(); }));
+            // Windows 11 22H2 or later: AirBridge's widgets on the Widgets board.
+            if (Environment.OSVersion.Version.Build >= 22621)
+                steps.Add(new("\uF0E2", "Widgets",
+                    "AirBridge Batteries and AirBridge Screen Time on the Widgets board: your phone's battery and today's screen time at a glance. Open it with Win+W, then Add widgets.",
+                    "Nothing breaks; you see batteries and screen time in AirBridge instead.",
+                    Phone.WidgetFeed.Supported ? "" : "Get the Windows App Runtime",
+                    () =>
+                    {
+                        if (!Phone.WidgetFeed.Supported) return Task.FromResult(StepState.Todo);
+                        Phone.WidgetFeed.Start();
+                        return Task.FromResult(StepState.Done);
+                    },
+                    () =>
+                    {
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Phone.WidgetFeed.RuntimeDownload) { UseShellExecute = true }); }
+                        catch { }
+                        return Task.CompletedTask;
+                    }));
             steps.Add(new("", "Network check",
                 "Checks that this network lets devices see each other, and explains what to change if it doesn't.",
                 "Nothing; it only helps when a device can't connect.",
