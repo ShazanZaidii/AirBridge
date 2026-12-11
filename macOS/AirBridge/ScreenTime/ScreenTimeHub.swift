@@ -67,6 +67,19 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
         onMain { LocalScreenTime.shared.sendIfDue(force: true) }
     }
 
+    /// `screen_time_request` (§15, this Mac advertises `screentime_source`): someone is looking at this Mac's numbers on
+    /// another computer, so they get fresh ones at once, at most every 10 s per peer.
+    private var answeredAt: [String: Date] = [:]
+    func answerRequest(from peer: PeerInfo) {
+        guard Self.trackingEnabled else { return }
+        queue.async { [self] in
+            let now = Date()
+            if let last = answeredAt[peer.id], now.timeIntervalSince(last) < 10 { return }
+            answeredAt[peer.id] = now
+            onMain { LocalScreenTime.shared.answer(peerId: peer.id) }
+        }
+    }
+
     /// Stores this Mac's own device and reloads the widget.
     func storeLocal(_ device: STDevice) {
         queue.async { [self] in
@@ -78,8 +91,8 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
 
     /// Sends this Mac's report (and the icons of its top apps, once per session) to every ready sink. At most every 5 minutes
     /// per peer unless `force`.
-    func send(_ device: STDevice, icons: [String: Data], force: Bool) {
-        let peers = PeerManager.shared.peers().filter { $0.caps.contains(Self.cap) }
+    func send(_ device: STDevice, icons: [String: Data], force: Bool, only: String? = nil) {
+        let peers = PeerManager.shared.peers().filter { $0.caps.contains(Self.cap) && (only == nil || $0.id == only) }
         guard !peers.isEmpty else { return }
         let msg = STWire.message(for: device)
         queue.async { [self] in
@@ -417,9 +430,22 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
     }
 
     /// Sends this Mac's report to other computers that show screen time (another Mac).
+    /// A fresh report for one computer that asked (`screen_time_request`).
+    func answer(peerId: String) {
+        publishNow()
+        let (dev, icons) = report()
+        ScreenTimeHub.shared.send(dev, icons: icons, force: true, only: peerId)
+    }
+
     func sendIfDue(force: Bool) {
         guard ScreenTimeHub.trackingEnabled, force || Date().timeIntervalSince(lastSend) >= 300 else { return }
         lastSend = Date()
+        let (dev, icons) = report()
+        ScreenTimeHub.shared.send(dev, icons: icons, force: force)
+    }
+
+    /// This Mac's device and the icons of today's most used apps.
+    private func report() -> (STDevice, [String: Data]) {
         let dev = thisMac()
         var icons: [String: Data] = [:]
         if let folder = ScreenTimeShared.folder(), let today = dev.days.last {
@@ -427,7 +453,7 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
                 if let d = try? Data(contentsOf: ScreenTimeShared.iconURL(appId: a.id, in: folder)) { icons[a.id] = d }
             }
         }
-        ScreenTimeHub.shared.send(dev, icons: icons, force: force)
+        return (dev, icons)
     }
 
     /// The icon of an app that may not be running (apps found in macOS's records).

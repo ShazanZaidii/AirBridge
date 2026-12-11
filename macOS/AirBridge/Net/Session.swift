@@ -338,6 +338,9 @@ nonisolated final class Session: @unchecked Sendable {
         case "screen_time", "screen_time_icon":
             // §15: another device's screen time, shown in the AirBridge widget (ScreenTime/ScreenTimeHub.swift).
             ScreenTimeHub.shared.receive(from: peerInfo, type: t, msg)
+        case "screen_time_request":
+            // §15: a computer showing this Mac's screen time wants it fresh (answered at most every 10 s).
+            ScreenTimeHub.shared.answerRequest(from: peerInfo)
         case "dev_battery":
             // The phone's battery level, listed in macOS's own battery list (Widgets/Integration/DevicePowerSources.swift).
             DevicePowerSources.shared.receive(from: peerId, msg)
