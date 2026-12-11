@@ -6,7 +6,7 @@ pub const SLIDES: [(&str, &str); 4] = [
     ("Your computer and phone, one desk", "Copy on one, paste on the other. Drop files across at full Wi-Fi speed. No cables, no accounts."),
     ("One keyboard and mouse", "Push the cursor off the edge of the screen and it carries on on your phone or another computer, typing included."),
     ("Calls and notifications", "Your phone's notifications and calls show up here, to answer, reply or clear."),
-    ("Screens in a window", "See and control your phone or another computer in a window, and use AirWeb for any browser."),
+    ("Screens in a window", "See and control your phone or another computer in a window, use AirWeb for any browser, and see batteries and screen time in the desktop widgets."),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +15,8 @@ pub enum StepKind {
     /// Wayland: the desktop's permission for remote input (RemoteDesktop portal).
     Control,
     Autostart,
+    /// The Batteries and Screen Time widgets on the desktop (optional: it doesn't keep "Set up" showing).
+    Widgets,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +55,13 @@ pub fn steps(has_firewall: bool, wayland: bool) -> Vec<Step> {
         title: "Start when you log in",
         why: "AirBridge starts with your computer, so devices reconnect by themselves.",
         without: "Nothing connects until you open AirBridge.",
+        action: "Turn On",
+    });
+    v.push(Step {
+        kind: StepKind::Widgets,
+        title: "Desktop widgets",
+        why: "Batteries and Screen Time on the desktop, under your windows: your phone's battery and today's screen time across your devices at a glance. Drag them where you like.",
+        without: "Nothing breaks; you see them in AirBridge's panel instead.",
         action: "Turn On",
     });
     v
@@ -123,9 +132,11 @@ mod tests {
         }
         assert_eq!(g.next_label(), "Set up AirBridge");
         g.next();
-        assert_eq!(g.page(), Page::Step(0, 2));
+        assert_eq!(g.page(), Page::Step(0, 3));
         g.next();
-        assert_eq!(g.page(), Page::Step(1, 2));
+        assert_eq!(g.page(), Page::Step(1, 3));
+        g.next();
+        assert_eq!(g.page(), Page::Step(2, 3));
         g.next();
         assert_eq!(g.page(), Page::Pair);
         assert!(g.is_last());
@@ -133,18 +144,18 @@ mod tests {
         g.next();
         assert_eq!(g.page(), Page::Pair, "stays on the last page");
         g.back();
-        assert_eq!(g.page(), Page::Step(1, 2));
+        assert_eq!(g.page(), Page::Step(2, 3));
     }
 
     #[test]
     fn skip_intro_and_no_firewall() {
-        assert_eq!(steps(true, true).iter().map(|s| s.kind).collect::<Vec<_>>(), vec![StepKind::Firewall, StepKind::Control, StepKind::Autostart]);
+        assert_eq!(steps(true, true).iter().map(|s| s.kind).collect::<Vec<_>>(), vec![StepKind::Firewall, StepKind::Control, StepKind::Autostart, StepKind::Widgets]);
         let s = steps(false, false);
-        assert_eq!(s.len(), 1);
+        assert_eq!(s.len(), 2);
         assert_eq!(s[0].kind, StepKind::Autostart);
         let mut g = Guide::new(s.len());
         g.skip_intro();
-        assert_eq!(g.page(), Page::Step(0, 1));
+        assert_eq!(g.page(), Page::Step(0, 2));
         g.back();
         g.back();
         assert_eq!(g.page(), Page::Slide(2));
