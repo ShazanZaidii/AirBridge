@@ -53,6 +53,28 @@ pub fn skip_taskbar(title: &str) -> bool {
     conn.flush().is_ok()
 }
 
+/// Keeps this process's window titled `title` on the desktop like a widget: under other windows, on every workspace,
+/// out of the taskbar and the window switcher. X11 (EWMH; XWayland windows too on GNOME and KDE).
+pub fn keep_on_desktop(title: &str) -> bool {
+    let Ok((conn, screen)) = x11rb::connect(None) else { return false };
+    let root = conn.setup().roots[screen].root;
+    let atom = |name: &str| conn.intern_atom(false, name.as_bytes()).ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let (Some(state), Some(taskbar), Some(pager), Some(below), Some(sticky), Some(desktop)) =
+        (atom("_NET_WM_STATE"), atom("_NET_WM_STATE_SKIP_TASKBAR"), atom("_NET_WM_STATE_SKIP_PAGER"), atom("_NET_WM_STATE_BELOW"), atom("_NET_WM_STATE_STICKY"), atom("_NET_WM_DESKTOP"))
+    else {
+        return false;
+    };
+    let Some(w) = own_window(&conn, root, title) else { return false };
+    for (a, b) in [(taskbar, pager), (below, sticky)] {
+        let ev = ClientMessageEvent::new(32, w, state, [1u32, a, b, 1, 0]);
+        let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev);
+    }
+    // All workspaces.
+    let ev = ClientMessageEvent::new(32, w, desktop, [0xFFFF_FFFFu32, 1, 0, 0, 0]);
+    let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, ev);
+    conn.flush().is_ok()
+}
+
 /// A drag starting anywhere on the desktop (X11: the XDND selection gets a new owner, which every file manager sets as
 /// a drag begins) and ending (no button held any more). For the drop dock: AirBridge comes forward to be dropped on.
 pub fn watch_drags(on: impl Fn(bool) + Send + 'static) -> bool {
