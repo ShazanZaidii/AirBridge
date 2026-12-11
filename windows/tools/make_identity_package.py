@@ -60,6 +60,7 @@ MANIFEST = f"""<?xml version="1.0" encoding="utf-8"?>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
     <rescap:Capability Name="unvirtualizedResources" />
+    <rescap:Capability Name="phoneLineTransportManagement" />
     <uap3:Capability Name="userNotificationListener" />
   </Capabilities>
   <Applications>
