@@ -162,6 +162,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
     let mut rings: HashMap<String, RingCall> = HashMap::new();
     let mut presence: HashMap<String, Presence> = HashMap::new();
     let mut ring_caps: HashMap<String, (bool, bool)> = HashMap::new();
+    let mut computers: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut ring_tick = tokio::time::interval(Duration::from_secs(1));
 
     let publish = |phones: &HashMap<String, Phone>, names: &HashMap<String, String>| {
@@ -195,6 +196,12 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                 match m {
                     ToNotif::Ready { peer, name, caps } => {
                         names.insert(peer.clone(), name);
+                        // A computer sharing its own notifications (it can lead the pointer: ctl_source) rather than a phone.
+                        if caps.iter().any(|c| c == "ctl_source") {
+                            computers.insert(peer.clone());
+                        } else {
+                            computers.remove(&peer);
+                        }
                         ring_caps.insert(peer.clone(), (caps.iter().any(|c| c == "call_ring"), caps.iter().any(|c| c == "call_ring_pick")));
                         if caps.iter().any(|c| c == "notif_source" || c == "call_source") {
                             // §13.2: what this computer wants (Settings › Phone).
@@ -315,7 +322,8 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                             match c {
                                 Change::Banner(n) => {
                                     let Some(nf) = notifier.as_ref() else { continue };
-                                    let mut actions: Vec<(String, String)> = vec![("default".into(), "Open on phone".into())];
+                                    let open = if computers.contains(&peer) { format!("Open on {}", names.get(&peer).map_or("that computer", |n| n.as_str())) } else { "Open on phone".into() };
+                                    let mut actions: Vec<(String, String)> = vec![("default".into(), open)];
                                     actions.extend(n.acts.iter().map(|(i, l)| (format!("a{i}"), l.clone())));
                                     let icon = icon_path(&n.pkg);
                                     let icon = if icon.exists() { icon.to_string_lossy().into_owned() } else { "airbridge".into() };
