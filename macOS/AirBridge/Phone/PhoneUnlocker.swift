@@ -1,64 +1,107 @@
 import Combine
 import Foundation
-import IOBluetooth
 import LocalAuthentication
 
-/// Unlock with Touch ID (docs/protocol.md §16). After this Mac checks its owner's fingerprint it asks the phone to
-/// open; the phone opens only when Android already trusts its lock screen (Extend Unlock with this Mac as a trusted
-/// Bluetooth device), so no PIN is stored, sent or typed anywhere. To keep that trust alive, the Mac holds a plain
-/// Bluetooth connection to a phone that turned the feature on, while it is connected over AirBridge.
+/// Unlock with Touch ID (docs/protocol.md §16). After this Mac checks its owner's *fingerprint* - Touch ID only, no
+/// password fallback and no Apple Watch - it asks the phone to open. The phone then replays the lock the user
+/// enrolled in AirBridge (a pattern, PIN or password) onto its real lock screen. No credential is stored, sent or
+/// typed on this side; the Mac only vouches that a registered fingerprint just matched.
+///
+/// Touch ID only means a finger that isn't enrolled on this Mac simply fails here, so nothing is ever sent for it.
 @MainActor final class PhoneUnlocker: ObservableObject {
     static let shared = PhoneUnlocker()
     static let cap = "unlock_source"
     static let targetCap = "unlock_target"
 
+    /// Touch ID only - never `.deviceOwnerAuthentication` (that would allow the Mac password) and never the
+    /// `…WithBiometricsOrCompanion` variant (that would allow an Apple Watch). A registered fingerprint, or nothing.
+    nonisolated static let policy: LAPolicy = .deviceOwnerAuthenticationWithBiometrics
+
     struct PhoneLock: Equatable {
         var locked = false
-        /// Android would put the lock screen away without a PIN right now.
-        var trusted = false
-        /// The phone's "Unlock with Touch ID" switch.
+        /// The phone's "Unlock with Touch ID" switch is on.
         var allowed = false
-        var btName: String?
+        /// The user has enrolled their lock (pattern/PIN/password) in AirBridge on the phone.
+        var enrolled = false
+        /// Set up to open: allowed and (enrolled or not a secure lock).
+        var ready = false
     }
 
-    enum Outcome: Equatable { case opened, needsPin, notAllowed, failed(String), cancelled }
+    enum Outcome: Equatable {
+        case opened
+        case notAllowed            // feature off on the phone
+        case needsEnroll           // feature on, but no lock enrolled in AirBridge on the phone
+        case rejected              // the phone entered the credential but the lock refused it (lock changed?)
+        case touchIDFailed(String) // this Mac's Touch ID didn't pass (wet finger, lockout, not set up…)
+        case cancelled
+        case failed(String)
+    }
 
     @Published private(set) var phones: [String: PhoneLock] = [:]
     @Published private(set) var busy: Set<String> = []
     private var waiting: [String: (id: String, done: (Outcome) -> Void)] = [:]
-    private var keepAlive: Timer?
-    private var loggedLinks = false
+    private var lastCancel: [String: Date] = [:]
+    // Anti-lockout: macOS shares one global Touch ID lockout counter across the whole system, so AirBridge backs
+    // off after its own failed finger-reads and never auto-prompts its way toward that lockout.
+    private var bioFails = 0
+    private var backoffUntil = Date.distantPast
 
-    /// Touch ID (or an Apple Watch) can confirm the owner on this Mac.
+    /// Update the backoff from a finished attempt (any path). A failed finger-read stops auto-prompting for a
+    /// while (longer after a second one); a success clears it.
+    private func noteOutcome(_ o: Outcome, _ peerId: String) {
+        switch o {
+        case .opened: bioFails = 0; backoffUntil = .distantPast
+        case .cancelled: lastCancel[peerId] = Date()
+        case .touchIDFailed:
+            bioFails += 1
+            backoffUntil = Date().addingTimeInterval(bioFails >= 2 ? 90 : 20)
+        default: break
+        }
+    }
+    /// "Unlock when my cursor crosses to a locked device" - the no-menu path. On by default.
+    static let crossKey = "UnlockOnCross"
+    var unlockOnCross: Bool {
+        get { UserDefaults.standard.object(forKey: Self.crossKey) == nil ? true : UserDefaults.standard.bool(forKey: Self.crossKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Self.crossKey) }
+    }
+
+    /// This Mac has Touch ID set up and a fingerprint enrolled. A *temporary* biometry lockout (too many failed
+    /// tries) still counts as set up - otherwise one lockout would make the whole feature, and the phone's
+    /// registration, disappear until reconnect; instead the unlock attempt reports the lockout and how to clear it.
     nonisolated static var available: Bool {
         var err: NSError?
-        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometricsOrCompanion, error: &err)
+        if LAContext().canEvaluatePolicy(policy, error: &err) { return true }
+        return (err as? LAError)?.code == .biometryLockout
     }
 
     nonisolated static func parse(_ m: [String: Any]) -> PhoneLock {
-        PhoneLock(locked: m["locked"] as? Bool ?? false, trusted: m["trusted"] as? Bool ?? false,
+        PhoneLock(locked: m["locked"] as? Bool ?? false,
                   allowed: m["allowed"] as? Bool ?? false,
-                  btName: (m["bt_name"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(100)) })
+                  enrolled: m["enrolled"] as? Bool ?? false,
+                  ready: m["ready"] as? Bool ?? false)
     }
 
     nonisolated static func outcome(_ m: [String: Any]) -> Outcome {
         if m["ok"] as? Bool == true { return .opened }
         switch m["reason"] as? String {
-        case "needs_pin": return .needsPin
         case "not_allowed": return .notAllowed
-        case "cancelled": return .cancelled
+        case "needs_enroll", "needs_enroll_app": return .needsEnroll
+        case "rejected": return .rejected
+        case "service_off": return .failed("the phone's accessibility service is off")
+        case "replay_failed": return .failed("the phone couldn't enter the lock")
         case let r: return .failed(r ?? "failed")
         }
     }
 
-    /// What to tell the user after a try, or nil when the phone opened.
+    /// What to tell the user after a try, or nil when the phone opened (or the user cancelled Touch ID).
     static func text(_ o: Outcome, phone: String) -> String? {
         switch o {
-        case .opened: return nil
-        case .needsPin: return "\(phone) wants its PIN this time. Unlock it once by hand; Extend Unlock then keeps it ready for Touch ID."
-        case .notAllowed: return "Turn on Unlock with Touch ID in AirBridge's settings on \(phone)."
-        case .cancelled: return nil
-        case .failed: return "\(phone) didn't open. Try again."
+        case .opened, .cancelled: return nil
+        case .notAllowed: return "Turn on Unlock with Touch ID in AirBridge on \(phone)."
+        case .needsEnroll: return "Set up \(phone)'s lock in AirBridge first, under Settings › Unlock with a computer."
+        case .rejected: return "\(phone) didn't accept the lock. If you changed your pattern or PIN, re-enrol it in AirBridge on \(phone)."
+        case .touchIDFailed(let why): return why
+        case .failed(let r): return "\(phone) didn't open: \(r). Try again."
         }
     }
 
@@ -69,90 +112,102 @@ import LocalAuthentication
             switch type {
             case "unlock_state":
                 self.phones[peerId] = Self.parse(m)
-                self.updateKeepAlive()
             case "unlock_result":
                 guard let w = self.waiting[peerId], (m["id"] as? String) == w.id else { return }
                 self.waiting[peerId] = nil
                 self.busy.remove(peerId)
-                w.done(Self.outcome(m))
+                let o = Self.outcome(m)
+                self.noteOutcome(o, peerId)
+                w.done(o)
             default: break
             }
         }
     }
 
-    /// The ready peers changed: forget phones that left (their link is no longer held).
     nonisolated func peersChanged(_ list: [PeerInfo]) {
         let ids = Set(list.map(\.id))
         Task { @MainActor in
             for gone in self.phones.keys where !ids.contains(gone) {
                 self.phones[gone] = nil
-                if let w = self.waiting.removeValue(forKey: gone) { self.busy.remove(gone); w.done(.failed("gone")) }
+                if let w = self.waiting.removeValue(forKey: gone) { self.busy.remove(gone); w.done(.failed("disconnected")) }
             }
-            self.updateKeepAlive()
         }
     }
 
+    /// Show the "Unlock with Touch ID" action: this Mac can check a fingerprint, the phone is locked and the
+    /// feature is on there. (If nothing is enrolled yet, the try still runs and returns `needsEnroll` with guidance.)
     func canOffer(_ peerId: String) -> Bool {
         guard Self.available, let p = phones[peerId] else { return false }
-        return p.locked
+        return p.locked && p.allowed
+    }
+
+    /// The cursor just crossed onto this device (edge-crossing). If it's a locked device set up for unlock, offer
+    /// Touch ID right away - no menu - so the user only has to tap the sensor. The phone itself decides whether that
+    /// opens its lock screen or an app lock, from what's on screen. Does nothing for an unlocked or not-ready device.
+    func offerOnCross(peerId: String, name: String) {
+        guard unlockOnCross, Self.available, let p = phones[peerId], p.locked, p.ready, !busy.contains(peerId) else { return }
+        if Date() < backoffUntil { return }                                        // backing off after a failed read
+        if let c = lastCancel[peerId], Date().timeIntervalSince(c) < 4 { return }   // don't nag right after a cancel
+        unlock(peerId: peerId, phoneName: name) { [weak self] o in
+            if let t = Self.text(o, phone: name) { AppModel.shared.notice(t) }
+            _ = self
+        }
     }
 
     // MARK: unlocking
 
-    /// Touch ID first; only then the request goes to the phone.
+    /// Touch ID first; only a registered fingerprint lets the request reach the phone.
     func unlock(peerId: String, phoneName: String, done: @escaping (Outcome) -> Void) {
         guard !busy.contains(peerId) else { return }
         if let p = phones[peerId], !p.allowed { done(.notAllowed); return }
         busy.insert(peerId)
         let ctx = LAContext()
         ctx.localizedCancelTitle = "Cancel"
-        ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometricsOrCompanion, localizedReason: "unlock \(phoneName)") { ok, _ in
+        ctx.localizedFallbackTitle = ""   // no "Enter Password" fallback button - fingerprint or nothing
+        ctx.evaluatePolicy(Self.policy, localizedReason: "unlock \(phoneName)") { ok, err in
             Task { @MainActor in
-                guard ok else { self.busy.remove(peerId); done(.cancelled); return }
+                guard ok else {
+                    self.busy.remove(peerId)
+                    let o = Self.touchIDOutcome(err)
+                    self.noteOutcome(o, peerId)
+                    done(o)
+                    return
+                }
                 let id = UUID().uuidString
                 self.waiting[peerId] = (id, done)
                 guard PeerManager.shared.send(to: peerId, ["t": "unlock_request", "id": id]) else {
-                    self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("offline")); return
+                    self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("the phone is offline")); return
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
                     MainActor.assumeIsolated {
                         guard self.waiting[peerId]?.id == id else { return }
-                        self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("timeout"))
+                        self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("no answer"))
                     }
                 }
             }
         }
     }
 
-    /// Debug (airbridge://debug/unlock_state): what the Mac knows and holds.
+    /// Turn a Touch ID failure into a message the user can act on - the wet-finger case especially.
+    private nonisolated static func touchIDOutcome(_ err: Error?) -> Outcome {
+        guard let code = (err as? LAError)?.code else { return .touchIDFailed("Touch ID failed. Try again.") }
+        switch code {
+        case .userCancel, .appCancel, .systemCancel: return .cancelled
+        case .authenticationFailed:
+            return .touchIDFailed("Touch ID didn't recognise your fingerprint. A wet or dirty finger can do that. Try again.")
+        case .biometryLockout:
+            return .touchIDFailed("Too many Touch ID tries. Unlock this Mac with your password once, then try again.")
+        case .biometryNotEnrolled, .biometryNotAvailable, .passcodeNotSet:
+            return .touchIDFailed("Set up Touch ID on this Mac to use this.")
+        case .userFallback:
+            return .cancelled
+        default:
+            return .touchIDFailed("Touch ID failed. Try again.")
+        }
+    }
+
+    /// Debug (airbridge://debug/unlock_state): what the Mac knows.
     func debugState() -> String {
-        let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).map { "\($0.name ?? "?") connected=\($0.isConnected())" }
-        return "available=\(Self.available)\nphones=\(phones)\nkeepAlive=\(keepAlive != nil)\nbusy=\(busy)\npaired=\(paired)\n"
-    }
-
-    // MARK: Bluetooth link for Extend Unlock
-
-    private func updateKeepAlive() {
-        let wanted = phones.values.contains { $0.allowed && $0.btName != nil }
-        if wanted, keepAlive == nil {
-            keepAlive = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
-                MainActor.assumeIsolated { PhoneUnlocker.shared.holdLinks() }
-            }
-            holdLinks()
-        } else if !wanted {
-            keepAlive?.invalidate(); keepAlive = nil
-        }
-    }
-
-    /// Opens a baseband connection to each paired phone that wants it; Android sees the Mac as connected.
-    private func holdLinks() {
-        let names = Set(phones.values.filter(\.allowed).compactMap(\.btName))
-        let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
-        if !loggedLinks { loggedLinks = true; NSLog("AirBridge unlock: holding Bluetooth for %@ (%d paired)", names.joined(separator: ", "), paired.count) }
-        guard !names.isEmpty else { return }
-        for d in paired where names.contains(d.name ?? "") && !d.isConnected() {
-            let r = d.openConnection()
-            if r != kIOReturnSuccess { NSLog("AirBridge unlock: Bluetooth link to %@ failed (%d)", d.name ?? "?", r) }
-        }
+        "available=\(Self.available)\nphones=\(phones)\nbusy=\(busy)\nwaiting=\(Array(waiting.keys))\n"
     }
 }
