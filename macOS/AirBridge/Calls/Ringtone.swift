@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// The Mac's ringtone for phone calls: the system's own "Opening" ringtone — what a Mac plays for iPhone calls —
+/// The Mac's ringtone for phone calls: the system's own "Opening" ringtone - what a Mac plays for iPhone calls -
 /// read from macOS at run time (never copied into the app). If macOS doesn't have it, a soft self-made mallet
 /// arpeggio instead. Loops until the call is answered, declined or ends; fades in so it never startles.
 @MainActor final class Ringtone {

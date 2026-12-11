@@ -26,7 +26,7 @@ final class CallsTests: XCTestCase {
             RingInputs(mode: mode, macIdle: macIdle, macAvailable: macAvailable, phone: phone, proximity: prox, now: now)
         }
 
-        // MARK: ring policy — the four cases from the user's rules
+        // MARK: ring policy - the four cases from the user's rules
 
         do {
             let a = RingPolicy.decide(inputs(macIdle: 3))
@@ -89,7 +89,7 @@ final class CallsTests: XCTestCase {
             check(RingPolicy.decide(inputs(.never, macIdle: 0, prox: .near)) == RingDecision(macRings: false, silencePhone: false, reason: .modeNever), "Never stays silent")
         }
 
-        // MARK: ring session — latching while it rings
+        // MARK: ring session - latching while it rings
 
         do {
             var s = RingSession(inputs(macIdle: 2, now: t0))

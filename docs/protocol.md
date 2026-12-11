@@ -37,7 +37,7 @@ v2 is **not** backward compatible with the old colon-delimited v1 protocol. All 
 5. **No authentication, no commands.** Nothing but `hello`/`auth`/`pair*` is accepted before a session is
    `ready`, and **everything after `ready` is encrypted** (§3.6). A plaintext frame after `ready` is a
    protocol error → close.
-6. Key codes are **USB HID usage IDs** (page 0x07) — never platform virtual-key codes (§8.4).
+6. Key codes are **USB HID usage IDs** (page 0x07) - never platform virtual-key codes (§8.4).
 7. Numbers may be floats where noted. Text is UTF-8. Base64 is standard (RFC 4648, with padding).
 
 ---
@@ -72,7 +72,7 @@ multicast, an emulator behind NAT) can still be paired by entering its address o
 ### 2.3 mDNS / Bonjour
 
 Service type **`_airbridge._tcp`**, domain `local.`. Instance name = the device `name` (the OS may append
-` (2)` on collision — that is fine, clients use the TXT record).
+` (2)` on collision - that is fine, clients use the TXT record).
 
 TXT record (all keys required):
 
@@ -140,7 +140,7 @@ Client                                   Host
  "hw":"<32 hex chars>"}
 ```
 
-- `hw` (optional) — a fingerprint of the physical device that survives reinstalling the app: a hash of the hardware id
+- `hw` (optional) - a fingerprint of the physical device that survives reinstalling the app: a hash of the hardware id
   (Android: the per-device `ANDROID_ID`; Mac: the platform UUID; Windows: the machine GUID), never the id itself. `id` is new
   on every install, so a device that remembers peers by `id` alone keeps one dead entry per reinstall. A peer that stores
   `hw` with a pairing can recognise "the same device under a new `id`" (same `hw`, different `id`) and replace the old
@@ -149,7 +149,7 @@ Client                                   Host
   removed.
 
 - `v` must be `2`. Otherwise reply `{"t":"auth_fail","reason":"version"}` and close.
-- `caps` (capabilities) — subset of:
+- `caps` (capabilities) - subset of:
   - `clip` – sends/accepts clipboard
   - `clip_media` – can put a received clipboard image or file list on its clipboard (§5.1)
   - `xfer` – sends/accepts file transfers
@@ -261,7 +261,7 @@ change or an explicit user action; a device never dials a peer it already has a 
 
 ### 3.5 Unpairing
 
-`{"t":"unpair"}` — the sender has deleted its key; the receiver deletes its key and closes. "Forget device"
+`{"t":"unpair"}` - the sender has deleted its key; the receiver deletes its key and closes. "Forget device"
 in any UI sends this if connected, then deletes locally.
 
 ### 3.6 Secure channel (mandatory after `ready`)
@@ -329,7 +329,7 @@ An active attacker cannot pair (confirm digits mismatch) nor hijack an existing 
 - Sender: on local clipboard change, if the content differs from the last content set *by* AirBridge, send
   `clip` to **all** ready sessions. Local filter rules (ignore starts-with/contains) apply before sending.
 - Receiver: set the local clipboard, remember a hash of the text, and **do not** re-broadcast when the local
-  clipboard monitor sees that same content (echo suppression). There is no relaying through a host — each
+  clipboard monitor sees that same content (echo suppression). There is no relaying through a host - each
   device is connected to every device it wants to sync with.
 - Android: because Android 10+ only allows clipboard reads from the focused app, the Android app sends `clip`
   when the user triggers a push (tile, bubble, share) and **automatically** after a `copy` action requested by
@@ -522,7 +522,7 @@ nothing is exchanged. A controller may assign at most one peer per edge.
 - `ptr_click.n` is the click count **of this click** (like macOS `clickState`): a double tap arrives as `n:1`
   followed by `n:2` within the double-click interval. Targets inject one click per message and must not
   synthesise extra clicks.
-- `{"t":"ptr_abs","x":0.52,"y":0.31}` — absolute position, normalised to the target's primary display (or the
+- `{"t":"ptr_abs","x":0.52,"y":0.31}` - absolute position, normalised to the target's primary display (or the
   mirrored display in §8.7), 0..1. Used by mirror sinks and any absolute pointing device. Targets move the
   cursor there without gain.
 
@@ -558,13 +558,13 @@ that nothing is being typed into (its text service is running and reports no foc
 | `rep`  | auto-repeat (optional, default false). Controllers send repeats as further `down` events with `rep:true`; targets inject each one and never generate their own repeats. |
 | `text` | the character(s) this key press produces with the current modifiers/layout, if printable (optional, only on `down`). Omitted while ctrl or gui is held, so shortcuts never type. Targets that cannot inject raw keys (Android accessibility) type `text` instead. |
 
-- Controllers forward **every** key while controlling — they never hijack letters for special functions.
+- Controllers forward **every** key while controlling - they never hijack letters for special functions.
   Target-side semantics (e.g. Esc → Back on Android, Cmd/Win+H → Home) are decided by the **target**.
 - Media/consumer keys (volume, brightness, play/pause…) are **not** sent as `key`; they are `action`s.
 - `{"t":"key_state","caps":true|false}` is sent by any device whose physical caps-lock state changed, and on
   `ctl_enter`/when a trackpad session becomes ready. Receivers may show a Caps Lock indicator.
 
-### 8.4 HID usage IDs (page 0x07) — reference
+### 8.4 HID usage IDs (page 0x07) - reference
 
 | Keys | HID |
 |------|-----|
@@ -610,7 +610,7 @@ Platform mapping (each implementation owns a complete table):
 | `swipe_up` `swipe_down` `swipe_left` `swipe_right` | gesture at the current cursor position |
 | `copy` `paste` | clipboard action in the focused app. On Android, `copy` is followed by an automatic `clip` push (§5). |
 
-### 8.6 Control arbitration — who controls whom
+### 8.6 Control arbitration - who controls whom
 
 **Which device gets controlled** is decided on the controller: each outer edge of its screen layout has at most
 one assigned peer (Display Arrangement), each peer sits on at most one edge, and the controller's UI always
@@ -618,7 +618,7 @@ shows the mapping ("Right edge → Pixel 9"). Pushing through an edge controls e
 mirror modes target the peer the user picked on the phone (a chooser appears when more than one desktop is
 connected; the last choice is remembered and shown on screen).
 
-**What a target does with competing input** — a target holds at most one **control lease**:
+**What a target does with competing input** - a target holds at most one **control lease**:
 
 | Event | Effect |
 |-------|--------|
@@ -810,11 +810,11 @@ phone→computer {"t":"adb_wifi_state","dev":true,"wifi":false,"sdk":35,"opened"
 
 - **Gate.** Send `adb_wifi` only to a peer whose `caps` contain `adb_wifi`; peers without it never see it. Unknown
   `op` values are ignored.
-- **`status`** — answer with `adb_wifi_state` at once.
-- **`open`** — open Developer options at the Wireless debugging row (or About phone while Developer options are still
+- **`status`** - answer with `adb_wifi_state` at once.
+- **`open`** - open Developer options at the Wireless debugging row (or About phone while Developer options are still
   hidden), then answer. `opened`: `"direct"` = Settings is on screen; `"notification"` = Android doesn't let the app
   open it from the background, so the phone posted a notification to tap.
-- **`adb_wifi_state`** — `dev`: Developer options are on. `wifi`: Wireless debugging is on; **omitted** when the
+- **`adb_wifi_state`** - `dev`: Developer options are on. `wifi`: Wireless debugging is on; **omitted** when the
   phone can't tell (the setting isn't public API). `sdk`: `Build.VERSION.SDK_INT`. `opened`: only in the answer to
   `open`. Routed like a control message on the computer (input half); peers that don't know it ignore it (rule 1).
 - **Pairing and connection** use Android's own mechanisms: mDNS `_adb-tls-pairing._tcp` (only while "Pair device
@@ -877,7 +877,7 @@ For transports without native text/binary framing, frame each message as
 
 Nearby Connections (Android↔Android): one long-lived STREAM payload per direction carries the framed
 messages (BYTES payloads are capped at 32 KiB). Strategy `P2P_STAR` with disruptive bandwidth upgrades
-allowed, so Nearby brings up Wi-Fi Direct / hotspot links on its own — **no shared network is needed** and
+allowed, so Nearby brings up Wi-Fi Direct / hotspot links on its own - **no shared network is needed** and
 transfers run at Wi-Fi speeds. The handshake is identical (§3), with mode `confirm` auto-accepted after
 Nearby's own digit confirmation.
 
@@ -977,7 +977,7 @@ to the input half are exactly: `ctl_enter`, `ctl_leave`, `ctl_ack`, `ctl_busy`, 
 `mirror_ack`, `mirror_stop`, `drag_carry`, `drag_drop`, `drag_cancel`, plus `error` messages whose `code` starts with `mirror_`. Inner binary frames of
 kind `0x03` (video) are routed to the input half's binary handler; kind `0x01` (file chunks) stays in the
 network half. Encryption/decryption (§3.6) is entirely the
-network half's job — the input half only ever sees plaintext messages.
+network half's job - the input half only ever sees plaintext messages.
 
 (The example in §11 shows messages in the clear for readability; on the wire every message after `auth_ok`
 is inside a `0x02` envelope.)
@@ -1185,7 +1185,7 @@ names the caller, the source waits up to 800 ms for it before the first `call_st
 
 **Mute and speaker are the phone's real state.** While a call is active the source watches the microphone mute
 (Android: `ACTION_MICROPHONE_MUTE_CHANGED` + `isMicrophoneMute`) and the speaker (communication device on API 31+,
-`isSpeakerphoneOn` before; plus a 1 s poll as a fallback) and sends `call_state` whenever either changes — whether the
+`isSpeakerphoneOn` before; plus a 1 s poll as a fallback) and sends `call_state` whenever either changes - whether the
 change came from a sink or from the phone's own call screen. A sink's Mute / Speaker buttons send `call_action` and
 then show only what the next `call_state` reports (no optimistic toggling). When the sink itself carries the call
 audio (Bluetooth hands-free, §13.4), its Mute button mutes the computer's microphone instead. The phone never
@@ -1256,7 +1256,7 @@ changed the volume or ringer mode meanwhile. A
 `call_ring` for a call that is not ringing any more is ignored. `phone:"ring"` is valid and currently a no-op.
 
 **Call audio devices (`routes`).** While a call is active the source adds where it can play the call and which one it
-uses, and sends a new `call_state` whenever either changes — also when the user switches in the phone's own call screen:
+uses, and sends a new `call_state` whenever either changes - also when the user switches in the phone's own call screen:
 
 ```json
 S→K {"t":"call_state","id":"c4-mxk2b0","state":"active",…,"can":["end","mute","speaker","route"],
@@ -1270,13 +1270,13 @@ K→S {"t":"call_action","id":"c4-mxk2b0","op":"route","dev":"phone:bt:AA:BB:CC:
 - `routes` (≤ 12): `id` = `phone:<kind>` for built-in devices, `phone:<kind>:<address>` for headsets (≤ 80 chars);
   `kind` = `earpiece`, `speaker`, `wired`, `usb`, `bt` (hands-free/SCO), `ble` (LE Audio), `hearing_aid`; `name` = the
   headset's name (absent for the earpiece and speaker: sinks call the earpiece by the phone's name, the speaker
-  "Speaker"); `computer:true` = that headset is a connected computer's own hands-free link (§13.4) — sinks show it as
+  "Speaker"); `computer:true` = that headset is a connected computer's own hands-free link (§13.4) - sinks show it as
   "This Mac", not as a phone route. `route` = the id in use (absent if unknown). Android: `availableCommunicationDevices`
   and `communicationDevice` on API 31+ (checked every second during the call); before that earpiece, speaker and
   whatever wired or Bluetooth headset is connected.
 - `call_action` `op:"route"` with `dev` = one of those ids moves the call there (`can` contains `route` while active or
   held; a missing or unknown `dev` is malformed / `failed`). Android: the speaker goes through the phone app's own
-  Speaker notification button when it has one; otherwise, and for headsets, `setCommunicationDevice` — which then takes
+  Speaker notification button when it has one; otherwise, and for headsets, `setCommunicationDevice` - which then takes
   priority over the phone app's own audio button until the call ends or another pick here. Choosing the earpiece first
   releases anything AirBridge forced (back to the phone's own choice) and forces the earpiece only if a headset would
   otherwise keep the call. Older sources (no `routes`, no `route` in `can`) only take `speaker_on` / `speaker_off`.

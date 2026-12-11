@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 /**
  * The Android emulator sits behind its own NAT: multicast from the real network does not reach it, and
  * its own address (10.0.2.x) is useless to anyone outside. It can, however, always reach the computer
- * it runs on at [HOST] — where the Mac / PC AirBridge usually is. While discovery runs on an emulator we
+ * it runs on at [HOST] - where the Mac / PC AirBridge usually is. While discovery runs on an emulator we
  * ask that address directly: open `/v2`, exchange `hello`, close (no pairing, nothing stored), and list
  * what answered like an mDNS result.
  */

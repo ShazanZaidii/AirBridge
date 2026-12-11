@@ -8,7 +8,7 @@ namespace AirBridge.Net
     /// Explorer "Send via AirBridge" entry points.
     /// Unpackaged: HKCU *\shell + Directory\shell verbs and a SendTo shortcut pointing at the real exe.
     /// Packaged (MSIX): HKCU\Software\Classes and AppData writes are virtualised, so Explorer would never see
-    /// them — we register nothing and rely on the manifest's Share target (see docs in the report for the
+    /// them - we register nothing and rely on the manifest's Share target (see docs in the report for the
     /// desktop4:FileExplorerContextMenus / IExplorerCommand route).
     /// </summary>
     public static class ShellIntegration

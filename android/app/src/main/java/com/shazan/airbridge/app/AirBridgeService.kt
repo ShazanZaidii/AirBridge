@@ -184,7 +184,7 @@ class AirBridgeService : Service() {
         ConnectionHub.toast(getString(R.string.bubble_hidden_offline), long = true)
     }
 
-    /** Show the bubble only if the user wants it and nothing suppresses it (lease, trackpad, mirror — §5). */
+    /** Show the bubble only if the user wants it and nothing suppresses it (lease, trackpad, mirror - §5). */
     private fun refreshBubble() {
         val b = bubble ?: return
         val enabled = getSharedPreferences("AirBridgePrefs", Context.MODE_PRIVATE).getBoolean(FloatingBubble.PREF_ENABLED, true)

@@ -358,7 +358,7 @@ object ConnectionHub : PeerBus.Transport {
 
     /**
      * Ready-session messages not handled by [Session] itself. Clipboard and file transfer stay here;
-     * every control type — and any type this half doesn't know (future input/mirror messages) —
+     * every control type - and any type this half doesn't know (future input/mirror messages) -
      * goes to the input half, which ignores what it doesn't understand (rule 1).
      */
     fun route(s: Session, t: String, m: JSONObject) {

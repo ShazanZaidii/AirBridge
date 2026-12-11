@@ -235,7 +235,7 @@ import UserNotifications
         let content = UNMutableNotificationContent()
         content.title = "AirBridge"
         content.subtitle = "Received from \(peer)"
-        content.body = urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files — copied to the clipboard"
+        content.body = urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files copied to the clipboard"
         content.sound = .default
         content.categoryIdentifier = "FILE_TRANSFER"
         content.userInfo = ["filePaths": urls.map(\.path)]

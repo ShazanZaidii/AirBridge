@@ -36,7 +36,7 @@ namespace AirBridge
             _files = paths.Where(File.Exists).ToArray();
             int folders = paths.Count(Directory.Exists);
             TitleText.Text = _files.Length == 1 ? $"Send {Path.GetFileName(_files[0])}" : $"Send {_files.Length} files";
-            if (folders > 0) StatusText.Text = $"{folders} folder(s) skipped — sending folders is not supported yet.";
+            if (folders > 0) StatusText.Text = $"{folders} folder(s) skipped, sending folders is not supported yet.";
             if (_files.Length == 0) SendButton.IsEnabled = false;
 
             if (App.Peers != null) App.Peers.StateChanged += OnStateChanged;

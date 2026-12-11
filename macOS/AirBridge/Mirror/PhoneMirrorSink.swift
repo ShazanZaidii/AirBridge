@@ -32,7 +32,7 @@ nonisolated struct PhoneMirrorState: Equatable, Sendable {
 /// Network callbacks arrive on any thread; all state lives on `queue`; `onState`/`onFrame` are called on `queue`.
 nonisolated final class PhoneMirrorSession: @unchecked Sendable {
     /// Ack every frame (tiny message): the phone then keeps only ~100 ms of frames in flight, so a slow link makes it
-    /// skip frames instead of building a backlog — low latency (we tell it with `ackEvery` in `mirror_start`).
+    /// skip frames instead of building a backlog - low latency (we tell it with `ackEvery` in `mirror_start`).
     static let ackEvery = 1
     static let ackGap = 0.5
     static let keyThrottle = 0.5

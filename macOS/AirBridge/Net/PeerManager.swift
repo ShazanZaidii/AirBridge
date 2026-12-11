@@ -582,13 +582,13 @@ nonisolated final class OutboundConnector: @unchecked Sendable {
             case .ready:
                 break
             case .needsPairing:
-                stop("Pairing required — pair again from Connect to host…", wasPairing: true)
+                stop("Pairing required. Pair again from Connect to host…", wasPairing: true)
             case .pairFailed("cancelled"):
                 stop("Pairing cancelled", wasPairing: true)
             case .pairFailed(let reason):
                 let text: String
                 switch reason {
-                case "locked": text = "too many attempts — wait a minute and try again"
+                case "locked": text = "too many attempts, wait a minute and try again"
                 case "not_pairing": text = "that device is not accepting new pairings"
                 case "rejected": text = "the other device declined"
                 case "timeout": text = "nobody confirmed within a minute"

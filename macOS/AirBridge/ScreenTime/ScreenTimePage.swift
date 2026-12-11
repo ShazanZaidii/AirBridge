@@ -1003,7 +1003,7 @@ private struct EmptyPage: View {
 
 #if DEBUG
 extension ScreenTimeWindow {
-    /// airbridge://debug/screentime_snapshot?range=week&filter=mobile&expand=1&back=1&light=1 — the page drawn into
+    /// airbridge://debug/screentime_snapshot?range=week&filter=mobile&expand=1&back=1&light=1 - the page drawn into
     /// ScreenTime/debug-page.png in the shared folder, to review the design without a screen capture.
     func debugSnapshot(range: String?, filter: String?, expand: Bool, dark: Bool, back: Int = 0) {
         let m = ScreenTimePageModel()

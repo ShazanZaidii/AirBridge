@@ -132,7 +132,7 @@ namespace AirBridge.Net
 
     /// <summary>
     /// A host-side `confirm` pairing request waiting for the local user (§3.3). The UI shows
-    /// "<see cref="PeerName"/> (<see cref="Plat"/>) wants to pair — <see cref="Digits"/> — Accept / Reject" and calls
+    /// "<see cref="PeerName"/> (<see cref="Plat"/>) wants to pair - <see cref="Digits"/> - Accept / Reject" and calls
     /// <see cref="Decide"/> once; <see cref="Ended"/> fires when the request is over for any reason (accepted,
     /// rejected, timed out, peer disconnected) so the prompt can close itself.
     /// </summary>

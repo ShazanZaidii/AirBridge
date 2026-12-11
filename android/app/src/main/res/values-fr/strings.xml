@@ -12,7 +12,7 @@
     <string name="a11y_keepalive">Le service se désactive sans cesse ? Certains téléphones ferment les applis en arrière-plan, et Android désactive alors leurs services d\'accessibilité. Réglez l\'utilisation de la batterie d\'AirBridge sur « Non restreinte » et verrouillez-la dans les applis récentes si votre téléphone le permet.</string>
     <string name="app_settings">Paramètres de l\'appli</string>
     <string name="sa_brightness_perm">Accordez « Modifier les paramètres système » à AirBridge pour changer la luminosité</string>
-    <string name="sa_auto_brightness">La luminosité auto est activée — AirBridge ne règle que la luminosité manuelle</string>
+    <string name="sa_auto_brightness">La luminosité auto est activée - AirBridge ne règle que la luminosité manuelle</string>
     <string name="sa_no_assistant">Aucune appli d\'assistant trouvée</string>
     <string name="sa_dnd_perm">Accordez l\'accès à « Ne pas déranger » à AirBridge dans les paramètres Android</string>
     <string name="sa_dnd_on">Ne pas déranger activé</string>

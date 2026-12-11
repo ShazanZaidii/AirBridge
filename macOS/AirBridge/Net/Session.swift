@@ -519,7 +519,7 @@ nonisolated final class Session: @unchecked Sendable {
 
     // MARK: Mode confirm
 
-    /// Host: `pair_start` — check policy, then show the digits (or auto-accept under the test hook).
+    /// Host: `pair_start` - check policy, then show the digits (or auto-accept under the test hook).
     private func startConfirm() {
         if let reason = Pairing.shared.refusal() { fail("pair_fail", reason); return }
         guard let manager, manager.incomingPromptCount < PeerManager.maxIncomingPrompts else {
@@ -529,7 +529,7 @@ nonisolated final class Session: @unchecked Sendable {
         state = .confirming
         confirmStarted = ProcessInfo.processInfo.systemUptime
         if Pairing.debugAutoAccept {
-            NSLog("AirBridge: AIRBRIDGE_DEBUG_AUTO_ACCEPT — accepting \(peerName) (\(digits))")
+            NSLog("AirBridge: AIRBRIDGE_DEBUG_AUTO_ACCEPT - accepting \(peerName) (\(digits))")
             userAccepted = true
         } else {
             showPrompt(PairPrompt(id: UUID().uuidString, incoming: true, peerName: peerName, peerPlat: peerPlat,

@@ -126,7 +126,7 @@ object MirrorPlan {
     class Flow(private val maxBitrate: Int, now: Long, ackEvery: Int = 10) {
         /**
          * Frames allowed in flight. Low latency: a sink that acks every frame gets ~6 (≈100 ms at 60 fps), so a
-         * slow link never builds a backlog — the encoder skips frames instead and the picture stays live.
+         * slow link never builds a backlog - the encoder skips frames instead and the picture stays live.
          */
         private val maxUnacked = maxOf(6, ackEvery + 2)
         private val dropAt = maxUnacked + 3

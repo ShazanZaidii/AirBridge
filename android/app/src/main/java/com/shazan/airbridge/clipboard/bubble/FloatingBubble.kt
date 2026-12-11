@@ -83,7 +83,7 @@ class FloatingBubble(private val ctx: Context) {
             px(9f).let { setPadding(it, it, it, it) }
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor((Palette.argb(Palette.SURFACE) and 0x00FFFFFF) or 0xCC000000.toInt()) }
         }
-        // "Your latest copy hasn't been sent — tap to send" badge (ClipboardSync.pending).
+        // "Your latest copy hasn't been sent - tap to send" badge (ClipboardSync.pending).
         val badge = View(ctx).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL; setColor(Palette.argb(Palette.WARNING)); setStroke(px(1.5f), Palette.argb(Palette.SURFACE))

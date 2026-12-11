@@ -512,7 +512,7 @@ enum PhoneNotifSettings {
     }
 
     #if DEBUG
-    /// airbridge://debug/notif_sample — a few realistic notifications in the list (from the connected phone if there is one),
+    /// airbridge://debug/notif_sample - a few realistic notifications in the list (from the connected phone if there is one),
     /// to review the window's design. List only: no banners.
     func debugInjectSamples() {
         let phone = sourcePhones.first?.id ?? "sample-phone"
