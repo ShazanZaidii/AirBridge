@@ -23,6 +23,7 @@ wayland-protocols.workspace = true
 reis.workspace = true
 wayland-protocols-wlr.workspace = true
 rustix.workspace = true
+zbus.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

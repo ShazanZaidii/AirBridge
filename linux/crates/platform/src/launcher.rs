@@ -19,7 +19,7 @@ pub fn data_dir() -> PathBuf {
 /// The desktop entry that opens AirBridge (`exec` is the program's path).
 pub fn entry(exec: &str) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=AirBridge\nGenericName=Device bridge\nComment=Clipboard, files, one keyboard and mouse, and screens across your devices\nExec=\"{exec}\"\nIcon=airbridge\nTerminal=false\nCategories=Network;Utility;\nKeywords=phone;clipboard;mirror;share;keyboard;mouse;\nStartupNotify=true\nSingleMainWindow=true\n"
+        "[Desktop Entry]\nType=Application\nName=AirBridge\nGenericName=Device bridge\nComment=Clipboard, files, one keyboard and mouse, and screens across your devices\nExec=\"{exec}\"\nIcon=airbridge\nTerminal=false\nCategories=Network;Utility;\nKeywords=phone;clipboard;mirror;share;keyboard;mouse;\nStartupNotify=true\nStartupWMClass=airbridge\nSingleMainWindow=true\n"
     )
 }
 

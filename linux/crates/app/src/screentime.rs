@@ -37,8 +37,20 @@ pub fn is_st(t: &str) -> bool {
 }
 
 /// This computer tracks its own screen time (X11).
+/// This desktop can tell how long it's used (X11; on Wayland, ext-idle-notify or GNOME's IdleMonitor). Asked once.
 pub fn can_track() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some()
+    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CAN.get_or_init(platform::activity::Activity::available)
+}
+
+/// Settings › Screen Time's line under "This computer's screen time".
+pub fn own_hint() -> &'static str {
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase().split(':').any(|d| d == "GNOME");
+    match (can_track(), std::env::var_os("WAYLAND_DISPLAY").is_some() && gnome) {
+        (false, _) => "This desktop doesn't tell apps how long it's in use, so this computer can't count its own",
+        (true, true) => "Count it and share it with your devices (GNOME doesn't tell apps which window is in front, so without the apps)",
+        (true, false) => "Count it and share it with your devices",
+    }
 }
 
 fn data_dir() -> PathBuf {
@@ -81,7 +93,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
     if can_track() {
         let (mine, changed, tracking) = (mine.clone(), changed.clone(), tracking.clone());
         let _ = std::thread::Builder::new().name("screen-time".into()).spawn(move || {
-            let Some(act) = platform::activity::Activity::open() else { return };
+            let Some(act) = platform::activity::Activity::open(IDLE_SECS) else { return };
             let mut last = now_local();
             let mut saved = Instant::now();
             loop {
