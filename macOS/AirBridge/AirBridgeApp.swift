@@ -280,6 +280,33 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             // airbridge://debug/notif_sample — sample notifications in the list; …/notif_snapshot[?light=1] — the list drawn into
             // ScreenTime/debug-notifs.png in the shared folder.
             if url.path == "/notif_sample" { PhoneNotifCenter.shared.debugInjectSamples() }
+            // airbridge://debug/nc_dump?out=/path.txt — Notification Center's on-screen banners as Accessibility sees them.
+            // airbridge://debug/nc_close?title=…&body=…&out=… — closes that banner the way a device's dismiss does.
+            if url.path == "/nc_close", let out = q.first(where: { $0.name == "out" })?.value {
+                let t = q.first(where: { $0.name == "title" })?.value ?? "", b = q.first(where: { $0.name == "body" })?.value ?? ""
+                let ok = NotificationCenterAX.dismiss(title: t, body: b)
+                try? "\(ok)".write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            // airbridge://debug/nc_reply_test?out=… — posts a banner with Reply, then replies to it through Accessibility.
+            if url.path == "/nc_reply_test", let out = q.first(where: { $0.name == "out" })?.value {
+                let c = UNMutableNotificationContent()
+                c.title = "Reply probe"; c.body = "Say something back"; c.categoryIdentifier = PhoneNotifCenter.categoryReply; c.userInfo = [PhoneNotifCenter.userInfoKey: "probe-1"]
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "probe-\(UUID().uuidString)", content: c, trigger: nil))
+                let wait = Double(q.first(where: { $0.name == "wait" })?.value ?? "") ?? 1.5
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    let before = NotificationCenterAX.dump()
+                    let ok = NotificationCenterAX.reply(title: "Reply probe", body: "Say something back", text: "hello from AirBridge")
+                    try? "ok=\(ok) \(NotificationCenterAX.steps)\n\(before)\n--- after\n\(NotificationCenterAX.dump())".write(toFile: out, atomically: true, encoding: .utf8)
+                }
+            }
+            if url.path == "/nc_list_dump", let out = q.first(where: { $0.name == "out" })?.value {
+                let text = NotificationCenterAX.withListOpen { NotificationCenterAX.dump() } ?? "no clock"
+                try? text.write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            if url.path == "/nc_dump", let out = q.first(where: { $0.name == "out" })?.value {
+                let text = NotificationCenterAX.dump()
+                DispatchQueue.global().async { try? text.write(toFile: out, atomically: true, encoding: .utf8) }
+            }
             if url.path == "/notif_open" { PhoneNotifsWindow.shared.show() }
             if url.path == "/notif_close" { PhoneNotifsWindow.shared.debugClose() }
             // airbridge://debug/notif_frame?out=/path.txt — where the drop-down panel is and whether it shows.

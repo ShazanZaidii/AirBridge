@@ -458,6 +458,9 @@ enum PhoneNotifSettings {
 
     /// The app delegate hands over responses to our notifications (already on the main actor).
     func handleResponse(id: String, action: String, text: String?) {
+        if id.contains("probe-"), let f = ScreenTimeShared.folder()?.appendingPathComponent("debug-reply.txt") {
+            try? "\(action) \(text ?? "")".write(to: f, atomically: true, encoding: .utf8) // airbridge://debug/nc_reply_test
+        }
         guard let n = store.items[id] else {
             if action == UNNotificationDefaultActionIdentifier { PhoneNotifsWindow.shared.show() }
             return
