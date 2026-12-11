@@ -54,7 +54,7 @@ import kotlinx.coroutines.flow.StateFlow
  * BYTES payloads are capped at 32 KiB, so each direction uses ONE long-lived STREAM payload as an
  * ordered byte channel framed as `u8 kind | u32 len | payload`. The requester is the protocol
  * client, the advertiser that accepted is the host. After `ready` every frame is a `0x02`
- * envelope (§3.6) — Session does that, this class only moves bytes.
+ * envelope (§3.6) - Session does that, this class only moves bytes.
  *
  * Strategy `P2P_STAR` with disruptive connection upgrades: Nearby starts on Bluetooth and then
  * moves the link to Wi-Fi Direct / a soft-AP hotspot (or the shared LAN if there is one) by
@@ -62,7 +62,7 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Only endpoints whose advertised id is already paired are auto-accepted. Anything else is shown
  * to the user with Nearby's authentication digits; once both users accepted, the protocol pairs in
- * mode `confirm` with auto-accept on both sides (§3.3) — no second prompt.
+ * mode `confirm` with auto-accept on both sides (§3.3) - no second prompt.
  */
 object NearbyTransport {
     private const val TAG = "AirBridge.Nearby"
@@ -414,7 +414,7 @@ object NearbyTransport {
         @Volatile private var readerStarted = false
         private val drained = java.util.concurrent.CountDownLatch(1)
 
-        /** Waits (bounded) until frames queued before [close] — e.g. bye/unpair/auth_fail — are written. */
+        /** Waits (bounded) until frames queued before [close] - e.g. bye/unpair/auth_fail - are written. */
         fun awaitDrained(ms: Long) = drained.await(ms, TimeUnit.MILLISECONDS)
 
         fun startWriter(client: ConnectionsClient) {

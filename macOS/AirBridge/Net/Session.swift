@@ -341,6 +341,9 @@ nonisolated final class Session: @unchecked Sendable {
         case "screen_time_request":
             // §15: a computer showing this Mac's screen time wants it fresh (answered at most every 10 s).
             ScreenTimeHub.shared.answerRequest(from: peerInfo)
+        case "unlock_state", "unlock_result":
+            // §16: the phone's lock screen, and the answer to a Touch ID unlock (Phone/PhoneUnlocker.swift).
+            PhoneUnlocker.shared.receive(from: peerId, type: t, msg)
         case "dev_battery":
             // The phone's battery level, listed in macOS's own battery list (Widgets/Integration/DevicePowerSources.swift).
             DevicePowerSources.shared.receive(from: peerId, msg)
@@ -516,7 +519,7 @@ nonisolated final class Session: @unchecked Sendable {
 
     // MARK: Mode confirm
 
-    /// Host: `pair_start` — check policy, then show the digits (or auto-accept under the test hook).
+    /// Host: `pair_start` - check policy, then show the digits (or auto-accept under the test hook).
     private func startConfirm() {
         if let reason = Pairing.shared.refusal() { fail("pair_fail", reason); return }
         guard let manager, manager.incomingPromptCount < PeerManager.maxIncomingPrompts else {
@@ -526,7 +529,7 @@ nonisolated final class Session: @unchecked Sendable {
         state = .confirming
         confirmStarted = ProcessInfo.processInfo.systemUptime
         if Pairing.debugAutoAccept {
-            NSLog("AirBridge: AIRBRIDGE_DEBUG_AUTO_ACCEPT — accepting \(peerName) (\(digits))")
+            NSLog("AirBridge: AIRBRIDGE_DEBUG_AUTO_ACCEPT - accepting \(peerName) (\(digits))")
             userAccepted = true
         } else {
             showPrompt(PairPrompt(id: UUID().uuidString, incoming: true, peerName: peerName, peerPlat: peerPlat,

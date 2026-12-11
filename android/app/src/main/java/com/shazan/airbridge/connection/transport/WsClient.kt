@@ -107,7 +107,7 @@ object WsClient {
 
     /**
      * Connect (or retry immediately) every paired LAN peer. [unpause] = user-initiated (app opened,
-     * service started): also connects when auto-reconnect is off and clears a bye-induced pause —
+     * service started): also connects when auto-reconnect is off and clears a bye-induced pause -
      * but never a user disconnect (only [connect] or a new pairing lifts that).
      */
     fun retryAllNow(unpause: Boolean = false, networkChanged: Boolean = false) {
@@ -140,7 +140,7 @@ object WsClient {
     }
 
     /**
-     * [overLink]: §10.1 exception to §3.4 — dial the LAN even though the peer's ready session is a
+     * [overLink]: §10.1 exception to §3.4 - dial the LAN even though the peer's ready session is a
      * link session that is being torn down (make-before-break back).
      */
     private fun ensure(d: Dialer, now: Boolean, manual: Boolean = false, overLink: Boolean = false) {
@@ -248,7 +248,7 @@ object WsClient {
     }
 
     /**
-     * The user tapped Connect: lift every pause (also a peer's `bye user`) and dial now — the mDNS
+     * The user tapped Connect: lift every pause (also a peer's `bye user`) and dial now - the mDNS
      * address first, the last address that worked as fallback. Returns false if the service isn't
      * running yet (the pause is cleared; the service start dials).
      */

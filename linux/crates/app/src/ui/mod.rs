@@ -188,7 +188,7 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     #[cfg(target_os = "linux")]
     {
         let weak = window.as_weak();
-        platform::window::watch_drags(move |started| {
+        let on_drag = std::sync::Arc::new(move |started: bool| {
             let weak = weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(w) = weak.upgrade() else { return };
@@ -215,6 +215,19 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
                 }
             });
         });
+        let h = on_drag.clone();
+        platform::window::watch_drags(move |s| h(s));
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("AIRBRIDGE_DRAG_EDGE").is_some() {
+            // GNOME: AirBridge's Shell extension says when a drag begins (platform::wayland_activity::kwin).
+            let h = on_drag.clone();
+            platform::wayland_activity::kwin::on_drag(move |s| h(s));
+            let gnome = platform::wayland_activity::kwin::start().is_some() && std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase().contains("GNOME");
+            // Elsewhere: a drag pushed against the right edge brings the dock out.
+            if !gnome {
+                let h = on_drag.clone();
+                platform::window::watch_drag_edge(move |s| h(s));
+            }
+        }
     }
     // Set up shows only while a step is still undone (checked now and every few seconds: the firewall, login start).
     {
@@ -746,6 +759,8 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_desktop_widgets(st.desktop_widgets);
     w.set_call_ring(st.call_ring as i32);
     w.set_phone_sounds(st.phone_sounds);
+    w.set_talk_here(st.talk_here);
+    w.set_can_talk_here(crate::callaudio::available());
     w.set_phone_battery(st.phone_battery);
     w.set_track_screen_time(st.track_screen_time);
     w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());

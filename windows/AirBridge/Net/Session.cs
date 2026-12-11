@@ -596,7 +596,7 @@ namespace AirBridge.Net
             }
         }
 
-        /// <summary>Host: begin a confirm pairing — compute digits, ask the user, start the 60 s clock.</summary>
+        /// <summary>Host: begin a confirm pairing - compute digits, ask the user, start the 60 s clock.</summary>
         private bool StartConfirm()
         {
             if (_confirmStarted) return true;

@@ -12,7 +12,7 @@ import SwiftUI
 /// `PhoneNotifCenter` feeds it `call_*` messages through `show` / `end` / `flash`.
 ///
 /// Like a call on a Mac, it never just disappears: the banner stays until the call is answered or over, and an
-/// active call is always on screen — the call window, or the pill it collapses into.
+/// active call is always on screen - the call window, or the pill it collapses into.
 @MainActor final class CallPanels {
     static let shared = CallPanels()
     let board = CallBoardUI()

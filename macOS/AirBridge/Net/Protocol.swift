@@ -34,6 +34,8 @@ nonisolated enum Proto {
         if ScreenTimeHub.trackingEnabled { c.append(ScreenTimeHub.sourceCap) }
         // §13 as a source: this Mac's own notifications, read from Notification Center's store (Full Disk Access).
         if MacNotifSource.shareEnabled && MacNotifSource.readable { c.append(MacNotifSource.cap) }
+        // §16: asks a phone to open only after Touch ID (or a paired Apple Watch) confirmed the owner.
+        if PhoneUnlocker.available { c.append(PhoneUnlocker.cap) }
         return c
     }
 

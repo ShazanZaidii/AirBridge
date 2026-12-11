@@ -19,6 +19,8 @@ namespace AirBridge.Phone
             public bool Sounds { get; set; } = true;
             /// <summary>"smart" | "always" | "never" (§13.5).</summary>
             public string Ring { get; set; } = "smart";
+            /// <summary>§13.4: answering here brings the call's audio to this PC.</summary>
+            public bool TalkHere { get; set; } = true;
             /// <summary>The device picked at the top of the Notifications panel; null = all devices.</summary>
             public string? FocusDevice { get; set; }
             /// <summary>Notifications never shown on this PC (Don't show this again).</summary>
@@ -33,6 +35,7 @@ namespace AirBridge.Phone
 
         public static bool ShowNotifs { get { lock (Gate) return Load().ShowNotifs; } set { lock (Gate) { Load().ShowNotifs = value; Save(); } Changed?.Invoke(); } }
         public static bool ShowCalls { get { lock (Gate) return Load().ShowCalls; } set { lock (Gate) { Load().ShowCalls = value; Save(); } Changed?.Invoke(); } }
+        public static bool TalkHere { get { lock (Gate) return Load().TalkHere; } set { lock (Gate) { Load().TalkHere = value; Save(); } Changed?.Invoke(); } }
         public static bool Sounds { get { lock (Gate) return Load().Sounds; } set { lock (Gate) { Load().Sounds = value; Save(); } Changed?.Invoke(); } }
 
         /// <summary>The device picked in the Notifications panel (null = all). Doesn't raise <see cref="Changed"/>.</summary>
@@ -183,9 +186,12 @@ namespace AirBridge.Phone
                     var (kind, call) = Board.Apply(m, phone);
                     if (call == null) return;
                     CallRinger.OnCall(call);
-                    if (kind == PhoneCallBoard.Kind.Ended) CallWindow.End(call);
+                    if (kind == PhoneCallBoard.Kind.Ended) { CallWindow.End(call); CallAudio.Release(); }
                     else CallWindow.ShowOrUpdate(call, kind == PhoneCallBoard.Kind.Shown);
                     Changed?.Invoke();
+                    break;
+                case "call_audio_state":
+                    CallAudio.OnState(phone, m); // §13.4: Bluetooth facts for carrying the call here
                     break;
                 case "call_photo":
                     if (PhoneWire.ParseCallPhoto(m) is { } ph) CallWindow.SetPhoto(phone, ph.id, ph.jpg);
@@ -276,7 +282,11 @@ namespace AirBridge.Phone
         {
             var now = PeerBus.Peers().Where(p => p.Caps.Contains(PhoneCaps.NotifSource) || p.Caps.Contains(PhoneCaps.CallSource))
                 .Select(p => p.Id).ToHashSet();
-            foreach (var id in now.Where(id => !_sources.Contains(id))) { LastSub.Remove(id); SendSub(id); }
+            foreach (var id in now.Where(id => !_sources.Contains(id)))
+            {
+                LastSub.Remove(id); SendSub(id);
+                if (PeerBus.Peers().FirstOrDefault(p => p.Id == id) is PeerInfo pi) CallAudio.OnPeerReady(pi); // §13.4
+            }
             foreach (var gone in _sources.Where(id => !now.Contains(id)).ToList())
             {
                 LastSub.Remove(gone);
@@ -284,6 +294,7 @@ namespace AirBridge.Phone
                 foreach (var n in Store.Items.Values.Where(n => n.PhoneId == gone)) PhoneToasts.Remove(n.Id);
                 if (Board.PhoneGone(gone) is PhoneCall c) { CallRinger.OnCall(c with { State = PhoneCallState.Ended }); CallWindow.End(c); }
                 CallRinger.PhoneGone(gone);
+                CallAudio.Forget(gone);
             }
             bool changed = !now.SetEquals(_sources);
             _sources = now;
@@ -388,6 +399,25 @@ namespace AirBridge.Phone
         public static void CallAction(PhoneCall c, string op)
         {
             if (IsConnected(c.PhoneId)) PeerBus.Send(c.PhoneId, PhoneWire.CallAction(c.Id, op));
+        }
+
+        /// <summary>§13.4 Answer here and talk on this PC: the hands-free link first, then the answer (Android sends the
+        /// call to the headset that just connected). Without the link the call is answered on the phone's audio.</summary>
+        public static async void AnswerHere(PhoneCall c)
+        {
+            if (CallAudio.Supported && PhoneSettings.TalkHere)
+            {
+                string? why = await CallAudio.TakeAsync(c.PhoneId);
+                if (why != null) CallWindow.Flash(c.PhoneId, why);
+            }
+            CallAction(c, "answer");
+        }
+
+        /// <summary>"This PC" in the Audio menu during a call.</summary>
+        public static async void MoveHere(PhoneCall c)
+        {
+            string? why = await CallAudio.TakeAsync(c.PhoneId);
+            if (why != null) CallWindow.Flash(c.PhoneId, why);
         }
 
         /// <summary>Moves the call to one of the phone's audio devices (§13.5 <c>op:"route"</c>).</summary>

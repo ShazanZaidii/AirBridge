@@ -15,8 +15,8 @@ interface PauseStore {
  * Whether [WsClient] may dial one peer, and what may lift a pause. Two kinds of pause:
  *
  * - **transient** (in memory): any non-reconnect ending (`bye replaced`, local shutdown …).
- *   Lifted by app open / service start, the end of a link upgrade, and — for `bye replaced`
- *   only — a network change (§3.4).
+ *   Lifted by app open / service start, the end of a link upgrade, and - for `bye replaced`
+ *   only - a network change (§3.4).
  * - **user** (persisted in [store], survives restarts): our Disconnect action ([DisconnectBy.SELF])
  *   or the peer's `bye user` ([DisconnectBy.PEER]). Lifted **only** by the Connect action or a new
  *   pairing; opening the app or a network change never redials a device the user disconnected.

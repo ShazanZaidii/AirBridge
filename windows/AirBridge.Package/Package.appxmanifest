@@ -115,6 +115,8 @@
 		<Capability Name="internetClientServer" />
 		<Capability Name="privateNetworkClientServer" />
 		<rescap:Capability Name="runFullTrust" />
+		<!-- Calls through this PC (Phone/CallAudio.cs, PROTOCOL §13.4): Bluetooth hands-free, like Phone Link. -->
+		<rescap:Capability Name="phoneLineTransportManagement" />
 		<!-- This PC's notifications on other devices (Phone/PcNotifSource.cs, PROTOCOL §13): Windows asks the user once. -->
 		<uap3:Capability Name="userNotificationListener" />
 		<!-- Wi-Fi Direct legacy group host (PROTOCOL §10.1 wfd_legacy). Declared like the Microsoft WiFiDirect sample; not proven

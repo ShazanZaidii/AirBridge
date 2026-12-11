@@ -115,6 +115,107 @@ pub fn watch_drags(on: impl Fn(bool) + Send + 'static) -> bool {
         .is_ok()
 }
 
+/// Wayland desktops that tell apps nothing about drags (KDE, Sway, Hyprland…): a 1-pixel, invisible window down the
+/// middle third of the screen's right edge, drawn through XWayland. A drag pushed against that edge passes over it; the
+/// compositor then hands the drag to XWayland, which tells the window (XdndEnter), and the drop dock comes out. It
+/// refuses the drop itself; `on(false)` follows 8 s after the drag left it. Clicks on that one pixel column land on it.
+pub fn watch_drag_edge(on: impl Fn(bool) + Send + 'static) -> bool {
+    use x11rb::protocol::xproto::{
+        AtomEnum, ClientMessageEvent, ColormapAlloc, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, VisualClass, WindowClass,
+    };
+    use x11rb::protocol::Event;
+    use x11rb::wrapper::ConnectionExt as _;
+    let Ok((conn, n)) = x11rb::connect(None) else { return false };
+    let screen = conn.setup().roots[n].clone();
+    let atom = |name: &[u8]| conn.intern_atom(false, name).ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let (Some(aware), Some(enter), Some(position), Some(status), Some(leave), Some(drop), Some(finished)) = (
+        atom(b"XdndAware"), atom(b"XdndEnter"), atom(b"XdndPosition"), atom(b"XdndStatus"), atom(b"XdndLeave"), atom(b"XdndDrop"), atom(b"XdndFinished"),
+    ) else {
+        return false;
+    };
+    // A 32-bit visual, so the pixel is fully transparent where a compositor runs (XWayland always has one).
+    let argb = screen.allowed_depths.iter().filter(|d| d.depth == 32).flat_map(|d| d.visuals.iter())
+        .find(|v| v.class == VisualClass::TRUE_COLOR).map(|v| v.visual_id);
+    let Ok(win) = conn.generate_id() else { return false };
+    let (sw, sh) = (screen.width_in_pixels as i16, screen.height_in_pixels as i16);
+    let (y, h) = (sh / 3, (sh / 3).max(1) as u16);
+    let mut aux = CreateWindowAux::new().override_redirect(1).border_pixel(0).background_pixel(0).event_mask(EventMask::STRUCTURE_NOTIFY);
+    let (depth, visual) = match argb {
+        Some(v) => {
+            let Ok(cmap) = conn.generate_id() else { return false };
+            if conn.create_colormap(ColormapAlloc::NONE, cmap, screen.root, v).is_err() {
+                return false;
+            }
+            aux = aux.colormap(cmap);
+            (32, v)
+        }
+        None => (screen.root_depth, screen.root_visual),
+    };
+    if conn.create_window(depth, win, screen.root, sw - 1, y, 1, h, 0, WindowClass::INPUT_OUTPUT, visual, &aux).is_err() {
+        return false;
+    }
+    let _ = conn.change_property32(PropMode::REPLACE, win, aware, AtomEnum::ATOM, &[5]);
+    let _ = conn.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, b"AirBridge drop edge");
+    let _ = conn.map_window(win);
+    if conn.flush().is_err() {
+        return false;
+    }
+    std::thread::Builder::new()
+        .name("drag-edge".into())
+        .spawn(move || {
+            let mut left_at: Option<std::time::Instant> = None;
+            let mut active = false;
+            let mut raised = std::time::Instant::now();
+            loop {
+                // Wake now and then to raise the strip again and to end a drag that left.
+                let ev = match conn.poll_for_event() {
+                    Ok(Some(ev)) => ev,
+                    Ok(None) => {
+                        if active && left_at.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(8)) {
+                            active = false;
+                            left_at = None;
+                            on(false);
+                        }
+                        if raised.elapsed() > std::time::Duration::from_secs(2) {
+                            raised = std::time::Instant::now();
+                            let _ = conn.configure_window(win, &x11rb::protocol::xproto::ConfigureWindowAux::new().stack_mode(x11rb::protocol::xproto::StackMode::ABOVE));
+                            let _ = conn.flush();
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        continue;
+                    }
+                    Err(_) => return,
+                };
+                let Event::ClientMessage(m) = ev else { continue };
+                let d = m.data.as_data32();
+                let source = d[0];
+                let reply = |kind: u32, data: [u32; 5]| {
+                    let ev = ClientMessageEvent::new(32, source, kind, data);
+                    let _ = conn.send_event(false, source, EventMask::NO_EVENT, ev);
+                    let _ = conn.flush();
+                };
+                if std::env::var_os("AIRBRIDGE_DRAG_EDGE").is_some() {
+                    eprintln!("drag edge: message {} from {source:#x}", m.type_);
+                }
+                if m.type_ == enter {
+                    left_at = None;
+                    if !active {
+                        active = true;
+                        on(true);
+                    }
+                } else if m.type_ == position {
+                    reply(status, [win, 0, 0, 0, 0]); // seen, not taken: the drop goes to the panel
+                } else if m.type_ == leave {
+                    left_at = Some(std::time::Instant::now());
+                } else if m.type_ == drop {
+                    reply(finished, [win, 0, 0, 0, 0]);
+                    left_at = Some(std::time::Instant::now());
+                }
+            }
+        })
+        .is_ok()
+}
+
 /// Where the pointer is, asked often (an open X11 connection). X11 only.
 pub struct PointerProbe {
     conn: x11rb::rust_connection::RustConnection,

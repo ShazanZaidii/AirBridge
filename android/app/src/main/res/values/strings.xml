@@ -30,4 +30,65 @@
     <string name="xfer_cancel_keep">Keep going</string>
     <string name="xfer_cancel_yes">Cancel transfer</string>
     <string name="xfer_cancelling">Cancelling…</string>
+    <!-- §16 Unlock with a computer's fingerprint -->
+    <string name="unlock_section">Unlock with a computer</string>
+    <string name="unlock_switch">Unlock with Touch ID</string>
+    <string name="unlock_switch_sub">A computer that checks your fingerprint (Touch ID) can open this phone. Enrol your lock below so AirBridge can enter it for you. Your lock is sealed on this phone and never leaves it.</string>
+    <string name="unlock_screen_row">Phone lock screen</string>
+    <string name="unlock_apps_row">App locks</string>
+    <string name="unlock_touchid_row">On your computer</string>
+    <string name="unlock_touchid_sub">Only a fingerprint already registered on the computer\'s Touch ID opens the phone. A password won\'t, and an unknown finger won\'t. If Touch ID can\'t read your finger (wet or dirty), the computer tells you why.</string>
+    <string name="unlock_not_set">Not set up</string>
+    <string name="unlock_set_pattern">Pattern set</string>
+    <string name="unlock_set_pin">PIN set</string>
+    <string name="unlock_set_password">Password set</string>
+    <string name="unlock_setup">Set up</string>
+    <string name="unlock_change">Change</string>
+    <string name="unlock_remove">Remove</string>
+    <!-- enrol dialog -->
+    <string name="unlock_enroll_title_screen">Set up your lock screen</string>
+    <string name="unlock_enroll_title_apps">Set up your app lock</string>
+    <string name="unlock_kind_pattern">Pattern</string>
+    <string name="unlock_kind_pin">PIN</string>
+    <string name="unlock_kind_password">Password</string>
+    <string name="unlock_draw">Draw your pattern</string>
+    <string name="unlock_draw_again">Draw it again to confirm</string>
+    <string name="unlock_pin_enter">Enter your PIN</string>
+    <string name="unlock_pin_confirm">Confirm PIN</string>
+    <string name="unlock_pw_enter">Enter your password</string>
+    <string name="unlock_pw_confirm">Confirm password</string>
+    <string name="unlock_save">Save</string>
+    <string name="unlock_cancel">Cancel</string>
+    <string name="unlock_err_short_pattern">Connect at least 4 dots</string>
+    <string name="unlock_err_nomatch">Didn\'t match, try again</string>
+    <string name="unlock_err_invalid">That lock can\'t be saved, check the length</string>
+    <!-- calibration -->
+    <string name="unlock_calib_row">Calibrate</string>
+    <string name="unlock_calib_btn">Calibrate</string>
+    <string name="unlock_calib_oneline">Teach AirBridge your lock screen and app lock so unlocking works on any phone.</string>
+    <string name="unlock_calib_title">Calibrate unlock</string>
+    <string name="unlock_calib_intro">Pick what to teach AirBridge, then do it once by hand. AirBridge watches and stops on its own when it has learnt.</string>
+    <string name="unlock_calib_start_btn">Start</string>
+    <string name="unlock_calib_running">Now do this on your phone (you can leave AirBridge, a notification keeps the countdown):</string>
+    <string name="unlock_calib_notif_sub">Do the steps below by hand. AirBridge stops on its own once it has learnt.</string>
+    <string name="unlock_calib_close">Done</string>
+    <string name="unlock_calib_step_screen">Lock screen</string>
+    <string name="unlock_calib_step_app">App lock</string>
+    <!-- guide steps -->
+    <string name="unlock_calib_g_screen1">Lock your phone, then wake the screen</string>
+    <string name="unlock_calib_g_screen2">Swipe up to your pattern or PIN</string>
+    <string name="unlock_calib_g_screen3">Enter it by hand, not with face or fingerprint</string>
+    <string name="unlock_calib_g_app1">Open an app you have locked</string>
+    <string name="unlock_calib_g_app2">Tap through to the password or PIN, not face or fingerprint</string>
+    <string name="unlock_calib_g_app3">Enter it by hand</string>
+    <string name="unlock_calib_privacy">AirBridge can\'t see your PIN or pattern, no app can. It only notes which buttons you tap to reach the lock, so it can repeat them. You still save your PIN above for Touch ID unlock to work.</string>
+    <!-- results -->
+    <string name="unlock_calib_learned">Learned</string>
+    <string name="unlock_calib_partly">Partly learned</string>
+    <string name="unlock_calib_recalibrate">Recalibrate</string>
+    <string name="unlock_calib_st_waiting">Waiting</string>
+    <string name="unlock_calib_st_missed">Not caught</string>
+    <string name="unlock_calib_screen_is">Your lock screen is a %1$s.</string>
+    <string name="unlock_calib_screen_mismatch">This doesn\'t match the %1$s you enrolled. Re-enrol to match.</string>
+    <string name="unlock_calib_done">App lock learned for this phone.</string>
 </resources>

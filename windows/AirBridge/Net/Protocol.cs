@@ -42,6 +42,8 @@ namespace AirBridge.Net
             c.Add(ScreenTimeWire.Cap);
             c.Add(ScreenTimeWire.SourceCap);
             if (Phone.PcNotifSource.Supported) c.Add(Phone.PcNotifSource.Cap);
+            // §13.4: carries a phone's call audio as its Bluetooth hands-free unit (needs package identity).
+            if (Phone.CallAudio.Supported) c.Add(Phone.CallAudio.Cap);
             // §8.10: can grant a phone "Mirror without asking" once, when adb (platform-tools) is installed here.
             if (Phone.MirrorTrust.Available) c.Add(Phone.MirrorTrust.Cap);
             return c.ToArray();

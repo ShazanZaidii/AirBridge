@@ -34,8 +34,8 @@ val Typography = Typography(
 )
 
 /**
- * Indian (and other non-Latin) scripts: no extra letter spacing — it splits the headline (shirorekha)
- * that joins Devanagari, Bengali and Gujarati letters and breaks conjuncts apart — and roomier lines,
+ * Indian (and other non-Latin) scripts: no extra letter spacing - it splits the headline (shirorekha)
+ * that joins Devanagari, Bengali and Gujarati letters and breaks conjuncts apart - and roomier lines,
  * because vowel signs sit above and below the letters (ि ी ु ू ं ृ) and collide with tight Latin line heights.
  */
 fun typographyFor(locale: java.util.Locale): Typography {

@@ -249,7 +249,7 @@ namespace AirBridge
         /// <summary>Shows a tray balloon (any thread).</summary>
         public static void Notify(string title, string message)
         {
-            Log.Info($"Notify: {title} — {message}");
+            Log.Info($"Notify: {title} - {message}");
             var app = Current as App;
             app?.Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -293,7 +293,7 @@ namespace AirBridge
             app?.Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (app._trayIcon == null) return;
-                string tip = text == null ? "AirBridge" : $"AirBridge — {text}";
+                string tip = text == null ? "AirBridge" : $"AirBridge: {text}";
                 app._trayIcon.ToolTipText = tip.Length > 120 ? tip[..120] : tip;
             }));
         }

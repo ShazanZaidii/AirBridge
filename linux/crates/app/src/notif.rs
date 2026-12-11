@@ -60,7 +60,7 @@ pub struct Item {
 }
 
 pub fn is_notif(t: &str) -> bool {
-    t.starts_with("notif_") || t == "dev_battery" || matches!(t, "call_state" | "call_photo" | "call_result" | "call_presence" | "call_ring_pick")
+    t.starts_with("notif_") || t == "dev_battery" || matches!(t, "call_state" | "call_photo" | "call_result" | "call_presence" | "call_ring_pick" | "call_audio_state")
 }
 
 /// How long since the last key or mouse input here, read once a second off the async runtime (§13.5).
@@ -153,6 +153,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
         (st.phone_notifs, st.phone_calls, st.phone_sounds, Mode::from_index(st.call_ring))
     };
     let (mut want_notifs, mut want_calls, mut sounds, mut ring_mode) = load();
+    let audio = crate::callaudio::spawn(sessions.clone()); // §13.4
     let mut sources: Vec<String> = Vec::new();
     // §13.5 where a call rings: each phone's ringing call here, what the phone says about its user, and what it supports
     // (call_ring, call_ring_pick).
@@ -203,6 +204,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                             computers.remove(&peer);
                         }
                         ring_caps.insert(peer.clone(), (caps.iter().any(|c| c == "call_ring"), caps.iter().any(|c| c == "call_ring_pick")));
+                        if caps.iter().any(|c| c == "call_audio_info") && crate::callaudio::available() {
+                            sessions.send(&peer, serde_json::json!({"t": "call_audio_hello", "bt_name": crate::callaudio::hostname()}));
+                        }
                         if caps.iter().any(|c| c == "notif_source" || c == "call_source") {
                             // §13.2: what this computer wants (Settings › Phone).
                             sources.retain(|p| *p != peer);
@@ -248,8 +252,14 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                                 }
                                 continue;
                             }
+                            Some("call_audio_state") => {
+                                let st = |k: &str| msg.get(k).and_then(|v| v.as_str()).map(str::to_string);
+                                let _ = audio.send(crate::callaudio::Cmd::State { peer: peer.clone(), bt: msg.get("bt").and_then(|v| v.as_bool()), name: st("bt_name"), headset: st("headset") });
+                                continue;
+                            }
                             Some("call_state") => {
                                 let Some(c) = Call::parse(&msg).filter(|_| want_calls) else { continue };
+                                let _ = audio.send(crate::callaudio::Cmd::Call { peer: peer.clone(), state: c.state.clone() });
                                 let device = names.get(&peer).cloned().unwrap_or_default();
                                 let photo = photo_path(&peer, &c.id);
                                 let photo = if photo.exists() { photo.to_string_lossy().into_owned() } else { String::new() };
@@ -354,6 +364,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         publish(&phones, &names);
                     }
                     ToNotif::Gone { peer } => {
+                        let _ = audio.send(crate::callaudio::Cmd::Gone { peer: peer.clone() });
                         sources.retain(|p| *p != peer);
                         rings.remove(&peer);
                         presence.remove(&peer);
@@ -425,6 +436,10 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         }
                         (want_notifs, want_calls) = (n, c);
                     }
+                    ToNotif::Call { peer, id, op } if op == "answer" => {
+                        let phone = names.get(&peer).cloned().unwrap_or_else(|| "your phone".into());
+                        let _ = audio.send(crate::callaudio::Cmd::Answer { peer, call: id, phone });
+                    }
                     ToNotif::Call { peer, id, op } => {
                         sessions.send(&peer, call::action(&id, &op));
                     }
@@ -446,7 +461,10 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                 match e {
                     Event::Action { id, key } if call_banners.contains_key(&id) => {
                         let (peer, call_id) = call_banners[&id].clone();
-                        if key == "answer" || key == "decline" {
+                        if key == "answer" {
+                            let phone = names.get(&peer).cloned().unwrap_or_else(|| "your phone".into());
+                            let _ = audio.send(crate::callaudio::Cmd::Answer { peer, call: call_id, phone });
+                        } else if key == "decline" {
                             sessions.send(&peer, call::action(&call_id, &key));
                         }
                     }

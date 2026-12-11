@@ -30,6 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppWindows.shared.start()
+        HotkeyPanel.shared.start() // a keyboard shortcut opens the panel even when the menu bar icon is hidden
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let show = UNNotificationAction(identifier: "SHOW_IN_FINDER", title: "Show in Finder", options: [])
@@ -91,16 +92,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             ScreenTimeWindow.shared.show(device: STLink.device(in: url))
         #if DEBUG
         case "debug":
-            // airbridge://debug/action?name=mission_control&via=coredock — test one action path locally.
+            // airbridge://debug/action?name=mission_control&via=coredock - test one action path locally.
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             if url.path == "/action", let name = q.first(where: { $0.name == "name" })?.value {
                 Injector.shared.debugAction(name, via: q.first(where: { $0.name == "via" })?.value)
             }
-            // airbridge://debug/accept_pairing — answer every open pairing prompt with Accept (test rigs).
+            // airbridge://debug/accept_pairing - answer every open pairing prompt with Accept (test rigs).
             if url.path == "/accept_pairing" {
                 for p in AppModel.shared.pairPrompts { AppModel.shared.respond(to: p, accept: true) }
             }
-            // airbridge://debug/share_send?to=id1,id2 — the share window's Send with exactly those devices
+            // airbridge://debug/share_send?to=id1,id2 - the share window's Send with exactly those devices
             // picked (always name them: a real phone may be connected too).
             if url.path == "/share_send", let to = q.first(where: { $0.name == "to" })?.value {
                 let wanted = Set(to.split(separator: ",").map(String.init))
@@ -109,19 +110,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 AppModel.shared.sendPendingShare(to: ids)
                 closeTargetSelection()
             }
-            // airbridge://debug/mirror?to=ID — open the phone mirror window for that phone (test rigs).
-            // airbridge://debug/mirror_tap?to=ID&x=0.5&y=0.5[&b=1] — a click (b=1 right) at that spot of the mirrored screen.
-            // airbridge://debug/drop_send?to=ID&file=/path — what a drop on the dock does with one device
+            // airbridge://debug/mirror?to=ID - open the phone mirror window for that phone (test rigs).
+            // airbridge://debug/mirror_tap?to=ID&x=0.5&y=0.5[&b=1] - a click (b=1 right) at that spot of the mirrored screen.
+            // airbridge://debug/drop_send?to=ID&file=/path - what a drop on the dock does with one device
             //   (undo card, then the transfer card).
             let to = q.first(where: { $0.name == "to" })?.value
             let peer = AppModel.shared.readyPeers.first { $0.id == to }
             if url.path == "/mirror", let peer { PhoneMirrorWindows.shared.show(peer) }
-            // airbridge://debug/focus?out=/path.txt — the Focus status API: authorization and whether a Focus is on.
+            // airbridge://debug/focus?out=/path.txt - the Focus status API: authorization and whether a Focus is on.
             if url.path == "/focus", let out = q.first(where: { $0.name == "out" })?.value {
                 let line = "auth=\(INFocusStatusCenter.default.authorizationStatus.rawValue) focusOn=\(MacFocus.isOn)"
                 try? line.write(toFile: out, atomically: true, encoding: .utf8)
             }
-            // airbridge://debug/setup?page=N&out=/path.png — the setup guide at page N, drawn into a PNG (design review).
+            // airbridge://debug/setup?page=N&out=/path.png - the setup guide at page N, drawn into a PNG (design review).
             if url.path == "/setup" {
                 let page = Int(q.first(where: { $0.name == "page" })?.value ?? "") ?? 0
                 if let out = q.first(where: { $0.name == "out" })?.value {
@@ -131,30 +132,30 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     if let cg = r.cgImage { try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
                 } else { SetupGuideWindow.shared.show() }
             }
-            // airbridge://debug/notif_click?title=Connected — a click on that notification in the panel (opens it in the mirror).
+            // airbridge://debug/notif_click?title=Connected - a click on that notification in the panel (opens it in the mirror).
             if url.path == "/notif_click", let t = q.first(where: { $0.name == "title" })?.value,
                let n = PhoneNotifCenter.shared.store.items.values.first(where: { $0.title == t }) {
                 PhoneNotifCenter.shared.openInMirror(n)
             }
-            // airbridge://debug/mirror_frame?to=ID&out=/path.txt — that mirror window's frame.
+            // airbridge://debug/mirror_frame?to=ID&out=/path.txt - that mirror window's frame.
             if url.path == "/mirror_frame", let to, let out = q.first(where: { $0.name == "out" })?.value {
                 try? (PhoneMirrorWindows.shared.debugFrame(to).map { NSStringFromRect($0) } ?? "none").write(toFile: out, atomically: true, encoding: .utf8)
             }
-            // airbridge://debug/mirror_max?to=ID — the maximise button of that phone's mirror window.
+            // airbridge://debug/mirror_max?to=ID - the maximise button of that phone's mirror window.
             if url.path == "/mirror_max", let to { PhoneMirrorWindows.shared.debugMaximize(to) }
-            // airbridge://debug/mirror_close?to=ID&out=/path.txt — close that phone's mirror window (writes its frame first).
+            // airbridge://debug/mirror_close?to=ID&out=/path.txt - close that phone's mirror window (writes its frame first).
             if url.path == "/mirror_close", let to {
                 if let out = q.first(where: { $0.name == "out" })?.value {
                     try? (PhoneMirrorWindows.shared.debugFrame(to).map { NSStringFromRect($0) } ?? "none").write(toFile: out, atomically: true, encoding: .utf8)
                 }
                 PhoneMirrorWindows.shared.debugClose(to)
             }
-            // airbridge://debug/notif_clear?title=USB%20debugging%20on — clear that phone notification, as a swipe does.
+            // airbridge://debug/notif_clear?title=USB%20debugging%20on - clear that phone notification, as a swipe does.
             if url.path == "/notif_clear", let t = q.first(where: { $0.name == "title" })?.value,
                let n = PhoneNotifCenter.shared.store.items.values.first(where: { $0.title == t }) {
                 PhoneNotifCenter.shared.dismiss(n)
             }
-            // airbridge://debug/action?to=ID&name=vol_up — a key-row action (volume, media…) sent to that device.
+            // airbridge://debug/action?to=ID&name=vol_up - a key-row action (volume, media…) sent to that device.
             if url.path == "/action", let peer, let name = q.first(where: { $0.name == "name" })?.value {
                 PeerBus.shared.send(to: peer.id, ["t": "action", "name": name])
             }
@@ -167,7 +168,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     PeerBus.shared.send(to: peer.id, ["t": "ptr_btn", "b": b, "down": false])
                 }
             }
-            // airbridge://debug/mirror_snapshot?out=/path.png — save the frame the mirror window shows last.
+            // airbridge://debug/mirror_snapshot?out=/path.png - save the frame the mirror window shows last.
             if url.path == "/mirror_snapshot", let out = q.first(where: { $0.name == "out" })?.value,
                let pb = MirrorRenderer.lastFrame {
                 let shownAt = MirrorRenderer.lastFrameAt
@@ -178,7 +179,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     try? png.write(to: URL(fileURLWithPath: out))
                 }
             }
-            // airbridge://debug/render_menu?out=/path.png — the menu bar window as an image (layout checks).
+            // airbridge://debug/render_menu?out=/path.png - the menu bar window as an image (layout checks).
             if url.path == "/render_menu", let out = q.first(where: { $0.name == "out" })?.value {
                 let open = q.first(where: { $0.name == "settings" })?.value == "1"
                 let host = NSHostingView(rootView: MenuView(model: AppModel.shared, startWithSettingsOpen: open).background(Color(nsColor: .windowBackgroundColor)))
@@ -197,28 +198,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     w.orderOut(nil)
                 }
             }
-            // airbridge://debug/notif_dump?out=/path.txt — phone notifications the Mac holds now (test rigs).
+            // airbridge://debug/notif_dump?out=/path.txt - phone notifications the Mac holds now (test rigs).
             if url.path == "/notif_dump", let out = q.first(where: { $0.name == "out" })?.value {
                 let lines = PhoneNotifCenter.shared.store.items.values.sorted { $0.ts < $1.ts }
                     .map { "\($0.app) | \($0.title) | \($0.text) | reply=\($0.canReply) | msgs=\($0.msgs.count)" }
                 let calls = PhoneNotifCenter.shared.calls.values.map { "CALL \($0.state) | \($0.name ?? "-") | \($0.number ?? "-") | muted=\($0.muted) speaker=\($0.speaker) | can=\($0.can.sorted()) | route=\($0.route ?? "-") routes=\($0.routes.map { "\($0.id)\($0.computer ? "*" : "")" })" }
                 try? (lines + calls).joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
             }
-            // airbridge://debug/call?op=answer|decline|end — the call panel's buttons for the current call.
+            // airbridge://debug/call?op=answer|decline|end - the call panel's buttons for the current call.
             if url.path == "/call", let op = q.first(where: { $0.name == "op" })?.value,
                let c = PhoneNotifCenter.shared.calls.values.first {
                 PhoneNotifCenter.shared.callAction(c, op)
             }
-            // airbridge://debug/close_windows — ⌘W (performClose) on every open app window.
+            // airbridge://debug/close_windows - ⌘W (performClose) on every open app window.
             if url.path == "/close_windows" {
                 for w in NSApp.windows where AppWindows.isAppWindow(w) { w.performClose(nil) }
             }
-            // airbridge://debug/fake_call?state=ringing|active|ended&name=Asha&label=Mobile — the call UI without a phone.
+            // airbridge://debug/fake_call?state=ringing|active|ended&name=Asha&label=Mobile - the call UI without a phone.
             if url.path == "/fake_call" { CallPanels.debugFakeCall(q) }
             // …/call_swipe?dx=-200 swipes the fake call's pill or banner; …/call_show brings it back (the menu bar row's click).
             if url.path == "/call_swipe" { CallPanels.debugSwipe(dx: Int32(q.first { $0.name == "dx" }?.value ?? "") ?? -200) }
             if url.path == "/call_show" { CallPanels.shared.showCall(phone: "debug-phone") }
-            // airbridge://debug/fake_transfer?id=t1&phase=active|done|failed&done=…&total=…&dir=in|out&elapsed=22&name=… — a transfer
+            // airbridge://debug/fake_transfer?id=t1&phase=active|done|failed&done=…&total=…&dir=in|out&elapsed=22&name=… - a transfer
             // card without a transfer.
             if url.path == "/fake_transfer" {
                 func v(_ k: String) -> String? { q.first { $0.name == k }?.value }
@@ -234,7 +235,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     firstName: v("name") ?? "holiday.mov", total: total, done: phase == .done ? total : done, phase: phase,
                     bytesPerSec: phase == .active ? 44_000_000 : 0, elapsed: Double(v("elapsed") ?? "") ?? 0, peerId: "debug-phone"))
             }
-            // airbridge://debug/hud_dump?out=/path.txt — the transfer cards (on screen / background) and where the panel is.
+            // airbridge://debug/hud_dump?out=/path.txt - the transfer cards (on screen / background) and where the panel is.
             if url.path == "/hud_dump", let out = q.first(where: { $0.name == "out" })?.value {
                 let hud = TransferHUD.shared
                 var lines = hud.cards.map { "\($0.transferKey ?? "-") \($0.background ? "background" : "screen") \($0.status.map(TransferText.finished) ?? "")" }
@@ -244,7 +245,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 lines.append("calls " + CallPanels.shared.board.calls.map { "\($0.phoneId):\($0.inBackground ? "background" : "screen")" }.joined(separator: " "))
                 try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
             }
-            // airbridge://debug/airweb?out=/path — opens AirWeb and writes its local link (127.0.0.1) to that file.
+            // airbridge://debug/airweb?out=/path - opens AirWeb and writes its local link (127.0.0.1) to that file.
             if url.path == "/airweb", let out = q.first(where: { $0.name == "out" })?.value {
                 AirWebWindow.shared.show()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -252,20 +253,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     try? "http://127.0.0.1:\(sess.port)/?t=\(sess.token)".write(toFile: out, atomically: true, encoding: .utf8)
                 }
             }
-            // airbridge://debug/airweb_newlink?out=/path — a new link on purpose; writes the new local link to that file.
+            // airbridge://debug/airweb_newlink?out=/path - a new link on purpose; writes the new local link to that file.
             if url.path == "/airweb_newlink", let sess = AirWebWindow.shared.session {
                 sess.newLink()
                 if let out = q.first(where: { $0.name == "out" })?.value {
                     try? "http://127.0.0.1:\(sess.port)/?t=\(sess.token)".write(toFile: out, atomically: true, encoding: .utf8)
                 }
             }
-            // airbridge://debug/airweb_close — closes only the window (AirWeb keeps running).
+            // airbridge://debug/airweb_close - closes only the window (AirWeb keeps running).
             if url.path == "/airweb_close" { AirWebWindow.shared.debugCloseWindow() }
-            // airbridge://debug/airweb_add?file=/path — offer that file in the open AirWeb session (test rigs).
+            // airbridge://debug/airweb_add?file=/path - offer that file in the open AirWeb session (test rigs).
             if url.path == "/airweb_add", let f = q.first(where: { $0.name == "file" })?.value {
                 AirWebWindow.shared.session?.add([URL(fileURLWithPath: f)])
             }
-            // airbridge://debug/menu_snapshot?tab=phone — the menu panel with Settings open, drawn into ScreenTime/debug-menu.png.
+            // airbridge://debug/menu_snapshot?tab=phone - the menu panel with Settings open, drawn into ScreenTime/debug-menu.png.
             if url.path == "/menu_snapshot" {
                 if let tab = q.first(where: { $0.name == "tab" })?.value { UserDefaults.standard.set(tab, forKey: "MenuSettingsTab") }
                 let view = MenuView(model: AppModel.shared, startWithSettingsOpen: true, flat: true)
@@ -277,12 +278,42 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 }
             }
             if url.path == "/screentime_close" { ScreenTimeWindow.shared.debugClose() }
-            // airbridge://debug/notif_sample — sample notifications in the list; …/notif_snapshot[?light=1] — the list drawn into
+            // airbridge://debug/notif_sample - sample notifications in the list; …/notif_snapshot[?light=1] - the list drawn into
             // ScreenTime/debug-notifs.png in the shared folder.
             if url.path == "/notif_sample" { PhoneNotifCenter.shared.debugInjectSamples() }
+            // airbridge://debug/nc_dump?out=/path.txt - Notification Center's on-screen banners as Accessibility sees them.
+            // airbridge://debug/nc_close?title=…&body=…&out=… - closes that banner the way a device's dismiss does.
+            if url.path == "/nc_close", let out = q.first(where: { $0.name == "out" })?.value {
+                let t = q.first(where: { $0.name == "title" })?.value ?? "", b = q.first(where: { $0.name == "body" })?.value ?? ""
+                let ok = NotificationCenterAX.dismiss(title: t, body: b)
+                try? "\(ok)".write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            // airbridge://debug/nc_reply_test?out=… - posts a banner with Reply, then replies to it through Accessibility.
+            if url.path == "/nc_reply_test", let out = q.first(where: { $0.name == "out" })?.value {
+                let c = UNMutableNotificationContent()
+                c.title = "Reply probe"; c.body = "Say something back"; c.categoryIdentifier = PhoneNotifCenter.categoryReply; c.userInfo = [PhoneNotifCenter.userInfoKey: "probe-1"]
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "probe-\(UUID().uuidString)", content: c, trigger: nil))
+                let wait = Double(q.first(where: { $0.name == "wait" })?.value ?? "") ?? 1.5
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    let before = NotificationCenterAX.dump()
+                    let ok = NotificationCenterAX.reply(title: "Reply probe", body: "Say something back", text: "hello from AirBridge")
+                    try? "ok=\(ok) \(NotificationCenterAX.steps)\n\(before)\n--- after\n\(NotificationCenterAX.dump())".write(toFile: out, atomically: true, encoding: .utf8)
+                }
+            }
+            if url.path == "/nc_list_dump", let out = q.first(where: { $0.name == "out" })?.value {
+                let text = NotificationCenterAX.withListOpen { NotificationCenterAX.dump() } ?? "no clock"
+                try? text.write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            if url.path == "/unlock_state", let out = q.first(where: { $0.name == "out" })?.value {
+                try? PhoneUnlocker.shared.debugState().write(toFile: out, atomically: true, encoding: .utf8)
+            }
+            if url.path == "/nc_dump", let out = q.first(where: { $0.name == "out" })?.value {
+                let text = NotificationCenterAX.dump()
+                DispatchQueue.global().async { try? text.write(toFile: out, atomically: true, encoding: .utf8) }
+            }
             if url.path == "/notif_open" { PhoneNotifsWindow.shared.show() }
             if url.path == "/notif_close" { PhoneNotifsWindow.shared.debugClose() }
-            // airbridge://debug/notif_frame?out=/path.txt — where the drop-down panel is and whether it shows.
+            // airbridge://debug/notif_frame?out=/path.txt - where the drop-down panel is and whether it shows.
             if url.path == "/notif_frame", let out = q.first(where: { $0.name == "out" })?.value {
                 let p = NSApp.windows.first { $0 is NotifsPanel }
                 try? "\(p.map { NSStringFromRect($0.frame) } ?? "none") visible=\(p?.isVisible ?? false) key=\(p?.isKeyWindow ?? false)".write(toFile: out, atomically: true, encoding: .utf8)
@@ -304,12 +335,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("debug-notifs.png"))
                 }
             }
-            // airbridge://debug/hud_swipe?x=170&y=50&dx=-200 — a two-finger swipe on the transfer cards (panel content point).
+            // airbridge://debug/hud_swipe?x=170&y=50&dx=-200 - a two-finger swipe on the transfer cards (panel content point).
             if url.path == "/hud_swipe" {
                 func v(_ k: String) -> Double { Double(q.first { $0.name == k }?.value ?? "") ?? 0 }
                 TransferHUD.shared.debugSwipe(at: CGPoint(x: v("x"), y: v("y")), dx: Int32(v("dx")))
             }
-            // airbridge://debug/hud_snapshot — the transfer cards drawn into ScreenTime/debug-hud.png in the shared folder.
+            // airbridge://debug/hud_snapshot - the transfer cards drawn into ScreenTime/debug-hud.png in the shared folder.
             if url.path == "/hud_snapshot" {
                 let view = TransferHUDView(hud: TransferHUD.shared).frame(width: HUDPanelController.width)
                     .background(Color(white: 0.35)).environment(\.colorScheme, .dark)
@@ -326,11 +357,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                                                       dark: q.first(where: { $0.name == "light" }) == nil,
                                                       back: Int(q.first(where: { $0.name == "back" })?.value ?? "") ?? 0)
             }
-            // airbridge://debug/airweb_stop — closes AirWeb.
+            // airbridge://debug/airweb_stop - closes AirWeb.
             if url.path == "/airweb_stop" { AirWebWindow.shared.stop() }
-            // airbridge://debug/pro_setup?to=ID — the Pro Mirroring setup window.
+            // airbridge://debug/pro_setup?to=ID - the Pro Mirroring setup window.
             if url.path == "/pro_setup", let peer { ProMirrorSetupWindow.shared.show(peerId: peer.id, name: peer.name) }
-            // airbridge://debug/phone_route?dev=speaker — the Audio menu's pick of one of the phone's routes.
+            // airbridge://debug/phone_route?dev=speaker - the Audio menu's pick of one of the phone's routes.
             if url.path == "/phone_route", let dev = q.first(where: { $0.name == "dev" })?.value {
                 CallAudio.shared.selectPhoneRoute(dev)
             }
@@ -784,6 +815,8 @@ struct MenuView: View {
                         Label("Let phones show this Mac's screen…", systemImage: "rectangle.on.rectangle")
                     }
                 }
+                Divider().padding(.vertical, Theme.xs)
+                HotkeySettingsRow()
             case .computers: castKeyboardSection
             case .phone: phoneSettingsSection
             case .screenTime: screenTimeSettingsSection
@@ -952,6 +985,13 @@ struct MenuView: View {
                 }
                 if let phone = connectedPhones.first(where: { $0.id == d.id }) {
                     Button("Mirror Screen") { mirror(phone) }
+                    if PhoneUnlocker.shared.canOffer(phone.id) { // §16
+                        Button("Unlock with Touch ID") {
+                            PhoneUnlocker.shared.unlock(peerId: phone.id, phoneName: phone.name) { o in
+                                if let t = PhoneUnlocker.text(o, phone: phone.name) { AppModel.shared.notice(t) }
+                            }
+                        }
+                    }
                     Button(ProMirrorHub.isSetUp(phone.id) ? "Pro Mirroring…" : "Set Up Pro Mirroring…") {
                         ProMirrorSetupWindow.shared.show(peerId: phone.id, name: phone.name)
                     }
@@ -993,13 +1033,13 @@ struct MenuView: View {
                 }
                 Text("Pair from your phone or PC")
                     .font(.callout.weight(.semibold))
-                Text("Scan this code in the AirBridge app, or pick this Mac from its device list — both screens then show the same 6 digits to confirm.")
+                Text("Scan this code in the AirBridge app, or pick this Mac from its device list. Both screens then show the same 6 digits to confirm.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if model.pairingLocked {
-                    Label("Too many failed attempts — pairing paused for a minute", systemImage: "lock")
+                    Label("Too many failed attempts, pairing paused for a minute", systemImage: "lock")
                         .font(.caption).foregroundStyle(.orange)
                 }
             }

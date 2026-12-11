@@ -4,7 +4,8 @@
 //!
 //! - X11: an override-redirect window (translucent where a compositor runs), clicks pass through (XFixes input shape).
 //! - Wayland: a layer-shell overlay surface (KDE, Sway, Hyprland and other wlroots desktops). GNOME offers no overlay
-//!   to apps, so there is no glow there.
+//!   to apps, so there the X11 window is drawn through XWayland instead (Mutter places override-redirect windows where
+//!   they ask and keeps them on top).
 
 use crate::edges::{glow_rects, Side};
 use std::sync::mpsc;
@@ -21,7 +22,7 @@ pub struct Glow {
 }
 
 impl Glow {
-    /// None when this desktop can't show one (GNOME on Wayland, no display).
+    /// None when this desktop can't show one (no display, or GNOME without XWayland).
     pub fn start(screen: (f64, f64)) -> Option<Glow> {
         let (tx, rx) = mpsc::channel();
         let (ok_tx, ok_rx) = mpsc::channel();
@@ -31,7 +32,14 @@ impl Glow {
             .spawn(move || {
                 if wayland {
                     #[cfg(target_os = "linux")]
-                    wl::run(rx, ok_tx, screen);
+                    if let Some(rx) = wl::run(rx, ok_tx.clone(), screen) {
+                        // No layer shell (GNOME): through XWayland, when it's there.
+                        if std::env::var_os("DISPLAY").is_some() {
+                            x11::run(rx, ok_tx, screen);
+                        } else {
+                            let _ = ok_tx.send(false);
+                        }
+                    }
                 } else {
                     x11::run(rx, ok_tx, screen);
                 }
@@ -144,10 +152,10 @@ mod wl {
         configured: Option<u32>,
     }
 
-    pub fn run(rx: mpsc::Receiver<(Side, f64, f64, f64)>, ok: mpsc::Sender<bool>, mut screen: (f64, f64)) {
+    /// Gives the receiver back when this compositor has no layer shell (GNOME), for another way to draw.
+    pub fn run(rx: mpsc::Receiver<(Side, f64, f64, f64)>, ok: mpsc::Sender<bool>, mut screen: (f64, f64)) -> Option<mpsc::Receiver<(Side, f64, f64, f64)>> {
         let Some((conn, mut queue, globals)) = Connection::connect_to_env().ok().and_then(|c| registry_queue_init::<State>(&c).ok().map(|(g, q)| (c, q, g))) else {
-            let _ = ok.send(false);
-            return;
+            return Some(rx);
         };
         let qh = queue.handle();
         let (Ok(compositor), Ok(shm), Ok(shell)) = (
@@ -155,8 +163,7 @@ mod wl {
             globals.bind::<wl_shm::WlShm, _, _>(&qh, 1..=1, ()),
             globals.bind::<zwlr_layer_shell_v1::ZwlrLayerShellV1, _, _>(&qh, 1..=4, ()),
         ) else {
-            let _ = ok.send(false); // GNOME: no layer shell
-            return;
+            return Some(rx); // GNOME: no layer shell
         };
         let _ = ok.send(true);
         let mut state = State::default();
@@ -221,6 +228,7 @@ mod wl {
             let _ = queue.dispatch_pending(&mut state);
             let _ = conn.flush();
         }
+        None
     }
 
     /// A shared-memory buffer with the dim bar and its bright fill.

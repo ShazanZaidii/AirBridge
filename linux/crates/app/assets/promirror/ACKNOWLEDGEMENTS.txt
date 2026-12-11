@@ -1,4 +1,4 @@
-AirBridge Pro mirroring on Linux — third-party software
+AirBridge Pro mirroring on Linux - third-party software
 ========================================================
 
 1. scrcpy server 5.0.1 (file: scrcpy-server-v5.0.1)

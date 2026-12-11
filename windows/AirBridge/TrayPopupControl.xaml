@@ -273,6 +273,13 @@
                     <TextBlock x:Name="RingModeText" Style="{StaticResource AB.Text}" Text="Smart" FontSize="12"/>
                 </Button>
             </Grid>
+            <Grid x:Name="TalkRow" Margin="0,0,0,10">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Style="{StaticResource AB.Text}" Text="Talk on this PC"/>
+                    <TextBlock Style="{StaticResource AB.Text.Caption}" Text="Calls you answer here use this PC's mic and speakers (Bluetooth)"/></StackPanel>
+                <CheckBox Grid.Column="1" x:Name="TalkSwitch" Style="{StaticResource AB.Switch}" Click="ToggleTalkHere_Click" VerticalAlignment="Center"
+                          AutomationProperties.Name="Talk on this PC"/>
+            </Grid>
             <Grid x:Name="StartupRow" Margin="0,0,0,10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel><TextBlock Style="{StaticResource AB.Text}" Text="Start with Windows"/>

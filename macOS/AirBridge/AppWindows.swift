@@ -71,7 +71,7 @@ import SwiftUI
         for w in NSApp.windows where w.isVisible && String(describing: type(of: w)).contains("MenuBarExtra") { w.orderOut(nil) }
     }
 
-    /// A window the user opened and can switch to: titled windows and the phone mirror window — not the menu
+    /// A window the user opened and can switch to: titled windows and the phone mirror window - not the menu
     /// bar popover, HUD panels, banners or off-screen helpers. Minimised windows still count (they're in the Dock).
     static func isAppWindow(_ w: NSWindow) -> Bool {
         guard w.isVisible || w.isMiniaturized else { return false }
@@ -151,7 +151,7 @@ private extension NSMenu {
 }
 
 /// Places a window where it makes sense on screen: under the menu bar at the right edge of the screen that
-/// holds the AirBridge menu bar icon, sized to the room that's there, and beside — not on top of — other
+/// holds the AirBridge menu bar icon, sized to the room that's there, and beside - not on top of - other
 /// AirBridge windows already open (a phone mirror, a call window).
 @MainActor enum SmartPlacement {
     static func frame(for size: NSSize, avoiding window: NSWindow? = nil) -> NSRect {

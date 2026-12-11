@@ -235,11 +235,26 @@ pub fn desktop_entry_name(text: &str) -> Option<String> {
 
 /// KDE Plasma: KWin runs a tiny script that calls AirBridge over D-Bus with the window class whenever another window
 /// comes to the front (the way window-tracking tools do it on Plasma; Plasma 5 and 6).
+/// The desktop shell tells AirBridge what it won't tell apps: KWin through a script, GNOME Shell through AirBridge's
+/// own small extension (assets/gnome-extension). Both call [`kwin::BUS_NAME`]: `Front(app)` for the app in front
+/// (screen time) and, from GNOME, `Drag(on)` when a drag begins and ends anywhere (the drop dock).
 pub mod kwin {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, OnceLock};
 
     pub const BUS_NAME: &str = "dev.airbridge.ScreenTime";
     const PLUGIN: &str = "airbridge-screen-time";
+    pub const GNOME_UUID: &str = "airbridge@shazanzaidi.com";
+    const GNOME_META: &str = include_str!("../assets/gnome-extension/metadata.json");
+    const GNOME_JS: &str = include_str!("../assets/gnome-extension/extension.js");
+
+    type DragFn = Box<dyn Fn(bool) + Send + Sync>;
+    static DRAG: OnceLock<Mutex<Vec<DragFn>>> = OnceLock::new();
+    static STARTED: OnceLock<Option<Arc<Mutex<String>>>> = OnceLock::new();
+
+    /// Called with true when a drag begins anywhere on the desktop and false when it ends (GNOME, via the extension).
+    pub fn on_drag(f: impl Fn(bool) + Send + Sync + 'static) {
+        DRAG.get_or_init(|| Mutex::new(Vec::new())).lock().unwrap().push(Box::new(f));
+    }
 
     /// The script, calling back to [`BUS_NAME`].
     pub fn script() -> String {
@@ -263,26 +278,54 @@ tell(workspace.activeWindow || workspace.activeClient);
         fn front(&self, class: String) {
             *self.0.lock().unwrap() = class;
         }
+        #[zbus(name = "Drag")]
+        fn drag(&self, on: bool) {
+            if let Some(fs) = DRAG.get() {
+                for f in fs.lock().unwrap().iter() {
+                    f(on);
+                }
+            }
+        }
     }
 
-    /// Serves the callback and loads the script into KWin; the window class in front from then on.
-    pub fn start() -> Option<Arc<Mutex<String>>> {
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Shell {
+        Kde,
+        Gnome,
+    }
+
+    fn shell() -> Option<Shell> {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase();
-        if !desktop.split(':').any(|d| d == "KDE") {
-            return None;
+        let parts: Vec<&str> = desktop.split(':').collect();
+        if parts.contains(&"KDE") {
+            Some(Shell::Kde)
+        } else if parts.contains(&"GNOME") {
+            Some(Shell::Gnome)
+        } else {
+            None
         }
+    }
+
+    /// Serves the callback and hooks the desktop shell in (once per process); the window class or app id in front
+    /// from then on. None on desktops without either shell.
+    pub fn start() -> Option<Arc<Mutex<String>>> {
+        STARTED.get_or_init(start_once).clone()
+    }
+
+    fn start_once() -> Option<Arc<Mutex<String>>> {
+        let sh = shell()?;
         let front = Arc::new(Mutex::new(String::new()));
         let (tx, rx) = std::sync::mpsc::channel();
         let shared = front.clone();
         std::thread::Builder::new()
-            .name("kwin-front".into())
+            .name("shell-front".into())
             .spawn(move || {
                 let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
                     let _ = tx.send(false);
                     return;
                 };
                 rt.block_on(async move {
-                    let ok = serve(shared).await;
+                    let ok = serve(shared, sh).await;
                     let _ = tx.send(ok.is_some());
                     if let Some(_conn) = ok {
                         std::future::pending::<()>().await;
@@ -293,16 +336,48 @@ tell(workspace.activeWindow || workspace.activeClient);
         rx.recv_timeout(std::time::Duration::from_secs(10)).ok()?.then_some(front)
     }
 
-    async fn serve(front: Arc<Mutex<String>>) -> Option<zbus::Connection> {
+    async fn serve(front: Arc<Mutex<String>>, sh: Shell) -> Option<zbus::Connection> {
         let conn = zbus::connection::Builder::session().ok()?.name(BUS_NAME).ok()?.serve_at("/", Front(front)).ok()?.build().await.ok()?;
-        let path = std::env::temp_dir().join(format!("airbridge-kwin-{}.js", std::process::id()));
-        std::fs::write(&path, script()).ok()?;
-        let scripting = zbus::Proxy::new(&conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await.ok()?;
-        let _: Result<bool, _> = scripting.call("unloadScript", &(PLUGIN,)).await;
-        let id: i32 = scripting.call("loadScript", &(path.to_string_lossy().to_string(), PLUGIN)).await.ok()?;
-        let _: Result<(), _> = scripting.call("start", &()).await;
-        let _ = std::fs::remove_file(&path);
-        (id >= 0).then_some(conn)
+        match sh {
+            Shell::Kde => {
+                let path = std::env::temp_dir().join(format!("airbridge-kwin-{}.js", std::process::id()));
+                std::fs::write(&path, script()).ok()?;
+                let scripting = zbus::Proxy::new(&conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await.ok()?;
+                let _: Result<bool, _> = scripting.call("unloadScript", &(PLUGIN,)).await;
+                let id: i32 = scripting.call("loadScript", &(path.to_string_lossy().to_string(), PLUGIN)).await.ok()?;
+                let _: Result<(), _> = scripting.call("start", &()).await;
+                let _ = std::fs::remove_file(&path);
+                (id >= 0).then_some(conn)
+            }
+            Shell::Gnome => {
+                install_gnome_extension();
+                // Turns it on; GNOME loads a newly installed extension only at the next login on Wayland.
+                if let Ok(ext) = zbus::Proxy::new(&conn, "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions").await {
+                    let _: Result<bool, _> = ext.call("EnableExtension", &(GNOME_UUID,)).await;
+                }
+                Some(conn)
+            }
+        }
+    }
+
+    /// Where GNOME looks for this user's extensions.
+    pub fn gnome_extension_dir() -> Option<std::path::PathBuf> {
+        let base = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share")))?;
+        Some(base.join("gnome-shell/extensions").join(GNOME_UUID))
+    }
+
+    /// Writes (or updates) the extension's two files.
+    pub fn install_gnome_extension() -> bool {
+        let Some(dir) = gnome_extension_dir() else { return false };
+        if std::fs::create_dir_all(&dir).is_err() {
+            return false;
+        }
+        let write = |name: &str, body: &str| {
+            let p = dir.join(name);
+            std::fs::read_to_string(&p).ok().as_deref() == Some(body) || std::fs::write(&p, body).is_ok()
+        };
+        write("metadata.json", GNOME_META) && write("extension.js", GNOME_JS)
     }
 }
 

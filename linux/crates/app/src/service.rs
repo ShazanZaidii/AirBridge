@@ -123,6 +123,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         // §8.8: files dragged across onto this screen arrive as a transfer.
         caps.push("drag_files".into());
     }
+    // §13.4: carries a phone's call audio as its Bluetooth hands-free unit (PipeWire).
+    if crate::callaudio::available() {
+        caps.push("call_audio".into());
+    }
     // §15: this computer's own screen time (X11, or what the Wayland desktop tells: see platform::activity).
     if crate::screentime::can_track() {
         caps.push(caps::SCREENTIME_SOURCE.into());

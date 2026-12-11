@@ -27,7 +27,7 @@ nonisolated final class WebSocket: @unchecked Sendable {
     var onOpen: (() -> Void)?
     var onText: ((Data) -> Void)?
     var onBinary: ((Data) -> Void)?
-    /// Any complete frame (including ping/pong) — used for liveness.
+    /// Any complete frame (including ping/pong) - used for liveness.
     var onActivity: (() -> Void)?
     var onClose: ((Error?) -> Void)?
 
