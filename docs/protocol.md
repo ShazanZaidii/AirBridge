@@ -174,8 +174,8 @@ Client                                   Host
     advertises both `_source` caps (the user still turns each feature on; `notif_state` says whether it is on);
     macOS and Windows advertise both `_sink` caps.
   - `call_audio` / `call_audio_info` – a computer that carries call audio as the phone's Bluetooth hands-free unit
-    / a phone that reports its Bluetooth facts for that (§13.4). Android advertises `call_audio_info`. No computer
-    advertises `call_audio` yet: macOS refuses the voice link to third-party apps (§13.4); Windows can take it.
+    / a phone that reports its Bluetooth facts for that (§13.4). Android advertises `call_audio_info`; Windows (with
+    package identity) and Linux (with PipeWire) advertise `call_audio`; macOS refuses the voice link to third-party apps.
   - `adb_wifi` – Android 11+ phone that answers `adb_wifi` (§8.9): reports and opens Wireless debugging for a
     computer's Pro mirroring.
 - `nonce` – fresh per connection, used in auth/pair MACs.
@@ -1102,11 +1102,14 @@ S→K {"t":"call_result","id":"c3-mxk2a1","op":"answer","ok":false,"reason":"no_
 
 ### 13.4 Call audio through the computer (Bluetooth hands-free)
 
-**Status.** Not implemented by any computer yet. On macOS (tested 26.5 on Apple silicon, and reported on 27) the
-Bluetooth daemon accepts a voice (SCO) link only for audio its own code set up; a third-party app gets the command
-link but never the voice link, from either side, and no public API, entitlement or setting changes that. The Mac
-app therefore does not advertise `call_audio` and never links to the phone over Bluetooth. Windows has a native
-hands-free role (what Phone Link uses), so the Windows app is where this section applies.
+**Status.** Windows and Linux carry call audio; macOS can't. On macOS (tested 26.5 on Apple silicon, and reported on
+27) the Bluetooth daemon accepts a voice (SCO) link only for audio its own code set up, and `IOBluetoothHandsFreeDevice`
+never even brings up the service level connection to an Android phone; no public API, entitlement or setting changes
+that, so the Mac app does not advertise `call_audio`. Windows uses its native hands-free role (what Phone Link uses:
+`PhoneLineTransportDevice`, restricted capability `phoneLineTransportManagement`, package identity), and Windows then
+owns the audio path (the default communications microphone and speakers). Linux uses PipeWire/BlueZ's hands-free role
+(`hfp_hf`, on by default) and links the call's Bluetooth nodes to the default speakers and microphone. Both make the link
+only when the user answers on the computer or picks the computer in the call's Audio menu, and let go when the call ends.
 
 A computer can be the phone's Bluetooth **Hands-Free unit** (HFP "HF"; the phone is the Audio Gateway), the way
 Phone Link and headsets do it: the user talks and listens on the computer's microphone and speakers. The audio
