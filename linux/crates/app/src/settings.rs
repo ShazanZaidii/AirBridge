@@ -43,6 +43,9 @@ pub struct Settings {
     /// This computer counts its own screen time and shares it.
     #[serde(default = "yes")]
     pub track_screen_time: bool,
+    /// Ring on this computer (§13.5): 0 Smart, 1 Always, 2 Never.
+    #[serde(default)]
+    pub call_ring: u8,
 }
 
 impl Settings {
@@ -90,6 +93,7 @@ impl Default for Settings {
             phone_sounds: true,
             phone_battery: true,
             track_screen_time: true,
+            call_ring: 0,
         }
     }
 }

@@ -380,6 +380,18 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
             draw_switches(&w, &st);
             draw_displays(&w, &s.lock().unwrap());
         });
+        // Settings › Phone › Ring on this computer.
+        let (w, c) = (window.as_weak(), commands.clone());
+        window.on_set_ring(move |i| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.call_ring = i.clamp(0, 2) as u8;
+            crate::settings::save(&dir, &st);
+            let _ = c.send(Command::SettingsChanged);
+            if let Some(w) = w.upgrade() {
+                draw_switches(&w, &st);
+            }
+        });
         // Any Settings switch by name, and the clipboard filters.
         let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
         window.on_set_flag(move |name, on| {
@@ -718,6 +730,7 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_tidy(st.tidy);
     w.set_phone_notifs(st.phone_notifs);
     w.set_phone_calls(st.phone_calls);
+    w.set_call_ring(st.call_ring as i32);
     w.set_phone_sounds(st.phone_sounds);
     w.set_phone_battery(st.phone_battery);
     w.set_track_screen_time(st.track_screen_time);

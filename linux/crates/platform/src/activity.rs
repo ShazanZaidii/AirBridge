@@ -99,6 +99,46 @@ impl Activity {
     }
 }
 
+/// How long since the last key or mouse input here, for where a call rings (§13.5): precise on X11 and GNOME, on other
+/// Wayland desktops to the nearest of 10 s and 60 s (what ext-idle-notify tells).
+pub enum Idle {
+    X11 { conn: Box<RustConnection>, root: u32 },
+    #[cfg(target_os = "linux")]
+    Wayland(crate::wayland_activity::WaylandActivity),
+    #[cfg(target_os = "linux")]
+    Gnome(crate::wayland_activity::gnome::IdleMonitor),
+}
+
+impl Idle {
+    pub fn open() -> Option<Idle> {
+        if wayland() {
+            #[cfg(target_os = "linux")]
+            {
+                if let Some(w) = crate::wayland_activity::WaylandActivity::open_with(&[10, 60], false).filter(|w| w.has_idle) {
+                    return Some(Idle::Wayland(w));
+                }
+                return crate::wayland_activity::gnome::IdleMonitor::open().map(Idle::Gnome);
+            }
+            #[cfg(not(target_os = "linux"))]
+            return None;
+        }
+        let (conn, n) = x11rb::connect(None).ok()?;
+        let root = conn.setup().roots[n].root;
+        Some(Idle::X11 { conn: Box::new(conn), root })
+    }
+
+    /// Milliseconds since the last input (blocking; call it off the async runtime).
+    pub fn ms(&self) -> Option<u64> {
+        match self {
+            Idle::X11 { conn, root } => Some(conn.screensaver_query_info(*root).ok()?.reply().ok()?.ms_since_user_input as u64),
+            #[cfg(target_os = "linux")]
+            Idle::Wayland(w) => w.idle_secs().map(|s| s * 1000),
+            #[cfg(target_os = "linux")]
+            Idle::Gnome(g) => g.idle_secs().map(|s| s * 1000),
+        }
+    }
+}
+
 /// `WM_CLASS` ("instance\0Class\0") → (id, name): the class, with a readable name ("Xfce4-terminal" → "Xfce4 Terminal").
 pub fn app_of(wm_class: &[u8]) -> Option<(String, String)> {
     let parts: Vec<&str> = wm_class.split(|b| *b == 0).filter_map(|p| std::str::from_utf8(p).ok()).filter(|p| !p.is_empty()).collect();

@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 /// What this build always does (§3.1); `ctl_target` is added when input can be injected here.
 /// Text clipboard, and showing other devices' screens with this computer's own pointer shaped like theirs (§8.7).
-const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::BATTERY_SINK, caps::CLIP_MEDIA, caps::SCREENTIME_SINK];
+const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_CURSOR, caps::NOTIF_SINK, caps::CALL_SINK, caps::CALL_RING, caps::CALL_RING_PICK, caps::BATTERY_SINK, caps::CLIP_MEDIA, caps::SCREENTIME_SINK];
 
 /// For the front end.
 #[derive(Debug, Clone)]

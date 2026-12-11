@@ -26,8 +26,8 @@ struct Top {
 #[derive(Default)]
 struct Shared {
     tops: HashMap<ObjectId, Top>,
-    /// Idle past the threshold (ext-idle-notify).
-    idle: bool,
+    /// Idle past each threshold (ext-idle-notify), in the order given.
+    idle: Vec<bool>,
 }
 
 struct State {
@@ -39,22 +39,29 @@ pub struct WaylandActivity {
     shared: Arc<Mutex<Shared>>,
     pub has_front: bool,
     pub has_idle: bool,
-    idle_secs: u64,
+    thresholds: Vec<u64>,
 }
 
 impl WaylandActivity {
     /// Connects and binds what the compositor offers; `None` when it offers neither.
     pub fn open(idle_secs: u64) -> Option<WaylandActivity> {
+        Self::open_with(&[idle_secs], true)
+    }
+
+    /// Idle past each of `thresholds` (seconds), and the app in front when `front`.
+    pub fn open_with(thresholds: &[u64], front: bool) -> Option<WaylandActivity> {
         let conn = Connection::connect_to_env().ok()?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn).ok()?;
         let qh = queue.handle();
-        let shared = Arc::new(Mutex::new(Shared::default()));
-        let manager = globals.bind::<zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ()).ok();
+        let shared = Arc::new(Mutex::new(Shared { idle: vec![false; thresholds.len()], ..Default::default() }));
+        let manager = if front { globals.bind::<zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ()).ok() } else { None };
         let notifier = globals.bind::<ext_idle_notifier_v1::ExtIdleNotifierV1, _, _>(&qh, 1..=1, ()).ok();
         let seat = globals.bind::<wl_seat::WlSeat, _, _>(&qh, 1..=1, ()).ok();
         let has_idle = match (&notifier, &seat) {
-            (Some(n), Some(s)) => {
-                n.get_idle_notification((idle_secs * 1000).min(u32::MAX as u64) as u32, s, &qh, ());
+            (Some(n), Some(s)) if !thresholds.is_empty() => {
+                for (i, t) in thresholds.iter().enumerate() {
+                    n.get_idle_notification((t * 1000).min(u32::MAX as u64) as u32, s, &qh, i);
+                }
                 true
             }
             _ => false,
@@ -72,12 +79,13 @@ impl WaylandActivity {
                 while queue.blocking_dispatch(&mut state).is_ok() {}
             })
             .ok()?;
-        Some(WaylandActivity { shared, has_front, has_idle, idle_secs })
+        Some(WaylandActivity { shared, has_front, has_idle, thresholds: thresholds.to_vec() })
     }
 
-    /// Seconds idle as far as the threshold goes: 0 while in use, the threshold once idle.
+    /// Seconds idle as far as the thresholds go: 0 while in use, else the longest threshold passed.
     pub fn idle_secs(&self) -> Option<u64> {
-        self.has_idle.then(|| if self.shared.lock().unwrap().idle { self.idle_secs } else { 0 })
+        let s = self.shared.lock().unwrap();
+        self.has_idle.then(|| self.thresholds.iter().zip(&s.idle).filter(|(_, i)| **i).map(|(t, _)| *t).max().unwrap_or(0))
     }
 
     /// The app id of the window in front.
@@ -99,12 +107,15 @@ impl Dispatch<ext_idle_notifier_v1::ExtIdleNotifierV1, ()> for State {
     fn event(_: &mut Self, _: &ext_idle_notifier_v1::ExtIdleNotifierV1, _: ext_idle_notifier_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
 }
 
-impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, ()> for State {
-    fn event(state: &mut Self, _: &ext_idle_notification_v1::ExtIdleNotificationV1, event: ext_idle_notification_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        match event {
-            ext_idle_notification_v1::Event::Idled => state.shared.lock().unwrap().idle = true,
-            ext_idle_notification_v1::Event::Resumed => state.shared.lock().unwrap().idle = false,
-            _ => {}
+impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, usize> for State {
+    fn event(state: &mut Self, _: &ext_idle_notification_v1::ExtIdleNotificationV1, event: ext_idle_notification_v1::Event, i: &usize, _: &Connection, _: &QueueHandle<Self>) {
+        let idle = match event {
+            ext_idle_notification_v1::Event::Idled => true,
+            ext_idle_notification_v1::Event::Resumed => false,
+            _ => return,
+        };
+        if let Some(slot) = state.shared.lock().unwrap().idle.get_mut(*i) {
+            *slot = idle;
         }
     }
 }
