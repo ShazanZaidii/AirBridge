@@ -456,5 +456,15 @@ fn mime_of(name: &str) -> &'static str {
 
 /// A desktop notification (any freedesktop desktop), when `notify-send` is there.
 pub fn desktop_notice(title: &str, body: &str) {
-    let _ = std::process::Command::new("notify-send").args(["--app-name=AirBridge", "--icon=airbridge", title, body]).spawn();
+    // Straight to the desktop's notification service (notify-send isn't installed everywhere).
+    let (title, body) = (title.to_string(), body.to_string());
+    let _ = std::thread::Builder::new().name("notice".into()).spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        rt.block_on(async {
+            if let Some(n) = platform::notify::Notifier::new().await {
+                let b = platform::notify::Banner { replaces: 0, app: "AirBridge", icon: "airbridge", title: &title, body: &body, actions: &[], reply: None, call: false, quiet: false };
+                n.show(&b).await;
+            }
+        });
+    });
 }
