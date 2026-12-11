@@ -573,6 +573,7 @@ export component MainWindow inherits Window {
     in-out property <bool> tidy: true;
     in-out property <bool> phone-notifs: true;
     in-out property <bool> phone-calls: true;
+    in-out property <bool> share-notifs: true;
     /// Ring on this computer: 0 Smart, 1 Always, 2 Never.
     in property <int> call-ring;
     callback set-ring(int);
@@ -1425,6 +1426,7 @@ export component MainWindow inherits Window {
                 }
                 if root.settings-tab == 2: VerticalLayout {
                     SettingRow { title: "Phone notifications"; hint: "Show them on this computer"; checked <=> root.phone-notifs; toggled(on) => { root.set-flag("phone_notifs", on); } }
+                    SettingRow { title: "This computer's notifications"; hint: "Show them on your other computers too"; checked <=> root.share-notifs; toggled(on) => { root.set-flag("share_notifs", on); } }
                     SettingRow { title: "Phone calls"; hint: "See and answer calls here"; checked <=> root.phone-calls; toggled(on) => { root.set-flag("phone_calls", on); } }
                     if root.phone-calls: VerticalLayout {
                         padding: 8px;

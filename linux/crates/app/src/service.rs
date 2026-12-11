@@ -127,6 +127,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     if crate::screentime::can_track() {
         caps.push(caps::SCREENTIME_SOURCE.into());
     }
+    // §13 as a source: this computer's own notifications (Settings › General).
+    #[cfg(target_os = "linux")]
+    if crate::deskshare::enabled() {
+        caps.push(caps::NOTIF_SOURCE.into());
+    }
     // §8.10: "Mirror without asking" granted over Pro mirroring's adb link (when adb is here).
     #[cfg(target_os = "linux")]
     if crate::promirror::adb_path().is_some() {
@@ -212,6 +217,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let (to_pro, pro_rx) = mpsc::unbounded_channel();
     #[cfg(target_os = "linux")]
     tokio::spawn(crate::promirror::run_setup(sessions.clone(), notify.clone(), pro_rx));
+    // §13 as a source: this computer's own notifications on the devices that show them.
+    #[cfg(target_os = "linux")]
+    let (to_desk, desk_rx) = mpsc::unbounded_channel();
+    #[cfg(target_os = "linux")]
+    tokio::spawn(crate::deskshare::run(sessions.clone(), desk_rx));
     let (to_st, st_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
@@ -281,6 +291,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         #[cfg(target_os = "linux")]
                         crate::promirror::remember_ip(&peer.id, sessions.ip(&peer.id));
                         let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
+                        #[cfg(target_os = "linux")]
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
                         notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
                     }
@@ -307,6 +319,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
                         let plat = peer_plats.lock().unwrap().get(&peer).cloned().unwrap_or_default();
                         let _ = to_st.send(crate::screentime::ToSt::Message { peer, name, plat, msg });
+                    }
+                    // Commands from a device showing this computer's notifications (sink → source).
+                    #[cfg(target_os = "linux")]
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::deskshare::is_command) => {
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Message { peer, msg });
                     }
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::notif::is_notif) => {
                         let _ = to_notif.send(crate::notif::ToNotif::Message { peer, msg });
@@ -346,6 +363,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
                         let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
+                        #[cfg(target_os = "linux")]
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Gone { peer: peer.clone() });
                         let _ = to_st.send(crate::screentime::ToSt::Gone { peer: peer.clone() });
                         notify(Notice::Closed { id: peer, unpaired });
                     }
@@ -459,6 +478,8 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Some(Command::SettingsChanged) => {
                         clip.reload();
                         let _ = to_notif.send(crate::notif::ToNotif::Settings);
+                        #[cfg(target_os = "linux")]
+                        let _ = to_desk.send(crate::deskshare::ToDesk::Settings);
                         let _ = to_st.send(crate::screentime::ToSt::Settings);
                         let _ = to_control.send(crate::control::ToControl::Settings);
                     }

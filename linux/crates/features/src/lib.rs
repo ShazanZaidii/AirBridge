@@ -18,6 +18,7 @@ pub mod airweb;
 pub mod call;
 pub mod chords;
 pub mod clip;
+pub mod desknotif;
 pub mod control;
 pub mod edge;
 pub mod keys;
