@@ -44,4 +44,9 @@ Tests: `cargo test` in this folder. Each crate has unit tests next to its code a
 
 Tested in an Ubuntu 24.04 VM against the real Mac app (pairing, clipboard, files, screen sharing, edge crossing, screen
 time, notifications both ways, the widgets) and under headless Sway for Wayland; not yet on real GNOME or KDE hardware
-or with a phone. `airbridge --headless` runs without a window. Not done yet: AppImage and Flatpak packages.
+or with a phone. `airbridge --headless` runs without a window.
+
+Packages: `packaging/appimage.sh` builds `AirBridge-Linux-<arch>.AppImage` (x86_64 on Ubuntu 22.04 so it runs on
+glibc 2.35 and newer; aarch64 the same way on ARM). On GNOME, AirBridge installs its own small Shell extension
+(`crates/platform/assets/gnome-extension`) the first time it runs; it starts working after the next login and gives
+per-app screen time and the drop dock there.

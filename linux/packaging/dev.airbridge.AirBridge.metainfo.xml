@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.airbridge.AirBridge</id>
+  <name>AirBridge</name>
+  <summary>Clipboard, files, one keyboard and mouse, calls and screens across Android, Mac, Windows and Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <developer id="com.shazanzaidi"><name>Shazan Zaidi</name></developer>
+  <description>
+    <p>AirBridge connects your devices on your own Wi-Fi, with no account and no cloud: a shared clipboard for text,
+    pictures and files, file sending and drag and drop across screens, one keyboard and mouse across computers and
+    Android phones, your phone's notifications and calls on the computer, screen mirroring, screen time from every
+    device and battery widgets.</p>
+  </description>
+  <launchable type="desktop-id">airbridge.desktop</launchable>
+  <url type="homepage">https://shazanzaidi.com/airbridge/</url>
+  <url type="bugtracker">https://github.com/ShazanZaidii/AirBridge/issues</url>
+  <url type="vcs-browser">https://github.com/ShazanZaidii/AirBridge</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="3.3" date="2026-12-11"/>
+  </releases>
+</component>
