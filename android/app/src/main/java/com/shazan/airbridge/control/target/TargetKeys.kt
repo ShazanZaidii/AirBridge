@@ -17,7 +17,7 @@ import com.shazan.airbridge.control.keyboard.Mods
 
 /**
  * `key` messages on the target (§8.3/§8.4). Android cannot inject raw keys, so navigation keys map
- * to accessibility actions / swipes and printable keys type `text` into the focused editor —
+ * to accessibility actions / swipes and printable keys type `text` into the focused editor -
  * through the accessibility input method on API 33+, otherwise via `ACTION_SET_TEXT`.
  *
  * Anything that touches a text field (typing, Enter, Backspace/Delete, Tab, Home/End, caret moves,

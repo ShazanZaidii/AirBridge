@@ -234,6 +234,8 @@ internal fun SettingsScreen(onBack: () -> Unit, onOpenLinkDebug: () -> Unit, onO
 
             com.shazan.airbridge.ui.settings.MirrorTrustSection()
 
+            com.shazan.airbridge.ui.settings.UnlockSection()
+
             SectionHeader(stringResource(R.string.pp_title))
             AbCard {
                 var ppOn by remember { mutableStateOf(com.shazan.airbridge.payment.PaymentPause.isEnabled(ctx)) }

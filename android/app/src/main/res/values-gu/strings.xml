@@ -12,7 +12,7 @@
     <string name="a11y_keepalive">સેવા વારંવાર બંધ થઈ જાય છે? કેટલાક ફોન બૅકગ્રાઉન્ડ ઍપ બંધ કરે છે અને પછી Android તેમની ઍક્સેસિબિલિટી સેવાઓ બંધ કરી દે છે. એરબ્રિજનો બૅટરી વપરાશ અપ્રતિબંધિત પર સેટ કરો અને તમારા ફોનમાં વિકલ્પ હોય તો તાજેતરની ઍપમાં તેને લૉક કરો.</string>
     <string name="app_settings">ઍપ સેટિંગ</string>
     <string name="sa_brightness_perm">બ્રાઇટનેસ બદલવા માટે એરબ્રિજને \'સિસ્ટમ સેટિંગમાં ફેરફાર કરો\'ની મંજૂરી આપો</string>
-    <string name="sa_auto_brightness">ઑટો-બ્રાઇટનેસ ચાલુ છે — એરબ્રિજ ફક્ત મૅન્યુઅલ બ્રાઇટનેસ બદલે છે</string>
+    <string name="sa_auto_brightness">ઑટો-બ્રાઇટનેસ ચાલુ છે - એરબ્રિજ ફક્ત મૅન્યુઅલ બ્રાઇટનેસ બદલે છે</string>
     <string name="sa_no_assistant">કોઈ આસિસ્ટંટ ઍપ મળી નથી</string>
     <string name="sa_dnd_perm">Android સેટિંગમાં એરબ્રિજને \'ખલેલ પાડશો નહીં ઍક્સેસ\' આપો</string>
     <string name="sa_dnd_on">ખલેલ પાડશો નહીં ચાલુ</string>

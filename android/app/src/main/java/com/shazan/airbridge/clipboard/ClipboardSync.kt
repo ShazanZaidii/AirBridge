@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Clipboard sync (§5).
  *
- * Android 10+ only lets the focused app (or the default keyboard) read the clipboard — and, in stock
+ * Android 10+ only lets the focused app (or the default keyboard) read the clipboard - and, in stock
  * AOSP, even the change listener and the clip description are withheld from background apps. Outgoing
  * pushes therefore happen when:
  *  - the clipboard changes while the service runs and automatic sync is on → [onChangeSignal]: debounced,
@@ -186,7 +186,7 @@ object ClipboardSync {
 
     /**
      * Read the clipboard with focus: overlay focus window first (no background-activity-start rules
-     * apply), then [SyncActivity], then give up — marking the copy [pending] (and telling the user if
+     * apply), then [SyncActivity], then give up - marking the copy [pending] (and telling the user if
      * they asked for it). Main thread.
      */
     private fun focusedRead(reason: String) {

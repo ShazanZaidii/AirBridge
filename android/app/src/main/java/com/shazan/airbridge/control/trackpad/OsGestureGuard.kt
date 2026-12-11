@@ -27,8 +27,8 @@ import kotlinx.coroutines.flow.update
  * 2. Turn the OEM switches off while the trackpad is open and back on afterwards
  *    ([GestureSwitchGuard] + [OemGestureSwitches]). Only works where the OEM keeps the switch in
  *    a settings table this app may write: Settings.System with "Modify system settings"
- *    (Settings.System.canWrite) — but stock SettingsProvider rejects non-public System keys for
- *    apps targeting API 23+, so it depends on the OEM's provider — or Settings.Secure with
+ *    (Settings.System.canWrite) - but stock SettingsProvider rejects non-public System keys for
+ *    apps targeting API 23+, so it depends on the OEM's provider - or Settings.Secure with
  *    WRITE_SECURE_SETTINGS, which only `adb shell pm grant` can give. Every write is guarded: a
  *    refused write is rolled back from the backup and treated as "not supported". The table ships
  *    without active entries; a key is added only after it has been verified on a real device

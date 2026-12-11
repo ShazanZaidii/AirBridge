@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 /**
  * Raw TCP throughput over a joined network (device test S-W4). Sockets come from
  * [Network.getSocketFactory], so traffic cannot leak onto Wi-Fi/cellular (an `iperf3` in Termux would).
- * Peer: tools/wfd_tcp_peer.py — the first byte selects the direction: 'U' phone → peer, 'D' peer → phone.
+ * Peer: tools/wfd_tcp_peer.py - the first byte selects the direction: 'U' phone → peer, 'D' peer → phone.
  */
 object LinkBench {
     data class Result(val bytes: Long, val ms: Long) {

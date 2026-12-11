@@ -222,6 +222,7 @@ object ConnectionHub : PeerBus.Transport {
         com.shazan.airbridge.phone.calls.CallAudioInfo.onPeerReady(id) // §13.4: Bluetooth facts for call audio
         com.shazan.airbridge.phone.DeviceBattery.onPeerReady(id) // the battery level, for a computer that lists it
         com.shazan.airbridge.phone.screentime.ScreenTimeReporter.onPeerReady(id) // screen time, for a computer with the widget
+        com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerReady(id) // §16: lock state, for a computer with Touch ID
     }
 
     fun onClosed(s: Session, outcome: Outcome) {
@@ -249,6 +250,7 @@ object ConnectionHub : PeerBus.Transport {
         if (wasReady && id != null) com.shazan.airbridge.mirror.PhoneMirror.onPeerGone(id)
         if (wasReady && id != null) com.shazan.airbridge.phone.PhoneRelay.onPeerGone(id)
         if (wasReady && id != null) com.shazan.airbridge.phone.calls.CallAudioInfo.onPeerGone(id)
+        if (wasReady && id != null) com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerGone(id)
         if (wasReady) peersChanged() else recomputeStatus()
     }
 
@@ -356,7 +358,7 @@ object ConnectionHub : PeerBus.Transport {
 
     /**
      * Ready-session messages not handled by [Session] itself. Clipboard and file transfer stay here;
-     * every control type — and any type this half doesn't know (future input/mirror messages) —
+     * every control type - and any type this half doesn't know (future input/mirror messages) -
      * goes to the input half, which ignores what it doesn't understand (rule 1).
      */
     fun route(s: Session, t: String, m: JSONObject) {
@@ -372,6 +374,8 @@ object ConnectionHub : PeerBus.Transport {
             // §8.9 Pro mirroring helper: report / open Wireless debugging. Network half, no input lease.
             t == "adb_wifi" -> com.shazan.airbridge.mirror.pro.AdbWifi.onMessage(s, m)
             t == "screen_time_request" -> com.shazan.airbridge.phone.screentime.ScreenTimeReporter.onRequest(id)
+            // §16 unlock with the computer's fingerprint: network half, never an input lease.
+            t == "unlock_request" -> com.shazan.airbridge.phone.unlock.PhoneUnlock.onMessage(id, m)
             // §8.7 phone as source: works without the accessibility service (view-only), so it never
             // depends on the input half being installed.
             // §8.10 "Mirror without asking": the computer's answer to our grant request.

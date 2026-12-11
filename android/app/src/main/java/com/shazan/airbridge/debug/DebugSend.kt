@@ -67,6 +67,106 @@ object DebugSend {
             }
         }
         ContextCompat.registerReceiver(ctx, vol, IntentFilter(ACTION_VOLUME), ContextCompat.RECEIVER_EXPORTED)
+        // §16 test: --es allow true|false sets the switch; otherwise logs the lock state and runs one request.
+        val unlock = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val U = com.shazan.airbridge.phone.unlock.PhoneUnlock
+                i.getStringExtra("allow")?.let { U.setAllowed(c, it == "true"); Log.i(TAG, "unlock allowed=$it"); return }
+                val l = U.read(c)
+                val en = com.shazan.airbridge.phone.unlock.UnlockVault.has(c, com.shazan.airbridge.phone.unlock.UnlockVault.Slot.SCREEN)
+                Log.i(TAG, "unlock state $l enrolled=$en plan=${U.plan(U.allowed(c), en, l)}")
+                if (i.getStringExtra("go") == "1") U.onMessage("debug", org.json.JSONObject().put("t", "unlock_request").put("id", "dbg"))
+            }
+        }
+        ContextCompat.registerReceiver(ctx, unlock, IntentFilter("com.shazan.airbridge.DEBUG_UNLOCK"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16 feasibility: does the keyguard pattern view accept an accessibility gesture?
+        // am broadcast -a com.shazan.airbridge.DEBUG_PATTERN --es pts "x1,y1;x2,y2;x3,y3"
+        val pat = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val pts = (i.getStringExtra("pts") ?: "270,1100;540,1100;810,1100").split(";").map {
+                    val (x, y) = it.split(","); x.trim().toFloat() to y.trim().toFloat()
+                }
+                com.shazan.airbridge.control.accessibility.ControlAccessibilityService.debugStroke(pts) { r ->
+                    Log.i(TAG, "pattern gesture: $r")
+                }
+            }
+        }
+        ContextCompat.registerReceiver(ctx, pat, IntentFilter("com.shazan.airbridge.DEBUG_PATTERN"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16: can the (screen-reading) typing service see the keyguard grid at runtime?
+        // am broadcast -a com.shazan.airbridge.DEBUG_FINDPATTERN
+        val find = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                com.shazan.airbridge.control.accessibility.TypingAccessibilityService.debugFindPattern { r ->
+                    Log.i(TAG, "findpattern: $r")
+                }
+            }
+        }
+        ContextCompat.registerReceiver(ctx, find, IntentFilter("com.shazan.airbridge.DEBUG_FINDPATTERN"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16: enrol a pattern into the vault. am broadcast -a com.shazan.airbridge.DEBUG_ENROLL --es seq "1,2,4,5,7,3"
+        val enroll = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val seq = (i.getStringExtra("seq") ?: "1,2,4,5,7,3").split(",").mapNotNull { it.trim().toIntOrNull() }
+                val ok = com.shazan.airbridge.phone.unlock.UnlockVault.set(c,
+                    com.shazan.airbridge.phone.unlock.UnlockVault.Slot.SCREEN,
+                    com.shazan.airbridge.phone.unlock.UnlockVault.Cred(com.shazan.airbridge.phone.unlock.UnlockVault.Kind.PATTERN, seq))
+                Log.i(TAG, "enroll pattern $seq -> $ok")
+            }
+        }
+        ContextCompat.registerReceiver(ctx, enroll, IntentFilter("com.shazan.airbridge.DEBUG_ENROLL"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16: run the real driver on the enrolled screen credential. am broadcast -a com.shazan.airbridge.DEBUG_REPLAY
+        val replay = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val cred = com.shazan.airbridge.phone.unlock.UnlockVault.get(c, com.shazan.airbridge.phone.unlock.UnlockVault.Slot.SCREEN)
+                if (cred == null) { Log.i(TAG, "replay: no credential enrolled"); return }
+                com.shazan.airbridge.phone.unlock.UnlockDriver.openLockScreen(c, cred) { r ->
+                    Log.i(TAG, "replay result: ok=${r.ok} reason=${r.reason}")
+                }
+            }
+        }
+        ContextCompat.registerReceiver(ctx, replay, IntentFilter("com.shazan.airbridge.DEBUG_REPLAY"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16: enrol an app-lock PIN. am broadcast -a com.shazan.airbridge.DEBUG_ENROLL_APP --es pin "1234"
+        val enrollApp = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val pin = i.getStringExtra("pin") ?: "0000"
+                val ok = com.shazan.airbridge.phone.unlock.UnlockVault.set(c,
+                    com.shazan.airbridge.phone.unlock.UnlockVault.Slot.APPS,
+                    com.shazan.airbridge.phone.unlock.UnlockVault.Cred(com.shazan.airbridge.phone.unlock.UnlockVault.Kind.PIN, secret = pin))
+                Log.i(TAG, "enroll app pin(len=${pin.length}) -> $ok")
+            }
+        }
+        ContextCompat.registerReceiver(ctx, enrollApp, IntentFilter("com.shazan.airbridge.DEBUG_ENROLL_APP"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16: run the app-lock driver (the app-lock screen must be in front). am broadcast -a com.shazan.airbridge.DEBUG_REPLAY_APP
+        val replayApp = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                Log.i(TAG, "appLock inFront=${com.shazan.airbridge.phone.unlock.AppLockWatch.inFront()}")
+                val cred = com.shazan.airbridge.phone.unlock.UnlockVault.get(c, com.shazan.airbridge.phone.unlock.UnlockVault.Slot.APPS)
+                if (cred == null) { Log.i(TAG, "replay app: no app credential enrolled"); return }
+                com.shazan.airbridge.phone.unlock.UnlockDriver.openAppLock(c, cred) { r ->
+                    Log.i(TAG, "replay app result: ok=${r.ok} reason=${r.reason}")
+                }
+            }
+        }
+        ContextCompat.registerReceiver(ctx, replayApp, IntentFilter("com.shazan.airbridge.DEBUG_REPLAY_APP"), ContextCompat.RECEIVER_EXPORTED)
+
+        // §16: start a calibration watcher. am broadcast -a com.shazan.airbridge.DEBUG_CALIB --es kind app|screen
+        val calib = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val sc = com.shazan.airbridge.phone.unlock.UnlockCalibration.Kind.SCREEN
+                val ap = com.shazan.airbridge.phone.unlock.UnlockCalibration.Kind.APPS
+                val kinds = when (i.getStringExtra("kind")) {
+                    "screen" -> setOf(sc); "app" -> setOf(ap); else -> setOf(sc, ap)
+                }
+                com.shazan.airbridge.phone.unlock.UnlockCalibration.start(c, kinds)
+                Log.i(TAG, "calibration started: $kinds")
+            }
+        }
+        ContextCompat.registerReceiver(ctx, calib, IntentFilter("com.shazan.airbridge.DEBUG_CALIB"), ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun tcpUpload(host: String, port: Int, conns: Int, mb: Int) {

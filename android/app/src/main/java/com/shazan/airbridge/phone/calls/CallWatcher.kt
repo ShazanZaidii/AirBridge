@@ -439,7 +439,7 @@ object CallWatcher {
     /**
      * Moves the call to route [id]. Speaker goes through [setSpeaker] (the dialer's own Speaker button when it has
      * one). Earpiece first undoes anything we forced (back to the phone's own choice) and only forces the earpiece
-     * when a headset would otherwise keep the call. A headset is chosen with setCommunicationDevice — with the
+     * when a headset would otherwise keep the call. A headset is chosen with setCommunicationDevice - with the
      * priority caveat of [setSpeaker]: the phone app can't change it until the call ends or another pick here.
      */
     @SuppressLint("MissingPermission")
@@ -581,7 +581,7 @@ object CallWatcher {
     /**
      * Speaker on/off. Prefer pressing the dialer's own Speaker button (its call notification action): then the
      * phone's call screen stays in charge and its own Speaker button keeps working. Only if the dialer offers no
-     * such button do we set the route ourselves — and then Android gives our choice priority for the rest of the
+     * such button do we set the route ourselves - and then Android gives our choice priority for the rest of the
      * call, so the phone's own Speaker button can't change it until the call ends (released in resetAudio).
      */
     private fun setSpeaker(on: Boolean): Boolean {
@@ -609,7 +609,7 @@ object CallWatcher {
 
     /**
      * The dialer's "Speaker" toggle in its ongoing-call notification (Pixel, Samsung, many others put one there).
-     * Matched by the action label in the phone's language — most dialers just say "Speaker".
+     * Matched by the action label in the phone's language - most dialers just say "Speaker".
      */
     private fun dialerSpeakerAction(): PendingIntent? {
         val actions = lastNotif?.notification?.actions ?: return null

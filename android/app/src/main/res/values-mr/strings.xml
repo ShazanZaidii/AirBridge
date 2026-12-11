@@ -12,7 +12,7 @@
     <string name="a11y_keepalive">सेवा सतत बंद होते? काही फोन बॅकग्राउंड ॲप्स बंद करतात आणि मग Android त्यांच्या ॲक्सेसिबिलिटी सेवा बंद करते. एअरब्रिजचा बॅटरी वापर अनिर्बंधित वर सेट करा आणि तुमच्या फोनमध्ये पर्याय असल्यास अलीकडील मध्ये तो लॉक करा.</string>
     <string name="app_settings">ॲप सेटिंग्ज</string>
     <string name="sa_brightness_perm">ब्राइटनेस बदलण्यासाठी एअरब्रिजला ‘सिस्टम सेटिंग्ज सुधारित करा’ परवानगी द्या</string>
-    <string name="sa_auto_brightness">ऑटो-ब्राइटनेस चालू आहे — एअरब्रिज फक्त मॅन्युअल ब्राइटनेस बदलते</string>
+    <string name="sa_auto_brightness">ऑटो-ब्राइटनेस चालू आहे - एअरब्रिज फक्त मॅन्युअल ब्राइटनेस बदलते</string>
     <string name="sa_no_assistant">असिस्टंट ॲप सापडले नाही</string>
     <string name="sa_dnd_perm">Android सेटिंग्जमध्ये एअरब्रिजला ‘व्यत्यय आणू नका ॲक्सेस’ द्या</string>
     <string name="sa_dnd_on">व्यत्यय आणू नका चालू</string>
