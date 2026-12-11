@@ -998,6 +998,13 @@ On the phone both features are **opt-in** and off by default ("Show phone notifi
 Phone permission (optional: Contacts for the caller's name and photo, Nearby devices for the proximity beacon,
 §13.5) for the second.
 
+Computers are sources too (Windows, Linux, macOS). A Mac reads its delivered notifications from Notification Center's
+own store (Full Disk Access) and carries out `notif_dismiss` and `notif_reply` the way a person would, through
+Accessibility: it finds the notification by title and body on screen (banner, alert) or, if it is already in the
+list, opens the Notification Center list for a moment (expanding a stack if needed), presses Close, or Reply, types
+the text and presses Send, and closes the list again. It marks `reply:true` on apps whose banners offer Reply
+(Messages, WhatsApp, Telegram, Slack, Discord, Signal). `notif_action` is answered `no_action`.
+
 ### 13.1 Source → sink
 
 ```json
