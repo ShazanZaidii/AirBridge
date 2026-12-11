@@ -463,6 +463,7 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
         PeerBus.shared.notifyPeers(list)
         DevicePowerSources.shared.peersChanged(list)
         MacBatterySharer.shared.peersChanged(list)
+        MacNotifSource.shared.peersChanged(list)
         ScreenTimeHub.shared.peersChanged(list)
         onMain { AppModel.shared.readyPeers = list }
     }

@@ -584,6 +584,7 @@ struct MenuView: View {
     @State private var renaming = false
     @State private var draftName = ""
     @AppStorage(PhoneNotifSettings.showNotifsKey) private var showPhoneNotifs = true
+    @AppStorage(MacNotifSource.shareKey) private var shareMacNotifs = true
     @AppStorage(PhoneNotifSettings.showCallsKey) private var showPhoneCalls = true
     @AppStorage(PhoneNotifSettings.soundsKey) private var phoneSounds = true
     @AppStorage(DevicePowerSources.showKey) private var showPhoneBattery = true
@@ -1074,6 +1075,10 @@ struct MenuView: View {
     private var phoneSettingsSection: some View {
         VStack(alignment: .leading, spacing: Theme.xs) {
             SettingToggleRow(icon: "bell.badge", title: "Phone notifications", hint: "Show them on this Mac", isOn: $showPhoneNotifs)
+            SettingToggleRow(icon: "bell.and.waves.left.and.right", title: "This Mac's notifications",
+                             hint: MacNotifSource.readable ? "Show them on your other computers" : "Show them on your other computers (needs Full Disk Access)",
+                             isOn: $shareMacNotifs)
+                .onChange(of: shareMacNotifs) { _, _ in MacNotifSource.shared.settingsChanged() }
             SettingToggleRow(icon: "phone", title: "Phone calls", hint: "See and answer calls here", isOn: $showPhoneCalls)
             RingModeSetting().disabled(!showPhoneCalls).opacity(showPhoneCalls ? 1 : 0.45)
             SettingToggleRow(icon: "speaker.wave.2", title: "Sounds", hint: "Play a sound for phone notifications",
