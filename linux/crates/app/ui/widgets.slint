@@ -1,0 +1,180 @@
+// AirBridge's desktop widgets on Linux, like the Mac's and Windows' widgets: Batteries (every connected device's battery
+// and this computer's) and Screen Time (today, across your devices). They sit on the desktop under other windows, in the
+// same grayscale frosted glass as the panel. Drag a card to move them.
+
+import { Ink } from "theme.slint";
+
+export struct WBattery {
+    name: string,
+    kind: string,
+    pct: int,
+    charging: bool,
+}
+
+export struct WApp {
+    name: string,
+    time: string,
+    frac: float,
+}
+
+component Card inherits Rectangle {
+    background: @linear-gradient(170deg, #26262bf2 0%, #18181bf2 100%);
+    border-radius: 22px;
+    border-width: 1px;
+    border-color: Ink.hairline;
+    clip: true;
+}
+
+component Ring inherits Rectangle {
+    in property <float> level;
+    in property <bool> charging;
+    in property <string> kind;
+    width: 44px;
+    height: 44px;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 44;
+        viewbox-height: 44;
+        stroke: #ffffff1c;
+        stroke-width: 4px;
+        MoveTo { x: 22; y: 3; }
+        ArcTo { x: 22; y: 41; radius-x: 19; radius-y: 19; sweep: true; }
+        ArcTo { x: 22; y: 3; radius-x: 19; radius-y: 19; sweep: true; }
+    }
+    // The filled part, clockwise from the top.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 44;
+        viewbox-height: 44;
+        stroke: root.level <= 0.2 && !root.charging ? #c9c9ce : Ink.text;
+        stroke-width: 4px;
+        MoveTo { x: 22; y: 3; }
+        ArcTo {
+            x: 22 + 19 * sin(min(root.level, 0.999) * 360deg);
+            y: 22 - 19 * cos(min(root.level, 0.999) * 360deg);
+            radius-x: 19;
+            radius-y: 19;
+            sweep: true;
+            large-arc: root.level > 0.5;
+        }
+    }
+    Image {
+        source: root.kind == "phone" ? @image-url("../assets/phone.svg") : @image-url("../assets/laptop.svg");
+        width: 18px;
+        height: 18px;
+        colorize: Ink.text;
+    }
+}
+
+export component DesktopWidgetsWindow inherits Window {
+    in property <[WBattery]> batteries;
+    in property <string> st-total;
+    in property <string> st-devices;
+    in property <[WApp]> st-apps;
+    in property <[float]> st-hours;
+    callback drag-start();
+    callback drag-end();
+    callback open-airbridge();
+
+    title: "AirBridge widgets";
+    no-frame: true;
+    background: transparent;
+    width: 540px;
+    height: 184px;
+
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 14px;
+
+        // Batteries
+        Card {
+            width: 172px;
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.drag-start(); }
+                    if (e.kind == PointerEventKind.up) { root.drag-end(); }
+                }
+                double-clicked => { root.open-airbridge(); }
+            }
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Text { text: "Batteries"; color: Ink.secondary; font-size: 11px; font-weight: 600; }
+                if root.batteries.length == 0: Text {
+                    text: "No device with a battery is connected.";
+                    color: Ink.tertiary;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                if root.batteries.length > 0: HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for b[i] in root.batteries: VerticalLayout {
+                        visible: i < 3;
+                        width: i < 3 ? 44px : 0px;
+                        spacing: 4px;
+                        Ring { level: b.pct / 100; charging: b.charging; kind: b.kind == "this" ? "computer" : b.kind; }
+                        Text { text: b.pct + "%" + (b.charging ? " ⚡" : ""); color: Ink.text; font-size: 11px; horizontal-alignment: center; }
+                        Text { text: b.kind == "this" ? "This one" : b.name; color: Ink.tertiary; font-size: 9px; horizontal-alignment: center; overflow: elide; }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        // Screen Time
+        Card {
+            horizontal-stretch: 1;
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.drag-start(); }
+                    if (e.kind == PointerEventKind.up) { root.drag-end(); }
+                }
+                double-clicked => { root.open-airbridge(); }
+            }
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 14px;
+                VerticalLayout {
+                    spacing: 2px;
+                    width: 132px;
+                    Text { text: "Screen Time"; color: Ink.secondary; font-size: 11px; font-weight: 600; }
+                    Text { text: root.st-total == "" ? "—" : root.st-total; color: Ink.text; font-size: 26px; font-weight: 700; }
+                    Text { text: root.st-total == "" ? "No screen time yet today" : "Today · " + root.st-devices; color: Ink.tertiary; font-size: 10px; wrap: word-wrap; }
+                    Rectangle { vertical-stretch: 1; }
+                    // Today by hour.
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 1px;
+                        alignment: stretch;
+                        for h in root.st-hours: Rectangle {
+                            VerticalLayout {
+                                alignment: end;
+                                Rectangle { height: max(1px, 34px * h); background: h > 0 ? #e8e8ecd9 : #ffffff14; border-radius: 1px; }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 7px;
+                    alignment: start;
+                    for a in root.st-apps: VerticalLayout {
+                        spacing: 3px;
+                        HorizontalLayout {
+                            Text { text: a.name; color: Ink.text; font-size: 11px; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: a.time; color: Ink.secondary; font-size: 11px; }
+                        }
+                        Rectangle {
+                            height: 4px;
+                            background: #ffffff14;
+                            border-radius: 2px;
+                            Rectangle { x: 0; width: parent.width * a.frac; background: #e8e8ec; border-radius: 2px; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

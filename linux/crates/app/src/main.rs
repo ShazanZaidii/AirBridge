@@ -14,6 +14,7 @@ mod instance;
 mod tray;
 #[cfg(target_os = "linux")]
 mod airweb;
+mod batteryshare;
 mod clip;
 mod control;
 #[cfg(target_os = "linux")]
@@ -24,6 +25,8 @@ mod notif;
 mod promirror;
 #[cfg(target_os = "linux")]
 mod deskshare;
+#[cfg(target_os = "linux")]
+mod widgets;
 mod ringer;
 mod screentime;
 mod service;
@@ -57,6 +60,14 @@ fn main() {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
         });
+        return;
+    }
+    // `--desktop-widgets`: the desktop widgets' own process, started by AirBridge (widgets.rs).
+    #[cfg(target_os = "linux")]
+    if args.iter().any(|a| a == "--desktop-widgets") {
+        if let Err(e) = widgets::run() {
+            eprintln!("airbridge: desktop widgets: {e}");
+        }
         return;
     }
     if args.iter().any(|a| a == "--headless") {

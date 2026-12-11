@@ -28,4 +28,5 @@ pub mod ring;
 pub mod screentime;
 pub mod scrcpy;
 pub mod view;
+pub mod widgets;
 pub mod xfer;

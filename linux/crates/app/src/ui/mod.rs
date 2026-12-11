@@ -19,6 +19,11 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
     // Its windows carry the app's id (Wayland app_id, X11 WM_CLASS), so docks show AirBridge's icon and this
     // computer's screen time counts it like any app; set before any window is shown.
     let _ = slint::set_xdg_app_id("airbridge");
+    // Settings › General › Desktop widgets.
+    #[cfg(target_os = "linux")]
+    if crate::settings::load(&net::store::default_dir()).desktop_widgets {
+        crate::widgets::set_shown(true);
+    }
     let state = Arc::new(Mutex::new(AppState::default()));
     // Debug builds only: AIRBRIDGE_DEMO_GHOST=1 shows a carried drag's ghost by the pointer.
     #[cfg(all(debug_assertions, target_os = "linux"))]
@@ -222,6 +227,9 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
                 w.set_setup_needed(!g.complete());
                 // Tidy up: finished transfers leave the list once their 5 seconds are over.
                 let st = s.lock().unwrap();
+                // The widgets follow this computer's battery too.
+                #[cfg(target_os = "linux")]
+                crate::widgets::write(&st);
                 if SWITCHES.with(|x| x.borrow().tidy) && st.finished.values().any(|at| (5..12).contains(&at.elapsed().as_secs())) {
                     draw(&w, &st);
                 }
@@ -400,6 +408,10 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
             if st.set_flag(&name, on) {
                 crate::settings::save(&dir, &st);
                 let _ = c.send(Command::SettingsChanged);
+            }
+            #[cfg(target_os = "linux")]
+            if name == "desktop_widgets" {
+                crate::widgets::set_shown(on);
             }
             if let Some(w) = w.upgrade() {
                 draw_switches(&w, &st);
@@ -731,6 +743,7 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_phone_notifs(st.phone_notifs);
     w.set_phone_calls(st.phone_calls);
     w.set_share_notifs(st.share_notifs);
+    w.set_desktop_widgets(st.desktop_widgets);
     w.set_call_ring(st.call_ring as i32);
     w.set_phone_sounds(st.phone_sounds);
     w.set_phone_battery(st.phone_battery);
@@ -791,6 +804,8 @@ fn draw_pro(w: &MainWindow, s: &AppState) {
 }
 
 fn draw(w: &MainWindow, s: &AppState) {
+    #[cfg(target_os = "linux")]
+    crate::widgets::write(s);
     #[cfg(target_os = "linux")]
     draw_pro(w, s);
     draw_airweb(w, s);

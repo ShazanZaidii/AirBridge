@@ -43,6 +43,9 @@ pub struct Settings {
     /// This computer counts its own screen time and shares it.
     #[serde(default = "yes")]
     pub track_screen_time: bool,
+    /// The Batteries and Screen Time widgets on the desktop.
+    #[serde(default)]
+    pub desktop_widgets: bool,
     /// This computer's own notifications show on your other devices (§13 as a source).
     #[serde(default = "yes")]
     pub share_notifs: bool,
@@ -60,6 +63,7 @@ impl Settings {
             "phone_notifs" => &mut self.phone_notifs,
             "phone_calls" => &mut self.phone_calls,
             "share_notifs" => &mut self.share_notifs,
+            "desktop_widgets" => &mut self.desktop_widgets,
             "phone_sounds" => &mut self.phone_sounds,
             "phone_battery" => &mut self.phone_battery,
             "track_screen_time" => &mut self.track_screen_time,
@@ -98,6 +102,7 @@ impl Default for Settings {
             phone_battery: true,
             track_screen_time: true,
             share_notifs: true,
+            desktop_widgets: false,
             call_ring: 0,
         }
     }

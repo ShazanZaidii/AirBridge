@@ -34,6 +34,7 @@ pub mod xdnd;
 pub mod edges;
 pub mod glow;
 pub mod notify;
+pub mod power;
 #[cfg(target_os = "linux")]
 mod capture_portal;
 #[cfg(target_os = "linux")]

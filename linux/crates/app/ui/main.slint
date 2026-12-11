@@ -7,6 +7,7 @@ import { Ink, Backdrop, Pill, Switch } from "theme.slint";
 export { SetupWindow } from "setup.slint";
 export { ViewerWindow } from "viewer.slint";
 export { GhostWindow } from "ghost.slint";
+export { DesktopWidgetsWindow, WBattery, WApp } from "widgets.slint";
 
 export struct DeviceRow {
     id: string,
@@ -574,6 +575,7 @@ export component MainWindow inherits Window {
     in-out property <bool> phone-notifs: true;
     in-out property <bool> phone-calls: true;
     in-out property <bool> share-notifs: true;
+    in-out property <bool> desktop-widgets;
     /// Ring on this computer: 0 Smart, 1 Always, 2 Never.
     in property <int> call-ring;
     callback set-ring(int);
@@ -1407,6 +1409,12 @@ export component MainWindow inherits Window {
                         hint: "Hide them 5 seconds after they finish";
                         checked <=> root.tidy;
                         toggled(on) => { root.set-flag("tidy", on); }
+                    }
+                    SettingRow {
+                        title: "Desktop widgets";
+                        hint: "Batteries and Screen Time on the desktop, under your windows";
+                        checked <=> root.desktop-widgets;
+                        toggled(on) => { root.set-flag("desktop_widgets", on); }
                     }
                     if root.setup-needed: MenuRow { label: "Set Up AirBridge…"; clicked => { root.open-setup(); } }
                 }

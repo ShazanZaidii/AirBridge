@@ -222,6 +222,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     let (to_desk, desk_rx) = mpsc::unbounded_channel();
     #[cfg(target_os = "linux")]
     tokio::spawn(crate::deskshare::run(sessions.clone(), desk_rx));
+    // §14: this computer's battery to the computers that list batteries.
+    let (to_bat, bat_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::batteryshare::run(sessions.clone(), bat_rx));
     let (to_st, st_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
@@ -291,6 +294,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         #[cfg(target_os = "linux")]
                         crate::promirror::remember_ip(&peer.id, sessions.ip(&peer.id));
                         let _ = to_notif.send(crate::notif::ToNotif::Ready { peer: peer.id.clone(), name: peer.name.clone(), caps: peer.caps.clone() });
+                        let _ = to_bat.send(crate::batteryshare::ToBat::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
                         #[cfg(target_os = "linux")]
                         let _ = to_desk.send(crate::deskshare::ToDesk::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
                         let _ = to_control.send(crate::control::ToControl::Ready { peer: peer.id.clone(), name: peer.name.clone(), plat: peer.plat.clone(), caps: peer.caps.clone() });
@@ -363,6 +367,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
                         let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
+                        let _ = to_bat.send(crate::batteryshare::ToBat::Gone { peer: peer.clone() });
                         #[cfg(target_os = "linux")]
                         let _ = to_desk.send(crate::deskshare::ToDesk::Gone { peer: peer.clone() });
                         let _ = to_st.send(crate::screentime::ToSt::Gone { peer: peer.clone() });
