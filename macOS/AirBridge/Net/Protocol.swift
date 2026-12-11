@@ -25,10 +25,13 @@ nonisolated enum Proto {
 
     /// `hello.caps`: `mirror_source` only while the screen-recording permission is granted (§8.7).
     /// `mirror_trust`: can grant a phone "Mirror without asking" over its Pro mirroring adb link (§8.10).
+    /// `screentime_source`: answers `screen_time_request` with this Mac's own screen time (§15).
     static var caps: [String] {
         var c = baseCaps
         if CGPreflightScreenCaptureAccess() { c.append("mirror_source") }
         if MirrorTrust.available { c.append(MirrorTrust.cap) }
+        // §15: answers screen_time_request with this Mac's own numbers (while it counts them).
+        if ScreenTimeHub.trackingEnabled { c.append(ScreenTimeHub.sourceCap) }
         return c
     }
 
