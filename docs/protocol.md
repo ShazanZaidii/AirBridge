@@ -1326,3 +1326,27 @@ Time window on Windows) sends it to every ready peer that advertised the `screen
 - On a phone it is opt-in (it needs the usage access permission). Nothing is relayed: a sink only shows its own paired devices,
   and forgets a device's numbers when that device is forgotten.
 
+
+## 16. Unlock with a computer's fingerprint
+
+A computer that has just confirmed its owner (Touch ID, or a paired Apple Watch) can ask a phone to put its lock screen
+away. The phone does that only the way Android allows without a credential: when its lock screen is already **trusted**
+(Extend Unlock / Smart Lock, with the computer as a trusted Bluetooth device). No PIN, pattern or password is stored,
+sent or typed by anyone, and a phone that needs its PIN never shows the PIN pad for a computer.
+
+```json
+S→K {"t":"unlock_state","locked":true,"trusted":true,"allowed":true,"bt_name":"Shazan's Mobile"}
+K→S {"t":"unlock_request","id":"3f1c…"}
+S→K {"t":"unlock_result","id":"3f1c…","ok":false,"reason":"needs_pin"}
+```
+
+- Caps: the phone advertises `unlock_target`; a computer advertises `unlock_source` only where it can confirm its owner
+  (macOS: Touch ID or Apple Watch available) and sends `unlock_request` only right after a successful confirmation.
+- `unlock_state` (phone → `unlock_source` peers): after `ready` and on change (checked on screen on/off/unlock and every 3 s
+  while such a peer is connected). `locked` = lock screen showing or screen off; `trusted` = Android would dismiss it
+  without a credential now (`!KeyguardManager.isDeviceLocked`); `allowed` = the phone's "Unlock with Touch ID" switch (off
+  by default); `bt_name` (only when allowed) = the phone's Bluetooth name.
+- While a phone says `allowed`, the computer keeps a plain Bluetooth connection open to the paired device with that name,
+  so Android sees its trusted device as connected and Extend Unlock keeps the lock screen trusted.
+- `unlock_result.reason`: `not_allowed` (switch off), `needs_pin` (not trusted: after a restart, hours without use, or the
+  computer isn't a trusted device), `cancelled`, `failed`. On `ok` the phone has woken and its lock screen is gone.
