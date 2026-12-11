@@ -23,6 +23,7 @@ pub mod edge;
 pub mod keys;
 pub mod mirror;
 pub mod notif;
+pub mod ring;
 pub mod screentime;
 pub mod scrcpy;
 pub mod view;

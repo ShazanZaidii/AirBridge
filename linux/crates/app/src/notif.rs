@@ -5,12 +5,14 @@
 use crate::service::Notice;
 use features::call::{self, Call};
 use features::notif::{self, Change, Phone};
+use features::ring::{Mode, Presence, Ring};
 use net::host::Sessions;
 use platform::notify::{Banner, Event, Notifier};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
 #[derive(Debug)]
@@ -58,7 +60,51 @@ pub struct Item {
 }
 
 pub fn is_notif(t: &str) -> bool {
-    t.starts_with("notif_") || t == "dev_battery" || matches!(t, "call_state" | "call_photo" | "call_result")
+    t.starts_with("notif_") || t == "dev_battery" || matches!(t, "call_state" | "call_photo" | "call_result" | "call_presence" | "call_ring_pick")
+}
+
+/// How long since the last key or mouse input here, read once a second off the async runtime (§13.5).
+#[derive(Clone)]
+struct IdleWatch(Arc<Mutex<Option<(u64, Instant)>>>);
+
+impl IdleWatch {
+    fn start() -> IdleWatch {
+        let w = IdleWatch(Arc::new(Mutex::new(None)));
+        let slot = w.0.clone();
+        let _ = std::thread::Builder::new().name("input-idle".into()).spawn(move || {
+            let Some(idle) = platform::activity::Idle::open() else { return };
+            loop {
+                *slot.lock().unwrap() = idle.ms().map(|ms| (ms, Instant::now()));
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+        w
+    }
+
+    /// Ms since the last input, now (None: not known here).
+    fn ms(&self) -> Option<u64> {
+        self.0.lock().unwrap().map(|(ms, at)| ms + at.elapsed().as_millis() as u64)
+    }
+}
+
+/// A call ringing on this computer: where it rings (`features::ring`) and the ring itself.
+struct RingCall {
+    ring: Ring,
+    sound: Option<crate::ringer::Ringing>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_ring(peer: &str, r: &mut RingCall, mode: Mode, input: Option<u64>, phone: Option<&Presence>, now: u64, source_has_ring: bool, sessions: &Sessions) {
+    let step = r.ring.check(mode, input, phone, now, source_has_ring);
+    for m in step.send {
+        sessions.send(peer, m);
+    }
+    if step.start {
+        r.sound = crate::ringer::Ringing::start();
+    }
+    if step.stop {
+        r.sound = None;
+    }
 }
 
 fn photo_path(peer: &str, id: &str) -> PathBuf {
@@ -104,10 +150,19 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
     // Settings › Phone: notifications, calls, sounds; the phones that send them.
     let load = || {
         let st = crate::settings::load(&net::store::default_dir());
-        (st.phone_notifs, st.phone_calls, st.phone_sounds)
+        (st.phone_notifs, st.phone_calls, st.phone_sounds, Mode::from_index(st.call_ring))
     };
-    let (mut want_notifs, mut want_calls, mut sounds) = load();
+    let (mut want_notifs, mut want_calls, mut sounds, mut ring_mode) = load();
     let mut sources: Vec<String> = Vec::new();
+    // §13.5 where a call rings: each phone's ringing call here, what the phone says about its user, and what it supports
+    // (call_ring, call_ring_pick).
+    let t0 = Instant::now();
+    let now_ms = move || t0.elapsed().as_millis() as u64;
+    let idle = IdleWatch::start();
+    let mut rings: HashMap<String, RingCall> = HashMap::new();
+    let mut presence: HashMap<String, Presence> = HashMap::new();
+    let mut ring_caps: HashMap<String, (bool, bool)> = HashMap::new();
+    let mut ring_tick = tokio::time::interval(Duration::from_secs(1));
 
     let publish = |phones: &HashMap<String, Phone>, names: &HashMap<String, String>| {
         let mut items = Vec::new();
@@ -140,6 +195,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                 match m {
                     ToNotif::Ready { peer, name, caps } => {
                         names.insert(peer.clone(), name);
+                        ring_caps.insert(peer.clone(), (caps.iter().any(|c| c == "call_ring"), caps.iter().any(|c| c == "call_ring_pick")));
                         if caps.iter().any(|c| c == "notif_source" || c == "call_source") {
                             // §13.2: what this computer wants (Settings › Phone).
                             sources.retain(|p| *p != peer);
@@ -153,6 +209,25 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                             continue;
                         }
                         match msg.get("t").and_then(|t| t.as_str()) {
+                            Some("call_presence") => {
+                                if let Some(p) = Presence::parse(&msg, now_ms()) {
+                                    presence.insert(peer.clone(), p);
+                                    if let Some(r) = rings.get_mut(&peer) {
+                                        let has = ring_caps.get(&peer).is_some_and(|c| c.0);
+                                        check_ring(&peer, r, ring_mode, idle.ms(), presence.get(&peer), now_ms(), has, &sessions);
+                                    }
+                                }
+                                continue;
+                            }
+                            Some("call_ring_pick") => {
+                                if let Some(r) = rings.get_mut(&peer) {
+                                    if r.ring.pick(&msg) {
+                                        let has = ring_caps.get(&peer).is_some_and(|c| c.0);
+                                        check_ring(&peer, r, ring_mode, idle.ms(), presence.get(&peer), now_ms(), has, &sessions);
+                                    }
+                                }
+                                continue;
+                            }
                             Some("call_photo") => {
                                 use base64::Engine;
                                 if let (Some(id), Some(jpg)) = (msg.get("id").and_then(|v| v.as_str()), msg.get("jpg").and_then(|v| v.as_str()).and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())) {
@@ -185,7 +260,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                                         let body = [c.detail(), format!("Calling on {device}")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
                                         let icon = if photo.is_empty() { "call-start".to_string() } else { photo.clone() };
                                         let title = c.caller();
-                                        let b = Banner { replaces: 0, app: "Phone", icon: &icon, title: &title, body: &body, actions: &actions, reply: None, call: true, quiet: !sounds };
+                                        // The ring is this computer's own (crate::ringer), when it rings at all; the banner only rings
+                                        // where nothing here can play the sound.
+                                        let b = Banner { replaces: 0, app: "Phone", icon: &icon, title: &title, body: &body, actions: &actions, reply: None, call: true, quiet: !sounds || crate::ringer::available() };
                                         if let Some(id) = nf.show(&b).await {
                                             call_banners.insert(id, (peer.clone(), c.id.clone()));
                                         }
@@ -195,6 +272,17 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                                     if let Some(nf) = notifier.as_ref() {
                                         nf.close(b).await;
                                     }
+                                }
+                                // Where it rings: decided when it starts ringing, checked again every second until it stops.
+                                if c.state == "ringing" {
+                                    if !rings.get(&peer).is_some_and(|r| r.ring.id == c.id) {
+                                        let (has, pick) = ring_caps.get(&peer).copied().unwrap_or((false, false));
+                                        let mut r = RingCall { ring: Ring::new(&c.id, now_ms(), pick), sound: None };
+                                        check_ring(&peer, &mut r, ring_mode, idle.ms(), presence.get(&peer), now_ms(), has, &sessions);
+                                        rings.insert(peer.clone(), r);
+                                    }
+                                } else if rings.get(&peer).is_some_and(|r| r.ring.id == c.id) {
+                                    rings.remove(&peer);
                                 }
                                 if c.state == "ended" {
                                     calls.remove(&peer);
@@ -259,6 +347,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                     }
                     ToNotif::Gone { peer } => {
                         sources.retain(|p| *p != peer);
+                        rings.remove(&peer);
+                        presence.remove(&peer);
+                        ring_caps.remove(&peer);
                         notify(Notice::Battery { id: peer.clone(), level: None });
                         if calls.remove(&peer).is_some() {
                             notify(Notice::Call(None));
@@ -292,8 +383,9 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         sessions.send(&peer, notif::reply(&key, &text));
                     }
                     ToNotif::Settings => {
-                        let (n, c, snd) = load();
+                        let (n, c, snd, mode) = load();
                         sounds = snd;
+                        ring_mode = mode;
                         if (n, c) != (want_notifs, want_calls) {
                             for p in &sources {
                                 sessions.send(p, notif::sub(n, c));
@@ -315,6 +407,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         }
                         if want_calls && !c {
                             calls.clear();
+                            rings.clear();
                             for (b, _) in call_banners.drain() {
                                 if let Some(nf) = notifier.as_ref() {
                                     nf.close(b).await;
@@ -330,6 +423,14 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                     ToNotif::Action { peer, key, i } => {
                         sessions.send(&peer, notif::action(&key, i));
                     }
+                }
+            }
+            _ = ring_tick.tick(), if !rings.is_empty() => {
+                let now = now_ms();
+                let input = idle.ms();
+                for (peer, r) in rings.iter_mut() {
+                    let has = ring_caps.get(peer).is_some_and(|c| c.0);
+                    check_ring(peer, r, ring_mode, input, presence.get(peer), now, has, &sessions);
                 }
             }
             e = ev_rx.recv() => {

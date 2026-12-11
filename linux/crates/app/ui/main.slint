@@ -573,6 +573,9 @@ export component MainWindow inherits Window {
     in-out property <bool> tidy: true;
     in-out property <bool> phone-notifs: true;
     in-out property <bool> phone-calls: true;
+    /// Ring on this computer: 0 Smart, 1 Always, 2 Never.
+    in property <int> call-ring;
+    callback set-ring(int);
     in-out property <bool> phone-sounds: true;
     in-out property <bool> phone-battery: true;
     in-out property <bool> track-screen-time: true;
@@ -1423,6 +1426,24 @@ export component MainWindow inherits Window {
                 if root.settings-tab == 2: VerticalLayout {
                     SettingRow { title: "Phone notifications"; hint: "Show them on this computer"; checked <=> root.phone-notifs; toggled(on) => { root.set-flag("phone_notifs", on); } }
                     SettingRow { title: "Phone calls"; hint: "See and answer calls here"; checked <=> root.phone-calls; toggled(on) => { root.set-flag("phone_calls", on); } }
+                    if root.phone-calls: VerticalLayout {
+                        padding: 8px;
+                        padding-top: 2px;
+                        spacing: 6px;
+                        Text { text: "Ring on this computer"; color: Ink.text; font-size: 12.5px; }
+                        Segmented {
+                            label: "Ring on this computer";
+                            titles: ["Smart", "Always", "Never"];
+                            selected: root.call-ring;
+                            picked(i) => { root.set-ring(i); }
+                        }
+                        Text {
+                            text: root.call-ring == 0 ? "Rings when you're at this computer, not while you're using the phone. Only one computer rings." : root.call-ring == 1 ? "Rings for every call (the phone keeps quiet)." : "Calls show here without ringing.";
+                            color: Ink.secondary;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                    }
                     SettingRow { title: "Sounds"; hint: "Play a sound for phone notifications"; checked <=> root.phone-sounds; toggled(on) => { root.set-flag("phone_sounds", on); } }
                     SettingRow { title: "Phone battery"; hint: "Show it beside the phone"; checked <=> root.phone-battery; toggled(on) => { root.set-flag("phone_battery", on); } }
                 }
