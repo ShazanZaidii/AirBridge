@@ -1,172 +1,145 @@
 # AirBridge
 
-**Apple's ecosystem, open to every device.** On Apple devices, copying on one and pasting on another, sending files, sharing one keyboard and mouse, taking calls and mirroring the phone all just work, but only between Apple devices. AirBridge makes the same things work across Android, Mac and Windows. It is open source, runs on your own network, and needs no account and no cloud.
+[![Latest release](https://img.shields.io/github/v/release/ShazanZaidii/AirBridge?label=release&color=333)](https://github.com/ShazanZaidii/AirBridge/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/ShazanZaidii/AirBridge/total?color=333)](https://github.com/ShazanZaidii/AirBridge/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-333)](LICENSE.md)
+[![Platforms](https://img.shields.io/badge/Android%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-333)](#download)
 
-| On Apple devices | With AirBridge |
-|---|---|
-| AirDrop | Send files between Android, Mac and Windows |
-| Universal Clipboard | One clipboard across all of them: text, pictures and files |
-| Universal Control | One keyboard and mouse for all of them |
-| iPhone Mirroring | Your phone's screen on your Mac or PC, and your Mac's or PC's screen on your phone |
-| Calls and notifications on the Mac | Your phone's calls and notifications on your Mac or PC |
-| Devices in the Batteries widget | Your phone's and PC's battery in the Mac's Notification Center |
-| - | **Control anything from anything.** Your Mac or PC keyboard and mouse can drive another computer or an Android phone, and your phone doubles as a trackpad and keyboard for any computer or another Android phone |
-| - | **AirWeb: share with anyone, even with no app.** Show a QR code and anyone with a browser can drop files into one shared pool. No install, no account |
-| - | **Mix any devices on one layout.** A Mac, a PC and a phone side by side, in whatever order you like |
-| - | **Drag files across screens.** Pick up files on your Mac or PC and carry them over the edge onto another computer or your Android phone |
-| - | **No Apple ID. No iCloud. No sign-in.** Everything stays on your own network |
+Copy on your phone, paste on your laptop. Push your mouse off the edge of the Mac and keep going on the Windows PC. Answer
+your Android's calls from Linux. AirBridge does what Apple's devices do for each other, for the devices you actually own.
 
-AirBridge is an independent project and is not affiliated with Apple. The Apple names above are used only to say what each feature is like.
+It runs on your own Wi-Fi. No account, no cloud, no server, nothing collected.
 
-[Website](https://shazanzaidi.com/airbridge/) · [Releases](https://github.com/ShazanZaidii/AirBridge/releases) · [Protocol](docs/protocol.md) · [Report a problem](https://github.com/ShazanZaidii/AirBridge/issues)
+[Website](https://shazanzaidi.com/airbridge/) · [Download](#download) · [What it does](#what-it-does) · [Protocol](docs/protocol.md) · [Report a bug](https://github.com/ShazanZaidii/AirBridge/issues)
 
-| | Where | Status | Needs |
-|---|---|---|---|
-| Android | `android/` | Released (see Releases) | Android 8.0 or newer |
-| macOS | `macOS/` | Released (see Releases) | A Mac with Apple silicon, macOS 26.1 or newer |
-| Windows | `windows/` | Released, still new (see Releases) | Windows 10 (version 2004) or Windows 11, 64-bit |
-| Linux | `linux/` | In development | Any distribution, X11 or Wayland |
-| iOS | `iOS/` | Not started | |
+## Download
+
+| | Get it | Needs |
+|---|---|---|
+| **Android** | [AirBridge-Android.apk](https://github.com/ShazanZaidii/AirBridge/releases/latest/download/AirBridge-Android.apk) | Android 8.0 or newer |
+| **macOS** | [AirBridge-macOS.zip](https://github.com/ShazanZaidii/AirBridge/releases/latest/download/AirBridge-macOS.zip) | Apple silicon, macOS 26.1 or newer |
+| **Windows** | [AirBridge-Windows.zip](https://github.com/ShazanZaidii/AirBridge/releases/latest/download/AirBridge-Windows.zip) ([smaller, needs .NET 8](https://github.com/ShazanZaidii/AirBridge/releases/latest/download/AirBridge-Windows-needs-dotnet8.zip)) | Windows 10 (2004) or 11, 64-bit |
+| **Linux** | [x86_64 AppImage](https://github.com/ShazanZaidii/AirBridge/releases/latest/download/AirBridge-Linux-x86_64.AppImage) · [ARM64 AppImage](https://github.com/ShazanZaidii/AirBridge/releases/latest/download/AirBridge-Linux-aarch64.AppImage) | X11 or Wayland (GNOME, KDE, Sway, Hyprland…) |
+| **iOS** | In development | |
+
+Put two devices on the same Wi-Fi, open AirBridge on both, and pick the other one from the list. Scan the QR code or
+check that both screens show the same digits. That's the only setup. Each app then walks you through the permissions it
+needs, one at a time.
 
 ## What it does
 
-**Clipboard.** Copy text, a picture or files on one device and paste them on another. Between computers it is automatic. Android only lets an app read the clipboard while it is in front, so on the phone AirBridge sends your copy when it can, and gives you a quick settings tile and a floating bubble for the times it can't. Text can be up to 512 KiB, a picture up to 25 MB, and files up to 20 at a time and 100 MB in total. Folders go through the normal file transfer instead. You can set filters for text that should never be sent.
+**Clipboard.** Copy text, a picture or a few files on one device and paste on another. Between computers it just happens.
+Android only lets apps read the clipboard while they're in front, so the phone also has a floating bubble and a quick
+settings tile for the times it can't send by itself.
 
-**Files.** Send one file or a hundred to a paired device, whatever their size. Big files are streamed in pieces instead of being loaded into memory. With a mouse you can also drag files across the edge of your screen onto another device.
+**Files.** Send anything, any size, to any paired device. Or drag files off the edge of your screen and drop them on the
+next one. About 75–85 MB/s between a Mac and a phone on Wi-Fi 6, encrypted ([numbers](#how-fast-it-is)).
 
-**One keyboard and mouse for all of them.** Push the cursor off the edge of your Mac or PC and it carries on, on your other computer or on your Android phone. It is the same idea as Apple's Universal Control, across Mac, Windows and Android. You arrange the screens in the Displays window. Only one device is in control at a time, and control loops are refused.
+**One keyboard and mouse.** Arrange your screens once, then move the pointer across the edge onto another computer or
+your Android phone, like Universal Control. Your phone can also be a trackpad and keyboard for any computer.
 
-**Phone as a trackpad and keyboard.** Use your Android phone to move the pointer and type on a Mac, a PC or another Android phone.
+**Calls and notifications.** Your phone's notifications show on your computers: reply, clear, press their buttons. Calls
+ring on the computer you're using (only one of them), and you can answer, decline or end them there. On Windows and
+Linux you can also talk through the computer's mic and speakers. Computers share their own notifications with each other
+too.
 
-**Phone calls and notifications on your computer.** Both are off until you turn them on. Notifications can be dismissed, replied to, or opened on the phone from the computer. Calls show up on the computer, where you can answer, decline or end them. Bluetooth is used to tell which computer the phone is next to.
+**Screen mirroring.** Your phone's screen in a window on your computer, controlled with the mouse and keyboard. Any
+computer's screen on your phone or on another computer. Pro mirroring (one-time setup over wireless debugging) is
+smoother and doesn't need the phone to ask every time.
 
-**Screen mirroring.** Watch your phone's screen on your Mac and control it from there, or show your Mac's or PC's screen on your phone. On Windows, showing the PC's screen on a phone is new and still being tested. The Mac also has an optional "Pro mirroring" mode that uses Android's wireless debugging.
+**Unlock with Touch ID.** A Mac can open your locked phone with its fingerprint reader. It uses Android's own Extend
+Unlock, so AirBridge never stores or types your PIN.
 
-**AirWeb, for devices that don't have AirBridge.** Start AirWeb on your phone, Mac or PC and it shows a QR code. Anyone on the same Wi-Fi opens the link in a browser and uploads or downloads files through one shared pool. No app needed on their side.
+**Screen time and batteries.** Every device's screen time on one page, and every device's battery in widgets: the Mac's
+Notification Center, Windows 11's widget board, and on the Linux desktop.
 
-**Smaller things.**
-- The battery of your phone and your Windows PC shows in the Mac's Notification Center, in the Batteries widget, each with its own icon.
-- The Android app is translated into 10 languages: English, Hindi, Bengali, Gujarati, Kannada, Marathi, Tamil, Telugu, German and French.
-- The remote-control accessibility services turn themselves off while a banking or payment app is in front, so they are never active during a payment.
-- Devices are remembered by a hardware fingerprint, so reinstalling an app doesn't leave a dead duplicate behind.
+**AirWeb.** Show a QR code and anyone on the same Wi-Fi can swap files with you from a browser. Nothing to install on
+their side.
+
+### Which device does what
+
+| | Android | macOS | Windows | Linux |
+|---|:-:|:-:|:-:|:-:|
+| Send and receive files, drag them across screens | ✓ | ✓ | ✓ | ✓ ¹ |
+| Shared clipboard (text, pictures, files) | ✓ | ✓ | ✓ | ✓ |
+| Lead the keyboard and mouse onto other screens | | ✓ | ✓ | ✓ |
+| Be controlled by another device | ✓ | ✓ | ✓ | ✓ |
+| Phone as a trackpad and keyboard | ✓ | | | |
+| Phone notifications and calls | | ✓ | ✓ | ✓ |
+| Talk on the computer during a call | | ² | ✓ ³ | ✓ ³ |
+| Its own notifications on your other devices | ✓ | ✓ | ✓ | ✓ |
+| Mirror a phone and control it, Pro mirroring | | ✓ | ✓ | ✓ |
+| Share its screen with other devices | ✓ | ✓ | ✓ | ✓ |
+| Unlock the phone with a fingerprint | | ✓ | | |
+| Its screen time on every device | ✓ | ✓ | ✓ | ✓ |
+| Battery widgets for all your devices | | ✓ | ✓ ⁴ | ✓ |
+| AirWeb (files with any browser) | ✓ | ✓ | ✓ | ✓ |
+
+¹ On Wayland a drag can't follow the pointer onto another screen (Wayland doesn't let apps see a drag outside their own windows); you drop on AirBridge's dock instead.
+
+² macOS doesn't let apps carry a phone call's Bluetooth audio, so on a Mac the call's audio stays on the phone.
+
+³ New in 3.3 and not yet tried with many phones: tell us how it goes.
+
+⁴ Windows 11 22H2 or newer, with Microsoft's Windows App Runtime (the app links to it).
 
 ## Privacy and security
 
-- AirBridge has no server and collects nothing. Your data goes from one of your devices to another over your own network.
-- Devices find each other on the local network (mDNS) and are paired once, by scanning a QR code or by confirming matching digits on both screens.
-- After pairing, everything is encrypted with keys agreed through an ECDH key exchange (AES-256-GCM). The details are in [docs/protocol.md](docs/protocol.md).
-- It has not had an outside security audit. The code and the protocol are open so that anyone can check them.
-
-## Install
-
-The [latest release](https://github.com/ShazanZaidii/AirBridge/releases/latest) has the Android app (an APK), the Mac app and the Windows app. To build it yourself:
-
-- **Android:** open `android/` in Android Studio, or run `cd android && ./gradlew assembleDebug`.
-- **macOS:** open `macOS/AirBridge.xcodeproj` in Xcode and run.
-- **Windows:** on Windows with the .NET 8 SDK, run `dotnet build windows/AirBridge/AirBridge.csproj -r win-x64 -p:Platform=x64`.
-
-To connect two devices, put them on the same Wi-Fi and open AirBridge on both. They appear in each other's list. Pick one, then scan the QR code or confirm that both screens show the same digits.
-
-## Questions people ask
-
-**Is there an AirDrop alternative for Android and Mac?**
-AirBridge does what AirDrop does between Android, macOS and Windows, over your local network, and goes further: it also shares the clipboard, shares one keyboard and mouse, shows your phone's calls and mirrors screens.
-
-**How do I copy on my Android phone and paste on my Mac?**
-Install AirBridge on both, pair them once, and copy as usual. The Mac receives the text, picture or files. On Android the system limits background clipboard access, so if a copy doesn't arrive on its own, tap the floating bubble or the quick settings tile.
-
-**Can I copy a picture or a file on one device and paste it on another?**
-Yes, between Android, Mac and Windows. A copied picture arrives as a picture you can paste into any app, and copied files arrive as files you can paste into a folder or a chat. The limits are 25 MB for a picture and 100 MB or 20 files for files. Bigger things go through the normal file transfer.
-
-**Can I use my Mac's keyboard and mouse on my Android phone, or on a Windows PC?**
-Yes. Move the cursor past the edge of your Mac screen and it continues on the other device, and the same works from a Windows PC. You can also go the other way and use the phone as a trackpad and keyboard for any computer.
-
-**Can I get my phone's calls and notifications on my Mac or Windows PC?**
-Yes, once you turn it on in the Android app. You can reply to messages and answer, decline or end calls from the computer.
-
-**Can I see my Android screen on my Mac?**
-Yes. AirBridge mirrors the phone to a Mac window and lets you control it. The Mac can also mirror its own screen to the phone, and so can a Windows PC (that part is new on Windows).
-
-**Do I need an account, internet access or a cloud service?**
-No. Devices talk directly to each other on the same local network. Some public or guest Wi-Fi networks stop devices from seeing each other. A phone hotspot is a way around that.
-
-**Is it safe to use?**
-Pairing is explicit, and all traffic between paired devices is encrypted. The apps have no server and collect no data. There has been no outside audit yet.
-
-**Which versions do I need?**
-Android 8.0 or newer. For the Mac source, macOS 26.1 or newer. For Windows, Windows 10 version 2004 or Windows 11.
-
-**Does it work on Windows, Linux and iOS?**
-Windows is released. Linux is in development (Rust, in `linux/`). iOS is not started. iOS is uncertain, because the app relies on permissions that iOS restricts.
-
-**Will remote control interfere with my banking apps?**
-AirBridge switches its accessibility services off while a banking or payment app is open, so they never run in front of a payment.
-
-**Is it free and open source?**
-Yes. It is licensed under the GNU AGPL v3.
-
-## How it compares
-
-- **AirDrop and Universal Control** are made for Apple devices, with little or no Android support. AirBridge connects Android, Mac and Windows.
-- **Phone Link** connects an Android phone to a Windows PC. AirBridge covers the Mac as well.
-- **KDE Connect** and **LocalSend** are open-source projects with a similar spirit. AirBridge puts its effort into the Mac and Windows experience: crossing the screen edge with the mouse, dragging files between devices, mirroring, and the Mac battery widget.
+- No server, no account, no analytics. Data goes from one of your devices to another over your network and nowhere else.
+- Devices pair once (QR code, or matching digits on both screens). After that everything is encrypted: an ECDH key
+  exchange, then AES-256-GCM. The details are in [docs/protocol.md](docs/protocol.md).
+- The Android remote-control services switch themselves off while a banking or payment app is open.
+- There hasn't been an outside security audit yet. The code and the protocol are open so anyone can check.
 
 ## How fast it is
 
-Sending files between a Mac and an Android phone, in MB/s (1 MB = 1,000,000 bytes). Measured on a MacBook Pro (M1 Pro, 2021)
-and a vivo V2404 over the phone's own 5 GHz hotspot (Wi-Fi 6, 80 MHz, 1200 Mbps link), with files of 300 MB to 1 GB.
-Everything AirBridge sends is encrypted.
+Files between a MacBook Pro (M1 Pro) and a vivo V2404 on the phone's 5 GHz hotspot (Wi-Fi 6, 1200 Mbps link), 300 MB to
+1 GB files, MB/s:
 
 | | Mac → Android | Android → Mac |
 |---|---|---|
-| AirBridge 3.1 | 10–11 | 39–41 |
-| **AirBridge 3.2** | **60–87** | **73–78** |
-| The Wi-Fi link itself (raw TCP, no app, nothing saved) | 72–87 | 75–76 |
+| AirBridge | 60–87 | 73–78 |
+| The Wi-Fi link itself (raw TCP, nothing saved) | 72–87 | 75–76 |
+| LocalSend ¹ | ~12 | ~23 |
 
-AirBridge 3.2 now moves files as fast as the Wi-Fi link carries them. The spread comes from the link: Wi-Fi keeps
-renegotiating its rate (it moved between 576 and 1200 Mbps within seconds in these tests). A phone that is nearly full or
-hot writes more slowly: with this phone 95% full, 1 GB files arrived at 38–48 MB/s. The Mac in these tests has 2×2 Wi-Fi 6,
-so about 90 MB/s is as far as this pair goes; newer Macs and phones with 160 MHz Wi-Fi 6E or Wi-Fi 7 can go further.
+AirBridge moves files about as fast as the Wi-Fi carries them, encrypted. ¹ From LocalSend issue
+[#384](https://github.com/localsend/localsend/issues/384) (a similar setup, not the same devices).
 
-**Compared with other apps.** Numbers for the other apps come from public measurements, picked to be as close to the
-setup above as possible (Wi-Fi 6, 5 GHz, a phone on the same network). They are not from the same devices, so treat them
-as a guide. "Works, untested" means the transfer is possible but there is no measurement yet.
+## Build it yourself
 
-| From ↔ to | AirBridge | AirDrop | LocalSend | KDE Connect | Quick Share |
-|---|---|---|---|---|---|
-| Mac → Android | **60–87** | Not possible | ~12 ¹ | Works, untested | No Mac app |
-| Android → Mac | **73–78** | Not possible | ~23 ¹ | Works, untested | No Mac app |
-| Windows ↔ Android | Works, untested | Not possible | 7–21 encrypted, ~100 unencrypted ² | 38–41 ³ | Works, untested |
-| Mac ↔ Windows | Works, untested | Not possible | ~60 ⁴ | Works, untested | No Mac app |
-| Mac ↔ Mac | Works, untested | ~40 ⁵ | Works, untested | Works, untested | Not possible |
-| iPhone ↔ anything | Not yet (no iOS app) | Apple devices only | Works, untested | Works, untested | Not possible |
+| | |
+|---|---|
+| Android | `cd android && ./gradlew assembleDebug` (or open `android/` in Android Studio) |
+| macOS | open `macOS/AirBridge.xcodeproj` in Xcode 26 and run |
+| Windows | `dotnet build windows/AirBridge/AirBridge.csproj -r win-x64 -p:Platform=x64` (.NET 8 SDK) |
+| Linux | `cd linux && cargo build --release` (Rust; see [linux/README.md](linux/README.md) for the packages it needs) |
 
-Where AirBridge comes out behind:
-- **LocalSend with encryption turned off (~100 MB/s, Windows ↔ Android)** sends files in the clear, over a PC wired to its
-  router. AirBridge always encrypts, and its numbers above are capped by this Mac's Wi-Fi radio, not by the encryption.
-  With LocalSend's encryption on (its default), the same reports show 7–21 MB/s.
-- **Windows, Mac ↔ Mac and iPhone**: AirBridge has no measurements there yet, and no iOS app.
+Every app speaks the same documented protocol, [docs/protocol.md](docs/protocol.md). That's also where to start if you
+want to write a client for something else.
 
-¹ LocalSend issue [#384](https://github.com/localsend/localsend/issues/384), a user on a 5 GHz phone hotspot (Linux ↔ Android, LocalSend 0.12, 2023).
-² Same issue: unencrypted 100–103 MB/s (users, 2025); encrypted at most 21 MB/s and usually 7–10 (LocalSend 1.18.2, Windows ↔ iOS, October 2026).
-³ TwinDesk issue [#143](https://github.com/InukaAsith/TwinDesk/issues/143): KDE Connect at 300–330 Mbps between a Windows PC and a Qualcomm Wi-Fi 6 phone on the same router (1201 Mbps link), measured by the issue's author (2026).
-⁴ LocalSend's maintainer in issue [#384](https://github.com/localsend/localsend/issues/384): Windows ↔ macOS at 60 MB/s with HTTPS (2023).
-⁵ [Eclectic Light](https://eclecticlight.co/2022/05/09/whats-the-fastest-way-to-transfer-files-with-m1-macs/): "a steady 40 MB/s between most recent Mac models, including my M1s" (2022).
+## Questions
 
-## How it works
+**Do I need internet?** No. Devices talk to each other directly on the same network. Some guest and public Wi-Fi blocks
+that; a phone hotspot works around it.
 
-Each app announces itself on the local network as `_airbridge._tcp`. Paired devices connect to each other over WebSocket and exchange small JSON messages, plus binary chunks for file data. Every message after the handshake travels inside an encrypted envelope. Every app follows the same written specification, [docs/protocol.md](docs/protocol.md), which is also the place to start if you want to build the iOS app. [docs/airweb.md](docs/airweb.md) describes AirWeb.
+**Does the phone have to be unlocked or open?** No. AirBridge runs in the background. Android asks for a few permissions
+(notification access, accessibility for remote control) and the app explains each one before it asks.
 
-## What is in this repo
+**Is it like KDE Connect or LocalSend?** Same spirit. AirBridge puts its effort into things those don't do: moving the
+mouse across screens, dragging files between devices, mirroring, calls with audio on the computer, widgets.
 
-- `android/` the Android app (Kotlin, Jetpack Compose)
-- `macOS/` the Mac app (Swift, SwiftUI)
-- `windows/` the Windows app (C#, WPF)
-- `linux/` the Linux app, in development (Rust, Slint)
-- `iOS/` not started yet
-- `docs/` the protocol every app speaks, the AirWeb page description and the shared test files
+**What about iPhone?** The iOS app is in development. iOS keeps apps away from some of what AirBridge needs (like
+controlling the phone), so it will do less than Android.
 
-Bug reports, ideas and pull requests are welcome in [Issues](https://github.com/ShazanZaidii/AirBridge/issues). AirBridge is licensed under the [GNU AGPL v3](LICENSE.md).
+**Is it free?** Yes, and it stays open: it's licensed under the [GNU AGPL v3](LICENSE.md).
+
+AirBridge is an independent project, not affiliated with Apple. Apple names are only used to describe what a feature is
+like.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/ShazanZaidii/AirBridge/issues), and pull requests too.
+Commits start with the folder they touch (`android:`, `macOS:`, `windows:`, `linux:`, `iOS:`, `repo:`).
 
 ## A note from me
 

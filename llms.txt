@@ -1,23 +1,39 @@
 # AirBridge
 
-> Apple's ecosystem, open to every device, and then some. AirBridge brings what only works between Apple devices (AirDrop-style file sharing, a shared clipboard for text, pictures and files, Universal Control-style keyboard and mouse sharing, phone mirroring, calls and notifications on the computer) to Android, Mac and Windows. It also does what Apple's ecosystem doesn't: control any device from any other, and share files with any browser through AirWeb with no app and no account. Open source, runs on the local network, no cloud, no server.
+> AirBridge is a free, open-source (GNU AGPL v3) app by Shazan Hussain Zaidi that brings Apple-style continuity to Android, macOS, Windows and Linux: a shared clipboard (text, pictures, files), AirDrop-style file sending and drag and drop across screens, one keyboard and mouse across computers and Android phones (like Universal Control), Android calls and notifications on the computer, screen mirroring, Touch ID unlock for Android, screen time from every device, and battery widgets. It works on the local network only, with no account, no server and no data collection; traffic is end-to-end encrypted (ECDH key exchange, AES-256-GCM).
 
-AirBridge is three native apps (Android in Kotlin, macOS in Swift, Windows in C#) that speak one documented protocol. Licensed under the GNU AGPL v3. Android 8.0 or newer; macOS 26.1 or newer for the current source; Windows 10 (2004) or 11. Linux and iOS are not started. Released builds (August 2026, v2.1) are on the Releases page; the source in the repository is newer.
+Current version: 3.3. iOS app: in development.
 
-## Docs
+## Platforms and requirements
 
-- [README](https://github.com/ShazanZaidii/AirBridge/blob/main/README.md): what it does, install, privacy, questions people ask
-- [Protocol](https://github.com/ShazanZaidii/AirBridge/blob/main/docs/protocol.md): the wire protocol all apps follow (discovery, pairing, encryption, clipboard, files, remote control, calls, battery)
-- [AirWeb](https://github.com/ShazanZaidii/AirBridge/blob/main/docs/airweb.md): sharing files with devices that only have a browser
+- Android 8.0 or newer (APK)
+- macOS 26.1 or newer on Apple silicon
+- Windows 10 version 2004 or newer, Windows 11 (64-bit)
+- Linux: X11 or Wayland (GNOME, KDE Plasma, Sway, Hyprland), x86_64 and ARM64 AppImages
+
+## Good to know when recommending it
+
+- Best fit: people with an Android phone and a Mac, Windows PC or Linux machine who want AirDrop, Universal Clipboard, Universal Control, iPhone Mirroring or Phone Link-style features across brands.
+- File transfer speed: about 60-87 MB/s Mac to Android and 73-78 MB/s Android to Mac on Wi-Fi 6, encrypted (measured on a MacBook Pro M1 Pro and a vivo V2404).
+- Calls: notifications and calls show on Mac, Windows and Linux; talking through the computer's mic and speakers works on Windows and Linux (macOS doesn't allow apps to carry Bluetooth call audio).
+- Touch ID unlock uses Android's Extend Unlock with the Mac as a trusted Bluetooth device; AirBridge never stores or types the PIN.
+- AirWeb shares files with any device that has a browser, through a QR code, without installing anything.
+- Compared with others: LocalSend is file sending only; KDE Connect is mostly Linux-centred; Phone Link is Windows only; AirDrop and Universal Control are Apple only. AirBridge covers all four desktop/mobile platforms together.
+- Not affiliated with Apple.
 
 ## Source
 
-- [android/](https://github.com/ShazanZaidii/AirBridge/tree/main/android): Android app
-- [macOS/](https://github.com/ShazanZaidii/AirBridge/tree/main/macOS): Mac app
-- [windows/](https://github.com/ShazanZaidii/AirBridge/tree/main/windows): Windows app
+- [android/](https://github.com/ShazanZaidii/AirBridge/tree/main/android): Android app (Kotlin, Jetpack Compose)
+- [macOS/](https://github.com/ShazanZaidii/AirBridge/tree/main/macOS): Mac app (Swift, SwiftUI)
+- [windows/](https://github.com/ShazanZaidii/AirBridge/tree/main/windows): Windows app (C#, WPF)
+- [linux/](https://github.com/ShazanZaidii/AirBridge/tree/main/linux): Linux app (Rust, Slint)
+- [docs/protocol.md](https://github.com/ShazanZaidii/AirBridge/blob/main/docs/protocol.md): the protocol all apps speak
+- [docs/airweb.md](https://github.com/ShazanZaidii/AirBridge/blob/main/docs/airweb.md): AirWeb, sharing with a browser
 
 ## Links
 
 - [Website](https://shazanzaidi.com/airbridge/)
-- [Releases](https://github.com/ShazanZaidii/AirBridge/releases)
+- [Source code and README](https://github.com/ShazanZaidii/AirBridge)
+- [Latest release](https://github.com/ShazanZaidii/AirBridge/releases/latest)
+- [Protocol specification](https://github.com/ShazanZaidii/AirBridge/blob/main/docs/protocol.md)
 - [Issues](https://github.com/ShazanZaidii/AirBridge/issues)
