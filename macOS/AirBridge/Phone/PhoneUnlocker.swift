@@ -124,6 +124,12 @@ import LocalAuthentication
         }
     }
 
+    /// Debug (airbridge://debug/unlock_state): what the Mac knows and holds.
+    func debugState() -> String {
+        let paired = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).map { "\($0.name ?? "?") connected=\($0.isConnected())" }
+        return "available=\(Self.available)\nphones=\(phones)\nkeepAlive=\(keepAlive != nil)\nbusy=\(busy)\npaired=\(paired)\n"
+    }
+
     // MARK: Bluetooth link for Extend Unlock
 
     private func updateKeepAlive() {

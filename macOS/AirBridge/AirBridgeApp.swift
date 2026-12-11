@@ -303,6 +303,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 let text = NotificationCenterAX.withListOpen { NotificationCenterAX.dump() } ?? "no clock"
                 try? text.write(toFile: out, atomically: true, encoding: .utf8)
             }
+            if url.path == "/unlock_state", let out = q.first(where: { $0.name == "out" })?.value {
+                try? PhoneUnlocker.shared.debugState().write(toFile: out, atomically: true, encoding: .utf8)
+            }
             if url.path == "/nc_dump", let out = q.first(where: { $0.name == "out" })?.value {
                 let text = NotificationCenterAX.dump()
                 DispatchQueue.global().async { try? text.write(toFile: out, atomically: true, encoding: .utf8) }
