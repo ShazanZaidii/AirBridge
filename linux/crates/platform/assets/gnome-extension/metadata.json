@@ -1,0 +1,7 @@
+{
+  "uuid": "airbridge@shazanzaidi.com",
+  "name": "AirBridge",
+  "description": "Lets AirBridge count screen time per app and bring out its drop dock when you drag files. Installed and used by the AirBridge app; it does nothing else.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/ShazanZaidii/AirBridge"
+}
