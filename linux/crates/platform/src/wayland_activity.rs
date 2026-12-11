@@ -352,7 +352,7 @@ tell(workspace.activeWindow || workspace.activeClient);
             Shell::Gnome => {
                 install_gnome_extension();
                 // Turns it on; GNOME loads a newly installed extension only at the next login on Wayland.
-                if let Ok(ext) = zbus::Proxy::new(&conn, "org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.gnome.Shell.Extensions").await {
+                if let Ok(ext) = zbus::Proxy::new(&conn, "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions").await {
                     let _: Result<bool, _> = ext.call("EnableExtension", &(GNOME_UUID,)).await;
                 }
                 Some(conn)
