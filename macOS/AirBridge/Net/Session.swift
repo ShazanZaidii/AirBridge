@@ -346,6 +346,9 @@ nonisolated final class Session: @unchecked Sendable {
             DevicePowerSources.shared.receive(from: peerId, msg)
         case _ where t.hasPrefix("xfer_"):
             transfers?.handle(t, msg)
+        case _ where MacNotifSource.isCommand(t):
+            // §13 as a source: a device showing this Mac's own notifications (PhoneNotifs/MacNotifSource.swift).
+            MacNotifSource.shared.command(from: peerId, msg)
         case _ where t.hasPrefix("notif_") || t.hasPrefix("call_"):
             // §13 phone notifications and calls: shown by PhoneNotifCenter, never the input half.
             PhoneNotifCenter.receive(from: peerId, msg)

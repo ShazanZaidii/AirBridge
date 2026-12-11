@@ -32,6 +32,8 @@ nonisolated enum Proto {
         if MirrorTrust.available { c.append(MirrorTrust.cap) }
         // §15: answers screen_time_request with this Mac's own numbers (while it counts them).
         if ScreenTimeHub.trackingEnabled { c.append(ScreenTimeHub.sourceCap) }
+        // §13 as a source: this Mac's own notifications, read from Notification Center's store (Full Disk Access).
+        if MacNotifSource.shareEnabled && MacNotifSource.readable { c.append(MacNotifSource.cap) }
         return c
     }
 
