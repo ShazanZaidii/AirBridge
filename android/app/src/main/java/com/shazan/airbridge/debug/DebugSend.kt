@@ -16,11 +16,14 @@ import java.io.File
  *   adb shell am broadcast -a com.shazan.airbridge.DEBUG_SEND --es path <file in this app's external files dir> [--es to <peer id>]
  * and a raw TCP upload from memory over [conns] parallel sockets (to tools on the computer that count the bytes):
  *   adb shell am broadcast -a com.shazan.airbridge.DEBUG_TCP --es host <ip> --ei port <first port> --ei conns 2 --ei mb 400
+ * and one volume step, as a computer's volume key does it (key) or as an app call (direct), for #7:
+ *   adb shell am broadcast -a com.shazan.airbridge.DEBUG_VOLUME --es how key|direct|stop --es dir up|down
  */
 object DebugSend {
     private const val TAG = "AirBridge.DebugSend"
     const val ACTION = "com.shazan.airbridge.DEBUG_SEND"
     const val ACTION_TCP = "com.shazan.airbridge.DEBUG_TCP"
+    const val ACTION_VOLUME = "com.shazan.airbridge.DEBUG_VOLUME"
 
     fun register(ctx: Context) {
         val r = object : BroadcastReceiver() {
@@ -43,6 +46,27 @@ object DebugSend {
             }
         }
         ContextCompat.registerReceiver(ctx, tcp, IntentFilter(ACTION_TCP), ContextCompat.RECEIVER_EXPORTED)
+        val vol = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (i.getStringExtra("how") == "stop") {
+                    // No foreground service any more: what Android's audio hardening checks for.
+                    c.stopService(Intent(c, com.shazan.airbridge.app.AirBridgeService::class.java))
+                    return
+                }
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                val up = i.getStringExtra("dir") != "down"
+                val before = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+                if (i.getStringExtra("how") == "direct") {
+                    am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, before + if (up) 1 else -1, 0)
+                } else {
+                    com.shazan.airbridge.control.target.VolumeKeys.press(c, if (up) android.view.KeyEvent.KEYCODE_VOLUME_UP else android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    Log.i(TAG, "volume ${i.getStringExtra("how")}: music $before -> ${am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)}")
+                }, 400)
+            }
+        }
+        ContextCompat.registerReceiver(ctx, vol, IntentFilter(ACTION_VOLUME), ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun tcpUpload(host: String, port: Int, conns: Int, mb: Int) {
