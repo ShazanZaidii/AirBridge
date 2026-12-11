@@ -21,6 +21,8 @@ pub mod launcher;
 pub mod window;
 #[cfg(target_os = "linux")]
 pub mod wayland_keys;
+#[cfg(target_os = "linux")]
+pub mod wayland_activity;
 pub mod clipboard;
 pub mod files;
 pub mod firewall;

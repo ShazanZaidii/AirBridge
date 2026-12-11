@@ -123,7 +123,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         // §8.8: files dragged across onto this screen arrive as a transfer.
         caps.push("drag_files".into());
     }
-    // §15: this computer's own screen time (X11 tells which app is in front).
+    // §15: this computer's own screen time (X11, or what the Wayland desktop tells: see platform::activity).
     if crate::screentime::can_track() {
         caps.push(caps::SCREENTIME_SOURCE.into());
     }

@@ -16,6 +16,9 @@ slint::include_modules!();
 
 pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
+    // Its windows carry the app's id (Wayland app_id, X11 WM_CLASS), so docks show AirBridge's icon and this
+    // computer's screen time counts it like any app; set before any window is shown.
+    let _ = slint::set_xdg_app_id("airbridge");
     let state = Arc::new(Mutex::new(AppState::default()));
     // Debug builds only: AIRBRIDGE_DEMO_GHOST=1 shows a carried drag's ghost by the pointer.
     #[cfg(all(debug_assertions, target_os = "linux"))]
@@ -646,6 +649,7 @@ fn draw_displays(w: &MainWindow, s: &AppState) {
     w.set_push(PUSHES.iter().position(|p| *p >= st.push).unwrap_or(1) as i32);
     w.set_can_lead(crate::control::can_lead());
     w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());
+    w.set_st_hint(crate::screentime::own_hint().into());
     w.set_screen_label(platform::window::screen_size().map_or("".into(), |(sw, sh)| format!("{sw} × {sh}")).into());
 }
 
@@ -718,6 +722,7 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_phone_battery(st.phone_battery);
     w.set_track_screen_time(st.track_screen_time);
     w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());
+    w.set_st_hint(crate::screentime::own_hint().into());
     let filters: Vec<ClipFilter> = st.clip_filters.iter().map(|(k, t)| ClipFilter { kind: *k as i32, keyword: t.as_str().into() }).collect();
     w.set_clip_filters(ModelRc::from(Rc::new(VecModel::from(filters))));
     SWITCHES.with(|s| *s.borrow_mut() = st.clone());

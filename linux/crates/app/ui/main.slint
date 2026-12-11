@@ -666,6 +666,8 @@ export component MainWindow inherits Window {
     /// This computer's mouse can cross an edge (X11); on Wayland the Displays tab says why not.
     in property <bool> can-lead;
     in property <bool> wayland;
+    /// Settings › Screen Time: what this desktop lets AirBridge count.
+    in property <string> st-hint: "Count it and share it with your devices";
     /// 0 easy, 1 normal, 2 firm.
     in property <int> push;
     callback set-placement(string, int, int);
@@ -1344,7 +1346,7 @@ export component MainWindow inherits Window {
             }
             Flickable {
                 height: min(notif-list.preferred-height, 380px);
-                viewport-height: notif-list.preferred-height;
+                content-height: notif-list.preferred-height;
                 notif-list := VerticalLayout {
                     spacing: 6px;
                     for n in root.notifs: NotifLine {
@@ -1427,7 +1429,7 @@ export component MainWindow inherits Window {
                 if root.settings-tab == 3: VerticalLayout {
                     SettingRow {
                         title: "This computer's screen time";
-                        hint: root.wayland ? "Wayland doesn't tell apps which window is in front, so this computer can't count its own here" : "Count it and share it with your devices";
+                        hint: root.st-hint;
                         checked <=> root.track-screen-time;
                         toggled(on) => { root.set-flag("track_screen_time", on); }
                     }
