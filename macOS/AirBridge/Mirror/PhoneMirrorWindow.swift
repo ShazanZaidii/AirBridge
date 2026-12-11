@@ -63,6 +63,8 @@ nonisolated final class MirrorRenderer: @unchecked Sendable {
 @MainActor final class PhoneMirrorModel: ObservableObject {
     @Published var state = PhoneMirrorState()
     @Published var name: String
+    /// The phone's peer id (Touch ID unlock, §16).
+    var peerId: String = ""
     /// Short-lived hint at the bottom of the phone ("Turn on … to type here").
     @Published var hint: String?
     private var hintToken = 0
@@ -150,6 +152,7 @@ final class MirrorWindow: NSWindow {
     init(peer: PeerInfo) {
         self.peer = peer
         model = PhoneMirrorModel(name: peer.name)
+        model.peerId = peer.id
         session = PhoneMirrorSession(peer: peer.id)
         let computer = PhoneMirrorHub.isComputer(peer)
         if computer { aspect = 16.0 / 10.0 } // until the computer says its real size (mirror_info)
@@ -858,7 +861,34 @@ final class MenuAction: NSMenuItem {
 
 struct MirrorOverlay: View {
     @ObservedObject var model: PhoneMirrorModel
+    @ObservedObject private var unlocker = PhoneUnlocker.shared
     var retry: () -> Void
+
+    /// §16: "Unlock with Touch ID" under a locked phone, when this Mac and the phone both can.
+    @ViewBuilder private func unlockButton(thenRetry: Bool) -> some View {
+        if unlocker.canOffer(model.peerId) || (thenRetry && PhoneUnlocker.available && unlocker.phones[model.peerId] != nil) {
+            let busy = unlocker.busy.contains(model.peerId)
+            Button {
+                let name = model.name
+                unlocker.unlock(peerId: model.peerId, phoneName: name) { outcome in
+                    if outcome == .opened { if thenRetry { retry() } }
+                    else if let t = PhoneUnlocker.text(outcome, phone: name) { model.flash(t, seconds: 7) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "touchid").font(.system(size: 13, weight: .semibold))
+                    Text(busy ? "Unlocking…" : "Unlock with Touch ID").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(Color(white: 0.1))
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(Capsule().fill(Color.white.opacity(0.92)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .padding(.top, 4)
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -904,6 +934,7 @@ struct MirrorOverlay: View {
                 card(dim: 0.55) {
                     Image(systemName: "lock.fill").font(.system(size: 24)).foregroundStyle(.white.opacity(0.9))
                     line("Phone is locked", sub: "Unlock \(model.name) to continue.")
+                    unlockButton(thenRetry: false)
                 }
             } else if !model.state.hasPicture {
                 card { ProgressView().controlSize(.small).tint(.white); line("Starting…", sub: nil) }
@@ -913,6 +944,7 @@ struct MirrorOverlay: View {
                 Image(systemName: why == "Phone is locked" ? "lock.fill" : "rectangle.on.rectangle.slash")
                     .font(.system(size: 24)).foregroundStyle(.white.opacity(0.8))
                 line(why, sub: nil)
+                if why == "Phone is locked" { unlockButton(thenRetry: true) }
                 Button(action: retry) {
                     Text("Try Again")
                         .font(.system(size: 13, weight: .semibold))

@@ -341,6 +341,9 @@ nonisolated final class Session: @unchecked Sendable {
         case "screen_time_request":
             // §15: a computer showing this Mac's screen time wants it fresh (answered at most every 10 s).
             ScreenTimeHub.shared.answerRequest(from: peerInfo)
+        case "unlock_state", "unlock_result":
+            // §16: the phone's lock screen, and the answer to a Touch ID unlock (Phone/PhoneUnlocker.swift).
+            PhoneUnlocker.shared.receive(from: peerId, type: t, msg)
         case "dev_battery":
             // The phone's battery level, listed in macOS's own battery list (Widgets/Integration/DevicePowerSources.swift).
             DevicePowerSources.shared.receive(from: peerId, msg)

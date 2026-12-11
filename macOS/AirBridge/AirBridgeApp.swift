@@ -952,6 +952,13 @@ struct MenuView: View {
                 }
                 if let phone = connectedPhones.first(where: { $0.id == d.id }) {
                     Button("Mirror Screen") { mirror(phone) }
+                    if PhoneUnlocker.shared.canOffer(phone.id) { // §16
+                        Button("Unlock with Touch ID") {
+                            PhoneUnlocker.shared.unlock(peerId: phone.id, phoneName: phone.name) { o in
+                                if let t = PhoneUnlocker.text(o, phone: phone.name) { AppModel.shared.notice(t) }
+                            }
+                        }
+                    }
                     Button(ProMirrorHub.isSetUp(phone.id) ? "Pro Mirroring…" : "Set Up Pro Mirroring…") {
                         ProMirrorSetupWindow.shared.show(peerId: phone.id, name: phone.name)
                     }
