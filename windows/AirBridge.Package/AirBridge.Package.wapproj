@@ -159,5 +159,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AirBridge\AirBridge.csproj" />
+    <!-- The Windows 11 widgets' provider, in its own folder of the package (Package.appxmanifest's com:ExeServer). -->
+    <ProjectReference Include="..\AirBridge.Widgets\AirBridge.Widgets.csproj" />
   </ItemGroup>
 </Project>

@@ -57,7 +57,9 @@ namespace AirBridge.Widgets
             {
                 try
                 {
+                    // Beside it (zip build), or in the package's AirBridge folder (installer build).
                     string exe = Path.Combine(AppContext.BaseDirectory, "AirBridge.exe");
+                    if (!File.Exists(exe)) exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "AirBridge", "AirBridge.exe"));
                     if (File.Exists(exe)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true });
                 }
                 catch { }
