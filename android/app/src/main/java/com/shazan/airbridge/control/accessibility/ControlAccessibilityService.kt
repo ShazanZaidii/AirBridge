@@ -40,6 +40,55 @@ class ControlAccessibilityService : AccessibilityService() {
             }
             return true
         }
+
+        /**
+         * §16: dispatch one continuous stroke through the given screen points. Used to reveal the keyguard
+         * bouncer (a swipe) and to draw a lock-screen pattern. Runs on the main thread; [onDone] gets whether
+         * the gesture completed (false if the service is off or Android cancelled it).
+         */
+        fun stroke(points: List<Pair<Float, Float>>, durationMs: Long, onDone: (Boolean) -> Unit) {
+            val s = running ?: return onDone(false)
+            if (points.isEmpty()) return onDone(false)
+            val path = android.graphics.Path().apply {
+                moveTo(points.first().first, points.first().second)
+                points.drop(1).forEach { lineTo(it.first, it.second) }
+            }
+            val g = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(1, 60_000)))
+                .build()
+            val cb = object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gd: android.accessibilityservice.GestureDescription?) { onDone(true) }
+                override fun onCancelled(gd: android.accessibilityservice.GestureDescription?) { onDone(false) }
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val dispatched = try { s.dispatchGesture(g, cb, null) } catch (t: Throwable) { Log.w("AirBridge.Unlock", "stroke", t); false }
+                if (!dispatched) onDone(false)
+            }
+        }
+
+        /** §16: a single tap at one point (for a PIN pad key / an OK button). */
+        fun tap(x: Float, y: Float, onDone: (Boolean) -> Unit) = stroke(listOf(x to y, x to y), 50, onDone)
+
+        /** DEBUG ONLY: draw a stroke through dot centres to test whether the keyguard pattern view accepts
+         *  an accessibility gesture. Never ships a credential; the dots come from the broadcast. */
+        fun debugStroke(points: List<Pair<Float, Float>>, onResult: (String) -> Unit) {
+            val s = running ?: return onResult("no service")
+            val path = android.graphics.Path().apply {
+                moveTo(points.first().first, points.first().second)
+                points.drop(1).forEach { lineTo(it.first, it.second) }
+            }
+            val g = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 900))
+                .build()
+            val cb = object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gd: android.accessibilityservice.GestureDescription?) { onResult("completed") }
+                override fun onCancelled(gd: android.accessibilityservice.GestureDescription?) { onResult("cancelled") }
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val dispatched = try { s.dispatchGesture(g, cb, null) } catch (t: Throwable) { onResult("threw ${t.message}"); false }
+                if (!dispatched) onResult("not dispatched")
+            }
+        }
     }
 
     private var controller: TargetController? = null

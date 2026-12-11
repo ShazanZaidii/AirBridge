@@ -6,21 +6,26 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PhoneUnlockTest {
-    private val trustedLocked = Lock(screenOn = false, keyguard = true, needsCredential = false)
-    private val pinLocked = Lock(screenOn = true, keyguard = true, needsCredential = true)
+    private val swipeLocked = Lock(screenOn = false, keyguard = true, needsCredential = false)
+    private val secureLocked = Lock(screenOn = true, keyguard = true, needsCredential = true)
     private val open = Lock(screenOn = true, keyguard = false, needsCredential = false)
 
     @Test fun switchedOffNeverActs() {
-        assertEquals(Plan.NOT_ALLOWED, PhoneUnlock.plan(false, trustedLocked))
-        assertEquals(Plan.NOT_ALLOWED, PhoneUnlock.plan(false, open))
+        assertEquals(Plan.NOT_ALLOWED, PhoneUnlock.plan(false, true, secureLocked))
+        assertEquals(Plan.NOT_ALLOWED, PhoneUnlock.plan(false, false, open))
     }
 
-    @Test fun trustedLockScreenOpens() = assertEquals(Plan.OPEN, PhoneUnlock.plan(true, trustedLocked))
+    @Test fun alreadyOpenIsDone() = assertEquals(Plan.ALREADY_OPEN, PhoneUnlock.plan(true, true, open))
 
-    @Test fun pinNeededNeverShowsThePad() = assertEquals(Plan.NEEDS_PIN, PhoneUnlock.plan(true, pinLocked))
+    @Test fun secureLockWithEnrolledCredentialOpens() =
+        assertEquals(Plan.OPEN, PhoneUnlock.plan(true, true, secureLocked))
 
-    @Test fun alreadyOpenIsDone() = assertEquals(Plan.ALREADY_OPEN, PhoneUnlock.plan(true, open))
+    @Test fun secureLockWithoutEnrollmentAsksToEnroll() =
+        assertEquals(Plan.NEEDS_ENROLL, PhoneUnlock.plan(true, false, secureLocked))
+
+    @Test fun swipeOnlyKeyguardOpensWithoutEnrollment() =
+        assertEquals(Plan.OPEN, PhoneUnlock.plan(true, false, swipeLocked))
 
     @Test fun screenOffWithoutKeyguardStillWakes() =
-        assertEquals(Plan.OPEN, PhoneUnlock.plan(true, Lock(screenOn = false, keyguard = false, needsCredential = false)))
+        assertEquals(Plan.OPEN, PhoneUnlock.plan(true, true, Lock(screenOn = false, keyguard = false, needsCredential = false)))
 }
