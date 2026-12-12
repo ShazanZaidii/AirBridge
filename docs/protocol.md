@@ -1339,24 +1339,37 @@ Time window on Windows) sends it to every ready peer that advertised the `screen
 
 ## 16. Unlock with a computer's fingerprint
 
-A computer that has just confirmed its owner (Touch ID, or a paired Apple Watch) can ask a phone to put its lock screen
-away. The phone does that only the way Android allows without a credential: when its lock screen is already **trusted**
-(Extend Unlock / Smart Lock, with the computer as a trusted Bluetooth device). No PIN, pattern or password is stored,
-sent or typed by anyone, and a phone that needs its PIN never shows the PIN pad for a computer.
+A computer that has just checked its owner's fingerprint asks a phone to open; the phone enters the lock the user
+enrolled in AirBridge (a pattern, PIN or password) as genuine touch, through the accessibility services, onto whatever
+is in front — the phone's own lock screen, or an app lock. The credential is sealed on the phone with an Android
+Keystore key and is never sent off the phone, shown or typed anywhere but onto its own lock. The computer only vouches
+that a registered fingerprint just matched; it never learns the credential. Off by default; the user turns it on and
+enrols their lock. This is the sideloaded build's feature, not a Play build's.
 
 ```json
-S→K {"t":"unlock_state","locked":true,"trusted":true,"allowed":true,"bt_name":"Shazan's Mobile"}
+S→K {"t":"unlock_state","locked":true,"allowed":true,"enrolled":true,"ready":true}
 K→S {"t":"unlock_request","id":"3f1c…"}
-S→K {"t":"unlock_result","id":"3f1c…","ok":false,"reason":"needs_pin"}
+S→K {"t":"unlock_result","id":"3f1c…","ok":true}
 ```
 
-- Caps: the phone advertises `unlock_target`; a computer advertises `unlock_source` only where it can confirm its owner
-  (macOS: Touch ID or Apple Watch available) and sends `unlock_request` only right after a successful confirmation.
-- `unlock_state` (phone → `unlock_source` peers): after `ready` and on change (checked on screen on/off/unlock and every 3 s
-  while such a peer is connected). `locked` = lock screen showing or screen off; `trusted` = Android would dismiss it
-  without a credential now (`!KeyguardManager.isDeviceLocked`); `allowed` = the phone's "Unlock with Touch ID" switch (off
-  by default); `bt_name` (only when allowed) = the phone's Bluetooth name.
-- While a phone says `allowed`, the computer keeps a plain Bluetooth connection open to the paired device with that name,
-  so Android sees its trusted device as connected and Extend Unlock keeps the lock screen trusted.
-- `unlock_result.reason`: `not_allowed` (switch off), `needs_pin` (not trusted: after a restart, hours without use, or the
-  computer isn't a trusted device), `cancelled`, `failed`. On `ok` the phone has woken and its lock screen is gone.
+- Caps: the phone advertises `unlock_target`; a computer advertises `unlock_source` only where it can check a registered
+  fingerprint (macOS: Touch ID set up). The computer evaluates its owner's fingerprint — biometrics only, no password
+  fallback and no Apple Watch — and sends `unlock_request` only right after a match.
+- `unlock_state` (phone → `unlock_source` peers): on `ready` and on change (screen on/off/unlock, and every 3 s while
+  such a peer is connected). `locked` = there is something to open: the lock screen is showing / the screen is off, **or**
+  an app lock is in front; `allowed` = the "Unlock with Touch ID" switch (off by default); `enrolled` = a credential is
+  enrolled for whatever is locked now; `ready` = `allowed` and the phone can open it (enrolled, or a non-secure lock).
+  `bt_name` may be present but is unused.
+- `unlock_request` carries no target: the phone decides from what is on screen. Its own lock screen takes priority; else
+  an app lock in front; else there is nothing to do. It wakes the screen, reveals the credential view (an accessibility
+  swipe-up brings up the keyguard bouncer where injected input cannot), reads the pattern grid / PIN pad / password field
+  live from the window tree, and replays the enrolled credential (a stroke through the pattern's dots, taps on the PIN
+  keys, or typed text). For an app lock it first switches from face/fingerprint to the password entry.
+- Calibration: the phone learns its own lock by watching the user open it once (which buttons lead to the credential
+  entry, the app-lock host package), so replay adapts across Android skins without the credential ever being read.
+- `unlock_result.reason`: `not_allowed` (switch off), `needs_enroll` / `needs_enroll_app` (nothing enrolled for the lock
+  that is up), `rejected` (the credential was entered but the lock refused it — e.g. the user changed it), `replay_failed`,
+  `service_off` (the accessibility service is off), `already_open`, `failed`. On `ok` the lock is open.
+- The computer side only offers Touch ID when the phone is locked and set up, offers it the moment the cursor crosses onto
+  a locked device (no menu), and backs off after a failed read so it can never push the computer's own Touch ID — which
+  macOS shares across the whole system — into a lockout. A wet-finger or lockout is reported to the user in words.
