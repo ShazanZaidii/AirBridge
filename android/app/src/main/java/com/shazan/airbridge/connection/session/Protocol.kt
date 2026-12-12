@@ -74,8 +74,9 @@ object Protocol {
             listOf(com.shazan.airbridge.phone.calls.CallAudioInfo.CAP) +
             // §15: answers `screen_time_request` with a fresh report.
             listOf(com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SOURCE) +
-            // §16: a computer that checked its owner's fingerprint may open a trusted lock screen.
-            listOf(com.shazan.airbridge.phone.unlock.PhoneUnlock.CAP)
+            // §16: a computer that checked its owner's fingerprint may open the lock. Only the sideloaded build
+            // advertises this; the Play build's PhoneUnlock reports no caps, so the feature is invisible there.
+            com.shazan.airbridge.phone.unlock.PhoneUnlock.caps
     }
 
     /** §8.9: Android 11+ has Wireless debugging, which a computer's Pro mirroring uses. */

@@ -1,6 +1,7 @@
 package com.shazan.airbridge.phone.unlock
 
 import android.view.accessibility.AccessibilityEvent
+import com.shazan.airbridge.control.accessibility.frontIsAppLock
 
 /**
  * §16: knows when an app-lock screen is in front, so a computer can open it with Touch ID the same way it opens the
@@ -38,9 +39,7 @@ object AppLockWatch {
         // lock (vivo's fingerprint UI, status bar, gesture/daemon bars) fire window-state events with a generic
         // widget/view class - ignore those, or they'd wrongly clear the flag while the lock is still showing.
         if (c.startsWith("android.widget.") || c.startsWith("android.view.") || c.startsWith("android.inputmethodservice.")) return
-        val before = appLock
         appLock = KNOWN.contains(c) || (p == LOCKER_PKG && c.contains("secret") && c.contains("Password"))
-        if (com.shazan.airbridge.BuildConfig.DEBUG) android.util.Log.i("AirBridge.Unlock", "winstate pkg=$p cls=$c appLock:$before->$appLock")
     }
 
     /** The lock screen can clear it directly (e.g. after a successful app unlock the app itself comes forward). */
