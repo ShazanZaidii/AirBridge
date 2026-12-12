@@ -8,6 +8,8 @@ import androidx.core.app.NotificationCompat
 import com.shazan.airbridge.R
 import com.shazan.airbridge.app.Notifs
 import com.shazan.airbridge.control.accessibility.TypingAccessibilityService
+import com.shazan.airbridge.control.accessibility.captureLocker
+import com.shazan.airbridge.control.accessibility.keyguardLockKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 

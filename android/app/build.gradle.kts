@@ -24,6 +24,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // "Unlock with a computer's fingerprint" (§16) is built only into the sideloaded distribution. The `play` flavor
+    // leaves it out entirely — the vault, the replay driver and the lock-reading code are not compiled in — so a Play
+    // build cannot store or enter a lock credential. The default build is `sideload`.
+    flavorDimensions += "dist"
+    productFlavors {
+        create("sideload") { dimension = "dist"; isDefault = true }
+        create("play") { dimension = "dist" }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

@@ -26,6 +26,8 @@ object PhoneUnlock {
     private const val TAG = "AirBridge.Unlock"
     /** `hello.caps`: we take `unlock_request` and send `unlock_state`. */
     const val CAP = "unlock_target"
+    /** Caps this build advertises. The sideloaded build offers the unlock target; the Play build's stub offers none. */
+    val caps = listOf(CAP)
     /** A computer that sends `unlock_request` only after its owner's fingerprint was checked. */
     const val CAP_SOURCE = "unlock_source"
     const val PREF = "UNLOCK_FROM_COMPUTER"
