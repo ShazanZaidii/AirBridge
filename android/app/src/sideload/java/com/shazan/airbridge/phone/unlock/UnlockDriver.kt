@@ -7,6 +7,9 @@ import android.os.PowerManager
 import android.util.Log
 import com.shazan.airbridge.control.accessibility.ControlAccessibilityService
 import com.shazan.airbridge.control.accessibility.TypingAccessibilityService
+import com.shazan.airbridge.control.accessibility.clickByText
+import com.shazan.airbridge.control.accessibility.inspectBouncer
+import com.shazan.airbridge.control.accessibility.typeCredential
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -152,7 +155,7 @@ object UnlockDriver {
         return b.present
     }
 
-    private fun inspect(): TypingAccessibilityService.Bouncer? =
+    private fun inspect(): com.shazan.airbridge.control.accessibility.Bouncer? =
         if (TypingAccessibilityService.isRunning) TypingAccessibilityService.instance?.inspectBouncer() else null
 
     private suspend fun replayPattern(seq: List<Int>, grid: Rect): Boolean {
