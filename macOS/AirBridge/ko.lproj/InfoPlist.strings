@@ -1,0 +1,4 @@
+"NSAppleEventsUsageDescription" = "휴대폰에서 메뉴 막대 단축키를 탭하면 AirBridge가 System Events를 통해 메뉴 막대를 보이거나 숨겨요.";
+"NSBluetoothAlwaysUsageDescription" = "AirBridge는 블루투스로 휴대폰이 이 Mac 근처에 있는지 확인해서 사용자가 있는 곳에서 전화가 울리게 하고, iPhone의 AirBridge에 기다리는 내용이 있으면 앱을 깨워요.";
+"NSFocusStatusUsageDescription" = "집중 모드나 방해 금지 모드가 켜져 있으면 AirBridge는 이 Mac에서 전화벨이 울리지 않게 해요. 전화는 그대로 표시돼요.";
+"NSLocalNetworkUsageDescription" = "AirBridge는 이 네트워크에 있는 휴대폰과 다른 컴퓨터를 찾아 연결해서 클립보드를 동기화하고, 파일을 보내고, 키보드와 마우스를 함께 써요.";

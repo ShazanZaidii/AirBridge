@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sa_brightness_perm">밝기를 바꾸려면 AirBridge에 “시스템 설정 변경” 권한을 주세요</string>
+    <string name="sa_auto_brightness">자동 밝기가 켜져 있어서 AirBridge는 수동 밝기만 조절해요</string>
+    <string name="sa_no_assistant">어시스턴트 앱을 찾을 수 없어요</string>
+    <string name="sa_dnd_perm">Android 설정에서 AirBridge에 “방해 금지 모드 접근” 권한을 주세요</string>
+    <string name="sa_dnd_on">방해 금지 모드 켜짐</string>
+    <string name="sa_dnd_off">방해 금지 모드 꺼짐</string>
+</resources>

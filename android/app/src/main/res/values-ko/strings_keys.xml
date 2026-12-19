@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tk_turn_on_typing">컴퓨터에서 입력하려면 “%1$s”을(를) 켜세요</string>
+    <string name="tk_tap_field">입력하려면 휴대폰에서 텍스트 칸을 탭하세요</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clip_auto">복사한 내용을 컴퓨터로 자동 전송</string>
+    <string name="clip_auto_sub">AirBridge가 백그라운드에서 실행되는 동안 복사한 내용은 컴퓨터로 가요. 비밀번호처럼 민감한 내용으로 표시된 텍스트는 자동으로 보내지 않아요.</string>
+    <string name="clip_shots">스크린샷</string>
+    <string name="clip_shots_on">스크린샷을 찍으면 컴퓨터에서 바로 붙여넣을 수 있어요</string>
+    <string name="clip_shots_off">스크린샷 폴더를 한 번 골라 주세요. AirBridge는 그 폴더만 읽어요.</string>
+    <string name="clip_needs_perm">권한 필요</string>
+    <string name="clip_needs_perm_sub">자동 클립보드 동기화에는 “다른 앱 위에 표시” 권한이 필요해요</string>
+    <string name="clip_help">복사한 내용을 자동으로 보낼 수 없으면 버블에 점이 표시돼요. 탭하면 보내져요. 어떤 휴대폰은 선택 서비스인 “입력 및 클립보드”가 켜져 있을 때만 AirBridge가 복사를 알아챌 수 있어요. 자동 동기화가 안 되면 휴대폰의 앱 권한에서 AirBridge의 “백그라운드에서 실행 중일 때 팝업 표시”를 허용하세요.</string>
+    <string name="app_permissions">앱 권한</string>
+</resources>

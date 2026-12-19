@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cg_title">이 키보드로 휴대폰 사용</string>
+    <string name="cg_intro">텍스트 칸을 탭하고 그냥 입력하세요. 그 밖의 모든 것:</string>
+    <string name="cg_mac">Mac 키보드</string>
+    <string name="cg_windows">Windows 키보드</string>
+    <string name="cg_done">확인</string>
+    <string name="cg_around">이동</string>
+    <string name="cg_home">홈</string>
+    <string name="cg_back">뒤로</string>
+    <string name="cg_open_apps">앱 열기</string>
+    <string name="cg_not_typing">입력하고 있지 않을 때</string>
+    <string name="cg_last_app">이전 앱</string>
+    <string name="cg_all_apps">모든 앱</string>
+    <string name="cg_notifs">알림</string>
+    <string name="cg_shade">한 번 더 누르면 빠른 설정</string>
+    <string name="cg_hand">트랙패드나 마우스</string>
+    <string name="cg_scroll">스크롤, 페이지 넘기기</string>
+    <string name="cg_scroll_how">두 손가락이나 휠을 쓰세요. 튕기면 미끄러지듯 계속 움직여요.</string>
+    <string name="cg_hold">길게 누르기</string>
+    <string name="cg_hold_how">또는 오른쪽 클릭</string>
+    <string name="cg_drag">드래그</string>
+    <string name="cg_drag_how">또는 버튼 누르고 있기</string>
+    <string name="cg_go_home">컴퓨터로 돌아가기</string>
+    <string name="cg_go_home_how">들어온 쪽으로 다시 밀고 나가세요.</string>
+    <string name="cg_sound">소리와 밝기</string>
+    <string name="cg_volume">음량</string>
+    <string name="cg_brightness">밝기</string>
+    <string name="cg_music">이전, 재생, 다음</string>
+    <string name="cg_dnd">방해 금지 모드</string>
+    <string name="cg_write">입력</string>
+    <string name="cg_word">단어 삭제</string>
+    <string name="cg_line">줄 삭제</string>
+    <string name="cg_copy">복사, 붙여넣기</string>
+    <string name="cg_undo">실행 취소</string>
+    <string name="cg_settings">키보드 단축키</string>
+    <string name="cg_settings_sub">컴퓨터의 키와 트랙패드가 이 휴대폰에서 하는 일</string>
+</resources>

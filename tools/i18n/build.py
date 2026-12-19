@@ -16,7 +16,9 @@ for f in sorted(glob.glob('i18n/??.json')):
 # The ending right after the device, after PC (a vowel) and after Mac and iPhone. Longer ones first.
 ENDINGS = {'bn': [('-র', '-এর'), ('-তেই', '-এই'), ('-তেও', '-এও'), ('-তে', '-এ')],
            'te': [('ని', 'ను'), ('కి', 'కు')],
-           'kn': [(' ಯಲ್ಲಿದೆ', ' ನಲ್ಲಿದೆ'), (' ಯಲ್ಲಿ', ' ನಲ್ಲಿ'), (' ಯಲ್ಲೇ', ' ನಲ್ಲೇ'), (' ಯಲ್ಲೂ', ' ನಲ್ಲೂ'), (' ಯಿಂದಲೇ', ' ನಿಂದಲೇ'), (' ಯಿಂದ', ' ನಿಂದ'), (' ಯಂತಹ', ' ನಂತಹ'), (' ಯವು', ' ನವು'), (' ಯ', ' ನ')]}
+           'kn': [(' ಯಲ್ಲಿದೆ', ' ನಲ್ಲಿದೆ'), (' ಯಲ್ಲಿ', ' ನಲ್ಲಿ'), (' ಯಲ್ಲೇ', ' ನಲ್ಲೇ'), (' ಯಲ್ಲೂ', ' ನಲ್ಲೂ'), (' ಯಿಂದಲೇ', ' ನಿಂದಲೇ'), (' ಯಿಂದ', ' ನಿಂದ'), (' ಯಂತಹ', ' ನಂತಹ'), (' ಯವು', ' ನವು'), (' ಯ', ' ನ')],
+           # Korean particles follow the sound before them: PC (피시) ends in a vowel, Mac (맥) and iPhone (아이폰) in a consonant.
+           'ko': [('로', '으로'), ('가', '이'), ('는', '은'), ('를', '을'), ('와', '과')]}
 # Endings written after a Latin word or a name stay on its line.
 GLUE = {'ta': 'க்கு|இல்|இலு|இலி|இலே|இன்|ஐ|ஆல்|உடன்|களு|களி', 'kn': 'ನಲ್ಲ|ಯಲ್ಲ|ನಿಂದ|ಯಿಂದ|ನ(?= )|ಯ(?= )|ಗೆ|ಅನ್ನು|ಗಳ|ಗಾಗಿ', 'mr': 'ला(?= )|चा(?!ल)|ची|चे|च्या|ने(?= )|वर|शी|मध्ये'}
 def glue(lang, t): return re.sub(r'([A-Za-z0-9}]) (?=' + GLUE[lang] + ')', '\\1\u00a0', t) if lang in GLUE else t

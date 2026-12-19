@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ch_service">연결 상태</string>
+    <string name="ch_background">백그라운드 연결</string>
+    <string name="ch_xfer">파일 전송 진행 상황</string>
+    <string name="ch_result">파일 전송 결과</string>
+    <string name="ch_pair">페어링 요청</string>
+    <string name="ch_control">원격 제어 설정</string>
+</resources>

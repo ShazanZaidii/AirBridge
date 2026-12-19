@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mi_no_picture">컴퓨터에서 화면이 오지 않아요</string>
+    <string name="mi_no_decoder">이 휴대폰에는 H.264/HEVC 동영상 디코더가 없어요</string>
+    <string name="mi_unsupported">지원하지 않는 스트림(%1$s)</string>
+    <string name="mi_stopped">%1$s에서 화면 공유를 멈췄어요. 계속 이러면 %1$s에서 AirBridge의 화면 기록을 허용하세요.</string>
+    <string name="mi_permission">%1$s에서 AirBridge의 화면 기록을 허용한 다음 다시 시도하세요.</string>
+    <string name="mi_codec">%1$s이(가) 이 휴대폰이 디코딩할 수 있는 동영상 형식으로 인코딩할 수 없어요.</string>
+    <string name="mi_decoder_failed">동영상 디코더를 시작하지 못했어요</string>
+</resources>

@@ -1,0 +1,8 @@
+"AirBridge Trackpad" = "AirBridge 트랙패드";
+"Content" = "내용";
+"Opens AirBridge and sends what you copied to your devices." = "AirBridge를 열고 복사한 내용을 내 기기로 보내요.";
+"Opens AirBridge as a trackpad for your computer." = "AirBridge를 컴퓨터용 트랙패드로 열어요.";
+"Send ${content} with AirBridge" = "AirBridge로 ${content} 보내기";
+"Send Clipboard" = "클립보드 보내기";
+"Send Clipboard with AirBridge" = "AirBridge로 클립보드 보내기";
+"Sends what you copied to the computers and phones AirBridge is connected to." = "복사한 내용을 AirBridge에 연결된 컴퓨터와 휴대폰으로 보내요.";

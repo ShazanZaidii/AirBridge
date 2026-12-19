@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nb_request">페어링 요청</string>
+    <string name="nb_request_body">%1$s에서 근처 기기로 연결하려고 해요. 탭해서 코드를 확인하세요.</string>
+</resources>

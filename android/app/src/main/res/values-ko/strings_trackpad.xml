@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tp_mode_trackpad">트랙패드</string>
+    <string name="tp_mode_keyboard">키보드</string>
+    <string name="tp_mode_screen">화면</string>
+    <string name="tp_controlled_by">%1$s에서 제어 중</string>
+    <string name="tp_not_connected_to">%1$s에 연결 안 됨</string>
+    <string name="tp_no_computer">연결된 컴퓨터 없음</string>
+    <string name="tp_controlled_body">%1$s이(가) 이 휴대폰을 제어하고 있어서, 이 휴대폰에서 거꾸로 제어할 수 없어요.</string>
+    <string name="tp_stop_controlled">제어받기 중지</string>
+    <string name="tp_not_connected_body">%1$s에서 AirBridge를 열고 두 기기가 같은 Wi-Fi에 있는지 확인하세요. 입력은 연결돼 있을 때만 보내져요.</string>
+    <string name="tp_no_computer_body">AirBridge 홈 화면에서 컴퓨터를 연결하세요.</string>
+    <string name="tp_help_phone">탭하면 탭 · 길게 누른 채 움직이면 드래그 · 두 손가락으로 스크롤\n세~다섯 손가락: 위로 쓸면 최근 앱, 아래로 쓸면 알림, 옆으로 쓸면 이전 앱, 오므리면 모든 앱, 벌리면 홈</string>
+    <string name="tp_help_computer">탭하면 클릭 · 두 손가락 탭으로 오른쪽 클릭 · 길게 누른 채 움직이면 드래그 · 세게 누르면 강하게 클릭\n두 손가락: 스크롤, 오므리면 확대/축소 · 세~다섯 손가락: 위로 쓸면 Mission Control, 아래로 쓸면 앱 Exposé, 왼쪽 / 오른쪽은 데스크탑 전환 · 네~다섯 손가락: 오므리면 Launchpad, 벌리면 데스크탑</string>
+    <string name="tp_os_took_touch">휴대폰이 그 터치를 자체 동작으로 가져갔어요</string>
+    <string name="tp_os_took_touch_body">AirBridge는 네 손가락과 다섯 손가락을 사용해요. 그것까지 가져간다면 설정에서 “세 손가락”을 검색해서 스크린샷과 화면 분할 제스처를 끄세요.</string>
+    <string name="tp_open_settings">설정 열기</string>
+    <string name="tp_dont_show">다시 보지 않기</string>
+    <string name="tp_used_by">%1$s이(가) 사용 중</string>
+    <string name="tp_firm">세게 누르기</string>
+    <string name="tp_firm_desc">세게 눌러서 강하게 클릭</string>
+    <string name="tp_natural">자연스러운 스크롤</string>
+    <string name="tp_natural_desc">자연스러운 스크롤</string>
+    <string name="tp_hide_kb">키보드 숨기기</string>
+    <string name="tp_show_kb">키보드 보기</string>
+    <string name="tp_full_screen">전체 화면</string>
+    <string name="tp_exit_full_screen">전체 화면 나가기</string>
+    <string name="tp_exit_full_short">나가기</string>
+    <string name="tp_layout_hybrid">화면과 트랙패드</string>
+    <string name="tp_layout_rails">화면과 단축키</string>
+    <string name="tp_close">닫기</string>
+    <string name="tp_chip_desc">%1$s. 탭해서 기기 선택</string>
+    <string name="tp_controlling">%1$s 제어 중</string>
+    <string name="tp_no_device">기기 없음</string>
+    <string name="tp_none_paired">아직 페어링한 컴퓨터나 휴대폰이 없어요. AirBridge 홈 화면에서 페어링하세요.</string>
+    <string name="tp_controlling_this">이 휴대폰 제어 중</string>
+    <string name="tp_needs_service">그 기기에서 AirBridge Universal Control을 켜세요</string>
+    <string name="tp_offline">연결 안 됨</string>
+    <string name="tp_selected">선택됨</string>
+    <string name="tp_toggle_desc">%1$s, %2$s</string>
+    <string name="tp_on">켬</string>
+    <string name="tp_off">끔</string>
+</resources>

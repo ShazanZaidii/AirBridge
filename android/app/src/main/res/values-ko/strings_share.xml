@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sh_not_connected">기기가 지금 연결돼 있지 않아요</string>
+    <string name="sh_no_devices">연결된 기기 없음</string>
+    <string name="sh_send_to">보낼 곳</string>
+    <string name="sh_tap_to_send">탭해서 보내기</string>
+    <string name="sh_hold_to_choose">여러 개를 고르려면 길게 누르세요</string>
+    <string name="sh_send">보내기</string>
+    <string name="sh_choose_several">여러 개 선택</string>
+    <string name="sh_airweb_sub">앱이 없는 휴대폰이나 컴퓨터로 보내기</string>
+    <string name="sh_cant_read_files">공유한 파일을 읽지 못했어요</string>
+    <string name="sh_cant_receive_files">%1$s은(는) 파일을 받을 수 없어요</string>
+    <string name="sh_sending">%2$s에 %1$s 보내는 중…</string>
+    <string name="sh_cant_read_file">공유한 파일을 읽지 못했어요</string>
+    <string name="sh_sent_to">%1$s에 보냄</string>
+    <string name="sh_send_failed">보내지 못했어요: %1$s 연결 안 됨</string>
+    <string name="sh_sent_except">%1$s을(를) 빼고 보냈어요</string>
+    <string name="sh_nothing">공유할 항목 없음</string>
+    <plurals name="sh_selected">
+        <item quantity="other">%1$d개 선택됨</item>
+    </plurals>
+    <plurals name="sh_files">
+        <item quantity="other">파일 %1$d개</item>
+    </plurals>
+</resources>

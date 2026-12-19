@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 /// Code and own name, in the order the list shows them; "" = as the system is set.
-pub const CHOICES: [(&str, &str); 13] = [
+pub const CHOICES: [(&str, &str); 14] = [
     ("", ""),
     ("en", "English"),
     ("hi", "हिन्दी"),
@@ -19,6 +19,7 @@ pub const CHOICES: [(&str, &str); 13] = [
     ("fr", "Français"),
     ("es", "Español"),
     ("ru", "Русский"),
+    ("ko", "한국어"),
 ];
 
 static LIST: RwLock<Option<HashMap<String, String>>> = RwLock::new(None);

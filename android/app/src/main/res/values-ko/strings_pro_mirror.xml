@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="promirror_notif_title">무선 디버깅 켜기</string>
+    <string name="promirror_notif_text">탭해서 Pro 미러링을 위한 개발자 옵션 열기</string>
+</resources>

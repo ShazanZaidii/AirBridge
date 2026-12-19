@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_core_title">컴퓨터에서 제어</string>
+    <string name="a11y_core_sub">필수예요. “%1$s” 서비스가 커서를 보여 주고, 탭, 스크롤, 뒤로, 홈, 음량을 실행해요. 화면 내용은 읽을 수 없어요.</string>
+    <string name="tp_on_cap">켬</string>
+    <string name="a11y_text_title">입력 및 클립보드(선택) · %1$s</string>
+    <string name="tp_off_cap">끔</string>
+    <string name="a11y_text_body">“%1$s” 서비스는 입력 중인 텍스트 칸을 읽을 수 있어서, 컴퓨터가 거기에 입력하고 복사하고 붙여넣을 수 있고, 복사할 때 이를 알아채서 텍스트를 자동으로 보내요. 은행 앱과 UPI 앱은 화면을 읽는 접근성 서비스에 대해 경고할 수 있으니 결제하는 동안에는 꺼 두세요. 이 서비스 없이도 원격 제어는 작동하고 버블로 클립보드를 보낼 수 있어요.</string>
+    <string name="a11y_keepalive_vivo">서비스가 계속 꺼지나요? vivo / iQOO 휴대폰은 시스템이 백그라운드 앱을 닫고, 그러면 Android가 그 앱의 접근성 서비스를 꺼요. 설정 › 배터리 › 백그라운드 전력 소비 관리에서 AirBridge의 높은 백그라운드 전력 소비를 허용하고, 최근 앱에서 AirBridge를 잠그세요(카드를 아래로 내리거나 잠금을 탭). 메뉴 이름은 OriginOS / Funtouch 버전마다 달라요.</string>
+    <string name="a11y_keepalive">서비스가 계속 꺼지나요? 어떤 휴대폰은 백그라운드 앱을 닫고, 그러면 Android가 그 앱의 접근성 서비스를 꺼요. AirBridge의 배터리 사용을 제한 없음으로 설정하고, 휴대폰에서 지원하면 최근 앱에서 잠가 두세요.</string>
+    <string name="app_settings">앱 설정</string>
+</resources>

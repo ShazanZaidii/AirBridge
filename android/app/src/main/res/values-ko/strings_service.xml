@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="svc_waiting">기기를 기다리는 중</string>
+    <string name="svc_open_to_pair">페어링하려면 AirBridge를 여세요</string>
+    <plurals name="svc_not_connected">
+        <item quantity="other">%1$s 연결 안 됨</item>
+    </plurals>
+    <plurals name="svc_paired_none">
+        <item quantity="other">%1$d대 페어링됨, 지금 연결할 수 있는 기기 없음</item>
+    </plurals>
+</resources>

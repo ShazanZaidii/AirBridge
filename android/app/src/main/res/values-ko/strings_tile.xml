@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="tile_sync_n">
+        <item quantity="other">기기 %1$d대와 동기화</item>
+    </plurals>
+</resources>

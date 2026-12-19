@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bubble_locked">버블 위치 고정됨</string>
+    <string name="bubble_hidden">버블을 숨겼어요. AirBridge 설정에서 다시 켤 수 있어요.</string>
+    <string name="bubble_pending">클립보드를 아직 보내지 않았어요. 탭해서 보내세요.</string>
+    <string name="bubble_send">클립보드 보내기</string>
+    <string name="bubble_control">기기 제어</string>
+    <string name="bubble_move">버블 옮기기</string>
+    <string name="bubble_unlocked">위치 고정 해제됨(60초)</string>
+</resources>

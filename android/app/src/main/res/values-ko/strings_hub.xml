@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unnamed_device">이름 없는 기기</string>
+    <string name="hub_who">%1$s(%2$s, %3$s)</string>
+    <string name="hub_wants_pair">%1$s에서 페어링을 요청해요</string>
+    <string name="hub_only_accept">%1$s이(가) 보일 때만 수락하세요. 탭하면 코드를 볼 수 있어요.</string>
+    <string name="hub_same_code">같은 코드</string>
+    <string name="hub_turn_on_control">컴퓨터가 이 휴대폰을 제어할 수 있도록 손쉬운 사용 설정에서 “%1$s”을(를) 켜세요</string>
+</resources>

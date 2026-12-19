@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pm_channel_request">화면 공유 요청</string>
+    <string name="pm_channel_ongoing">화면 공유</string>
+    <string name="pm_request_title">%1$s에서 이 휴대폰 화면을 보여 주려고 해요</string>
+    <string name="pm_request_text">탭해서 허용</string>
+    <string name="pm_request_decline">나중에</string>
+    <string name="pm_ongoing_title">%1$s에 화면을 보여 주는 중</string>
+    <string name="pm_ongoing_text">화면의 모든 내용이 그쪽에 보여요</string>
+    <string name="pm_stop">멈추기</string>
+    <string name="pm_sink_allow">%1$s에서 허용을 탭하세요</string>
+    <string name="pm_sink_denied">%1$s에서 화면 공유를 허용하지 않았어요</string>
+    <string name="pm_sink_stopped">%1$s에서 화면 공유를 멈췄어요</string>
+    <string name="pm_ask_title">%1$s에 이 휴대폰 화면을 보여 줄까요?</string>
+    <string name="pm_ask_allow">허용</string>
+    <string name="mt_section">화면 미러링</string>
+    <string name="mt_title">묻지 않고 미러링</string>
+    <string name="mt_sub_on">Android의 확인 창 없이 컴퓨터에 이 휴대폰 화면이 바로 표시돼요. 켜져 있는 동안에는 알림이 계속 표시돼요.</string>
+    <string name="mt_sub_off">Android가 화면을 공유할 때마다 물어봐요. 켜면 내 컴퓨터에는 묻지 않아요.</string>
+    <string name="mt_needs_computer">켜려면 Mac이나 adb가 있는 PC가 한 번 필요해요: 연결한 다음 다시 시도하세요. 또는 adb가 있는 아무 컴퓨터에서 이걸 실행하세요:</string>
+    <string name="mt_asking">%1$s에 요청하는 중…</string>
+    <string name="mt_setup">%1$s에서 Pro 미러링 설정을 마치세요. 그 뒤로는 바로 미러링이 신뢰돼요.</string>
+    <string name="mt_failed">켜지 못했어요.</string>
+    <string name="mt_retry">다시 시도</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="your_mac">내 Mac</string>
+    <string name="your_pc">내 PC</string>
+    <string name="your_computer">내 컴퓨터</string>
+    <string name="your_other_phone">내 다른 휴대폰</string>
+    <string name="setup_turn_on_short">손쉬운 사용 설정에서 “%1$s”을(를) 켜세요</string>
+    <string name="setup_turn_on_long">커서가 나타나고 클릭이 이 휴대폰에 닿도록 손쉬운 사용 설정에서 “%1$s”을(를) 켜세요.</string>
+</resources>

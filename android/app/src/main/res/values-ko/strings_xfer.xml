@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="xf_device">기기</string>
+    <string name="xf_failed_detail">실패: %1$s</string>
+    <string name="xf_cant_read">파일을 읽지 못함(%1$s)</string>
+    <string name="xf_wfd_setup">직접 Wi-Fi 연결을 설정하는 중…</string>
+    <string name="xf_no_answer">%1$s에서 응답 없음</string>
+    <string name="xf_no_space">%1$s에 공간 없음</string>
+    <string name="xf_rejected">거부됨(%1$s)</string>
+    <string name="xf_changed">보내는 동안 %1$s이(가) 바뀌었어요</string>
+    <string name="xf_stopped">%1$s이(가) 응답을 멈췄어요</string>
+    <string name="xf_no_confirm">%1$s에서 확인이 없음</string>
+    <string name="xf_cant_save">%1$s에서 파일을 저장하지 못했어요</string>
+    <string name="xf_failed_word">실패</string>
+    <string name="xf_send_failed">%1$s에 보내지 못했어요</string>
+    <string name="xf_no_space_in">%1$s에게서 파일을 받을 공간이 부족해요</string>
+    <string name="xf_ended_early">전송이 일찍 끝났어요</string>
+    <string name="xf_interrupted">중단됨: %1$s 연결 끊김</string>
+    <string name="xf_cancelled_by">%1$s에서 취소함</string>
+    <string name="xf_in_failed">%1$s에게서 전송 실패</string>
+    <string name="xf_received_from">%1$s에게서 받음</string>
+    <string name="xfer_tap_open">탭해서 열기</string>
+</resources>

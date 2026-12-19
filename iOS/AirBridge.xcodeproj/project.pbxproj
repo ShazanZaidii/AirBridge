@@ -391,6 +391,7 @@
 				gu,
 				hi,
 				kn,
+				ko,
 				mr,
 				ru,
 				ta,

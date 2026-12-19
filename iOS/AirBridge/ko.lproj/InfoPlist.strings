@@ -1,0 +1,5 @@
+"NSBluetoothAlwaysUsageDescription" = "이 iPhone에 기다리는 내용이 있을 때 컴퓨터가 AirBridge를 잠깐 깨울 수 있도록 블루투스를 사용해요.";
+"NSCameraUsageDescription" = "컴퓨터 화면의 페어링 코드를 읽을 때만 써요. 아무것도 녹화하거나 저장하지 않아요.";
+"NSFaceIDUsageDescription" = "본인인지 확인한 뒤 여기서 Android 휴대폰의 잠금을 해제해요.";
+"NSLocalNetworkUsageDescription" = "AirBridge는 이 네트워크에 있는 컴퓨터와 휴대폰을 찾아 서로 직접 통신해요.";
+"NSPhotoLibraryAddUsageDescription" = "요청하면 AirBridge가 받은 사진과 동영상을 보관함에 저장해요.";

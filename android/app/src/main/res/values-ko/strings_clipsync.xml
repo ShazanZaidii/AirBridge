@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cs_cant_read">클립보드를 읽지 못했어요. AirBridge를 열고 다시 시도하세요.</string>
+    <string name="cs_no_text">클립보드에 텍스트가 없어요</string>
+    <string name="cs_too_large">클립보드가 너무 커서 동기화할 수 없어요(최대 512KB)</string>
+    <string name="cs_copied_to">%1$s에 복사됨</string>
+    <string name="cs_text_too_large">텍스트가 너무 커서 보낼 수 없어요(최대 512KB)</string>
+    <plurals name="cs_copied_n">
+        <item quantity="other">기기 %1$d대에 복사됨</item>
+    </plurals>
+</resources>

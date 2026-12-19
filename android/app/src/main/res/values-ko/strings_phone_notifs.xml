@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pn_listener_name">AirBridge 알림</string>
+    <string name="pn_section">알림 및 전화</string>
+    <string name="pn_notifs_title">컴퓨터에 휴대폰 알림 표시</string>
+    <string name="pn_notifs_sub">페어링한 Mac이나 PC에서 알림을 보고, 답장하고, 지우세요. 내 기기로만 암호화되어 보내져요.</string>
+    <string name="pn_access_off_title">알림 접근이 꺼져 있어요</string>
+    <string name="pn_access_off_sub">시스템 설정에서 “%1$s”을(를) 켜세요. 스위치가 회색으로 비활성화돼 있으면 먼저 앱 정보 › ⋮ › 제한된 설정 허용을 연 다음 다시 시도하세요.</string>
+    <string name="pn_app_info">앱 정보</string>
+    <string name="pn_access_dialog_title">컴퓨터에 알림 표시</string>
+    <string name="pn_access_dialog_body">AirBridge가 이 휴대폰의 알림을 읽어서 페어링한 컴퓨터에 보여 주고, 거기서 답장하거나 지울 수 있게 해요.\n\n알림은 암호화되어 내가 페어링한 기기로만 보내지고, 어디에도 업로드되지 않아요. 이 스위치가 꺼져 있으면 아무것도 보내지 않아요.\n\n다음 화면에서 “%1$s”을(를) 켜세요. 스위치가 회색으로 비활성화돼 있으면 돌아가서 앱 정보 › ⋮ › 제한된 설정 허용을 연 다음 다시 시도하세요.</string>
+    <string name="pn_continue">계속</string>
+    <string name="pn_apps_title">앱</string>
+    <string name="pn_apps_all">모든 앱</string>
+    <plurals name="pn_apps_muted">
+        <item quantity="other">앱 %1$d개 숨김</item>
+    </plurals>
+    <string name="pn_apps_header">켜져 있는 앱의 알림이 컴퓨터로 가요. 최근에 알림을 보낸 앱이 먼저 나와요.</string>
+    <string name="pn_apps_loading">앱을 불러오는 중…</string>
+    <string name="pn_private_hint">잠금 화면에서 민감한 내용을 숨기도록 설정했다면, 휴대폰 잠금을 해제할 때까지 알림이 기다려요.</string>
+    <string name="pn_calls_title">컴퓨터에서 전화</string>
+    <string name="pn_calls_sub">누가 전화하는지 보고, 컴퓨터에서 받거나 거절하거나 끊으세요. 통화 소리는 휴대폰에 남아요.</string>
+    <string name="pn_calls_dialog_body">전화를 표시하고 받거나 끊으려면 AirBridge에 전화 권한이 필요해요. 연락처는 선택 사항이고 번호에 이름을 표시하는 데만 써요.\n\n통화 자체는 휴대폰에 남아요: 휴대폰의 스피커, 수화부, 블루투스 헤드셋으로 통화하세요. Android는 앱이 통화 소리를 컴퓨터로 보내는 걸 허용하지 않아요.\n\n통화 정보는 암호화되어 내가 페어링한 기기로만 보내져요.</string>
+    <string name="pn_calls_limited_title">전화 권한이 꺼져 있어요</string>
+    <string name="pn_calls_limited_sub">휴대폰의 전화 앱이 알림으로 보여 주는 전화만 컴퓨터로 가고, 전화 받기가 안 될 수도 있어요. 앱 권한에서 전화를 허용하세요.</string>
+</resources>

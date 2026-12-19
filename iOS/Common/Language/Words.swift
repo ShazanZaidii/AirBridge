@@ -19,7 +19,7 @@ final class Language: ObservableObject {
     /// Code and own name, in the order the list shows them; "" = as the system is set.
     nonisolated static let choices: [(code: String, name: String)] = [
         ("", ""), ("en", "English"), ("hi", "हिन्दी"), ("bn", "বাংলা"), ("ta", "தமிழ்"), ("te", "తెలుగు"),
-        ("mr", "मराठी"), ("gu", "ગુજરાતી"), ("kn", "ಕನ್ನಡ"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("ru", "Русский"),
+        ("mr", "मराठी"), ("gu", "ગુજરાતી"), ("kn", "ಕನ್ನಡ"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("ru", "Русский"), ("ko", "한국어"),
     ]
     @Published var chosen: String = Words.chosen {
         didSet {

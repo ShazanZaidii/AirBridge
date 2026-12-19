@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lk_no_go">이 PC는 Wi-Fi Direct 연결을 만들 수 없어요</string>
+    <string name="lk_hotspot">직접 연결을 쓰려면 PC의 모바일 핫스팟을 끄세요</string>
+    <string name="lk_radio_off">직접 연결을 쓰려면 Wi-Fi를 켜세요</string>
+    <string name="lk_join_failed">PC의 직접 Wi-Fi에 접속하지 못했어요</string>
+    <string name="lk_no_ip">직접 Wi-Fi 연결이 주소를 받지 못했어요</string>
+    <string name="lk_denied">Wi-Fi 연결 요청이 거절됐어요</string>
+    <string name="lk_vpn">VPN이 직접 연결을 막고 있어요</string>
+    <string name="lk_api">이 휴대폰은 Wi-Fi Direct 연결에 접속할 수 없어요(Android 10 이상 필요)</string>
+    <string name="lk_timeout">직접 연결을 설정하는 데 너무 오래 걸렸어요</string>
+    <string name="lk_busy">다른 직접 연결을 이미 설정하는 중이에요</string>
+    <string name="lk_user">직접 연결을 취소했어요</string>
+    <string name="lk_unavailable">직접 연결을 쓸 수 없어요</string>
+    <string name="lk_fallback">%1$s. 현재 연결로 보내는 중이에요.</string>
+</resources>

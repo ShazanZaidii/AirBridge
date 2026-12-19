@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ce_calls_dialog_body">전화를 표시하고 받거나 끊으려면 AirBridge에 전화 권한이 필요해요.\n\n연락처: 휴대폰처럼 컴퓨터에도 발신자의 이름과 사진이 표시돼요. 선택 사항이에요.\n\n근처 기기: 컴퓨터 앞에 있거나 휴대폰이 가까이 있을 때만 컴퓨터가 울리고, 그 밖에는 조용해요. 선택 사항이에요.\n\n통화 기록: 울리고 있는 전화의 번호를 AirBridge가 볼 수 있게 해서 컴퓨터에 발신자가 바로 표시돼요. 통화 기록 자체는 절대 읽지 않아요. 선택 사항이에요.\n\n통화 정보는 암호화되어 내가 페어링한 기기로만 보내져요.</string>
+    <string name="ce_number_title">첫 벨부터 발신자 표시</string>
+    <string name="ce_number_sub">휴대폰은 통화 기록 권한이 있을 때만 AirBridge에 전화번호를 알려 줘요. 지금 울리거나 거는 전화에만 쓰고, 통화 기록은 절대 읽지 않아요.</string>
+</resources>

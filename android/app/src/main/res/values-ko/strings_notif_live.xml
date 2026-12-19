@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ch_live">진행 중인 전송</string>
+    <string name="xn_file_of">%2$d개 중 %1$d번째 파일</string>
+    <string name="xn_sec_left">%1$d초 남음</string>
+    <string name="xn_min_left">%1$d분 남음</string>
+</resources>

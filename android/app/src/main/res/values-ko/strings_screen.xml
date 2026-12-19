@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_phone_no_share">휴대폰은 아직 화면을 공유할 수 없어요</string>
+    <string name="sc_phone_no_share_body">화면 모드는 Mac이나 PC에서 작동해요. %1$s을(를) 제어하려면 트랙패드나 키보드를 사용하세요.</string>
+    <string name="sc_cant_share">%1$s은(는) 화면을 공유할 수 없어요</string>
+    <string name="sc_cant_share_body">컴퓨터의 AirBridge를 업데이트하고 시스템 설정에서 화면 기록을 허용하세요.</string>
+    <string name="sc_connecting">%1$s의 화면에 연결하는 중…</string>
+    <string name="sc_stopped">화면 공유가 멈췄어요</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="time_now">지금</string>
+    <plurals name="time_sec_ago">
+        <item quantity="other">%1$d초 전</item>
+    </plurals>
+    <plurals name="time_min_ago">
+        <item quantity="other">%1$d분 전</item>
+    </plurals>
+    <plurals name="time_hr_ago">
+        <item quantity="other">%1$d시간 전</item>
+    </plurals>
+</resources>

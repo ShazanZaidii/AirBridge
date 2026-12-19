@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ss_keyboard">키보드</string>
+    <string name="ss_show_or_hide_the_keyboard_d">키보드 보이기 또는 숨기기</string>
+    <string name="ss_back">뒤로</string>
+    <string name="ss_home">홈</string>
+    <string name="ss_recents">최근 앱</string>
+    <string name="ss_recent_apps_d">최근 앱</string>
+    <string name="ss_apps">앱</string>
+    <string name="ss_all_apps_d">모든 앱</string>
+    <string name="ss_task_view">작업 보기</string>
+    <string name="ss_switch">전환</string>
+    <string name="ss_switch_windows_d">창 전환</string>
+    <string name="ss_desktop">데스크탑</string>
+    <string name="ss_previous_desktop_d">이전 데스크탑</string>
+    <string name="ss_next_desktop_d">다음 데스크탑</string>
+    <string name="ss_start">시작</string>
+    <string name="ss_start_menu_d">시작 메뉴</string>
+    <string name="ss_mission">Mission</string>
+    <string name="ss_mission_control_d">Mission Control</string>
+    <string name="ss_windows">Windows</string>
+    <string name="ss_app_expos_d">앱 Exposé</string>
+    <string name="ss_space">Space</string>
+    <string name="ss_space_on_the_left_d">왼쪽 데스크탑</string>
+    <string name="ss_space_on_the_right_d">오른쪽 데스크탑</string>
+    <string name="ss_launchpad_d">Launchpad</string>
+    <string name="ss_alerts">알림</string>
+    <string name="ss_notifications_d">알림</string>
+    <string name="ss_settings">설정</string>
+    <string name="ss_quick_settings_d">빠른 설정</string>
+    <string name="ss_vol_up">음량 +</string>
+    <string name="ss_vol_down">음량 −</string>
+    <string name="ss_volume_up_d">음량 높이기</string>
+    <string name="ss_volume_down_d">음량 낮추기</string>
+    <string name="ss_lock">잠금</string>
+    <string name="ss_lock_screen_d">화면 잠그기</string>
+    <string name="ss_search">검색</string>
+    <string name="ss_capture">캡처</string>
+    <string name="ss_screenshot_d">스크린샷</string>
+    <string name="ss_spotlight">Spotlight</string>
+    <string name="ss_dock">Dock</string>
+    <string name="ss_show_or_hide_the_dock_d">Dock 보이기 또는 숨기기</string>
+    <string name="ss_menu_bar">메뉴 막대</string>
+    <string name="ss_show_or_hide_the_menu_bar_d">메뉴 막대 보이기 또는 숨기기</string>
+    <string name="ss_notification_center_d">알림 센터</string>
+</resources>

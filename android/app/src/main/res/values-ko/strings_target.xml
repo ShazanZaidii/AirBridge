@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="this_phone_lc">이 휴대폰</string>
+    <string name="another_device">다른 기기</string>
+</resources>
