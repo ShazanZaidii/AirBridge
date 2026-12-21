@@ -27,7 +27,7 @@ namespace AirBridge.Input
 
     internal static class Gdi
     {
-        public const int SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000, HALFTONE = 4, DI_NORMAL = 3, CURSOR_SHOWING = 1;
+        public const int SRCCOPY = 0x00CC0020, HALFTONE = 4, DI_NORMAL = 3, CURSOR_SHOWING = 1;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct BITMAPINFOHEADER
@@ -86,7 +86,9 @@ namespace AirBridge.Input
         /// <summary>The picture as NV12, or null when the screen has not changed since the last call (the core re-sends the last picture while idle).</summary>
         public Nv12Frame? Grab(bool force = false)
         {
-            if (!Gdi.StretchBlt(_mem, 0, 0, _w, _h, _screen, _d.Left, _d.Top, _d.Width, _d.Height, Gdi.SRCCOPY | Gdi.CAPTUREBLT)) { Failures++; return null; }
+            // No CAPTUREBLT: Windows hides the real cursor for each such copy, so it blinked while the screen was shown. The
+            // desktop is composed, so see-through windows are in the picture without it.
+            if (!Gdi.StretchBlt(_mem, 0, 0, _w, _h, _screen, _d.Left, _d.Top, _d.Width, _d.Height, Gdi.SRCCOPY)) { Failures++; return null; }
             Failures = 0;
             DrawCursor();
             Gdi.GdiFlush();
