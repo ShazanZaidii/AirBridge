@@ -117,6 +117,16 @@ namespace AirBridge.Drop
             if (filesGone) c.RetryUnavailable = true;
         }
 
+        /// <summary>A send started from a card failed. <paramref name="board"/> is what the transfer board has now: it tells about a
+        /// transfer up to a quarter second late, so a send that failed sooner (turned down at once, connection lost) still looks
+        /// like one that never began. Its report goes to the card first; else the card would fail here and the report get a second one.</summary>
+        public void SendFailed(Guid id, string reason, IReadOnlyList<TransferView> board, DateTime nowUtc)
+        {
+            foreach (var v in board) Ingest(v, nowUtc);
+            // Not on the board: it failed before there was a transfer (not connected, nothing readable).
+            if (IsLaunching(id)) Fail(id, reason, nowUtc);
+        }
+
         /// <summary>True if the card is still waiting for its send's first report (used when a send returns early).</summary>
         public bool IsLaunching(Guid id) => _cards.Any(c => c.Id == id && c.Stage == HudStage.Launching && c.TransferKey == null);
 

@@ -96,8 +96,9 @@ namespace AirBridge.Drop
                 try { cleanup?.Invoke(); } catch { }
                 _ui?.BeginInvoke(new Action(() =>
                 {
-                    // Failures before the board knew the transfer (not connected, nothing readable) end the card here.
-                    if (!res.Ok && State.IsLaunching(id)) { State.Fail(id, res.Error ?? Words.T("Failed"), DateTime.UtcNow); Changed(); }
+                    if (res.Ok) return;
+                    State.SendFailed(id, res.Error ?? Words.T("Failed"), peers.Transfers.Snapshot(), DateTime.UtcNow);
+                    Changed();
                 }));
             });
         }
