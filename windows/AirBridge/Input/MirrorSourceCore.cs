@@ -28,6 +28,8 @@ namespace AirBridge.Input
         void SetBitrate(int bitsPerSecond);
     }
 
+    /// <summary>Dispose must not wait for a picture that is on its way: it is called under the core's lock, which that picture
+    /// needs too. A picture that still comes after it is dropped.</summary>
     public interface IMirrorCapture : IDisposable { void Start(); }
 
     /// <summary>Why mirroring cannot work here: a protocol error code ("mirror_permission" or "mirror_codec") and a message.</summary>
@@ -197,7 +199,7 @@ namespace AirBridge.Input
             {
                 // A sink that shows the cursor shape itself gets the shape, not a pointer drawn into the picture.
                 Action<string>? onShape = _host.WantsCursorShape(peer)
-                    ? shape => _host.Send(peer, new JsonObject { ["t"] = "mirror_cursor", ["shape"] = shape })
+                    ? shape => { lock (_gate) { if (_a?.Generation == gen) _host.Send(peer, new JsonObject { ["t"] = "mirror_cursor", ["shape"] = shape }); } }
                     : null;
                 a.Capture = _platform.CreateCapture(d, w, h, fps, f => OnFrame(f, gen), reason => OnCaptureStopped(reason, gen), onShape);
                 if (a.Capture == null) { StopLocked(true, "capture setup"); return; }

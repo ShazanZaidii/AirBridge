@@ -191,19 +191,13 @@ namespace AirBridge.Input
         private readonly int _w, _h, _fps;
         private readonly Action<ICapturedFrame> _onFrame;
         private readonly Action<string> _onStopped;
-        private Thread? _thread;
-        private volatile bool _stop;
-
+        private readonly CaptureThread _thread = new();
         private readonly Action<string>? _onCursorShape;
 
         public ScreenCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
         { _d = d; _w = w; _h = h; _fps = Math.Max(1, fps); _onFrame = onFrame; _onStopped = onStopped; _onCursorShape = onCursorShape; }
 
-        public void Start()
-        {
-            _thread = new Thread(Run) { IsBackground = true, Name = "airbridge-mirror-capture", Priority = ThreadPriority.AboveNormal };
-            _thread.Start();
-        }
+        public void Start() => _thread.Start(Run);
 
         private void Run()
         {
@@ -215,7 +209,7 @@ namespace AirBridge.Input
                 var sw = Stopwatch.StartNew();
                 long interval = Stopwatch.Frequency / _fps, next = 0;
                 bool first = true;
-                while (!_stop)
+                while (!_thread.Stopping)
                 {
                     var f = g.Grab(force: first, waitMs: Math.Max(1, 1000 / _fps));
                     if (f != null) { first = false; _onFrame(f); }
@@ -227,7 +221,7 @@ namespace AirBridge.Input
                 }
             }
             catch (Exception ex) { why = "capture error: " + ex.Message; }
-            if (!_stop && why != null) _onStopped(why);
+            if (!_thread.Stopping && why != null) _onStopped(why);
         }
 
         private IScreenGrabber Open()
@@ -240,12 +234,7 @@ namespace AirBridge.Input
             }
         }
 
-        public void Dispose()
-        {
-            _stop = true;
-            var t = _thread;
-            if (t != null && t != Thread.CurrentThread) t.Join(2000);
-        }
+        public void Dispose() => _thread.Stop();
     }
 
     /// <summary>The encoder control interface (codecapi.h): force a keyframe, change the bitrate. Declared here because the library does not wrap it.</summary>

@@ -12,6 +12,7 @@
 	<ItemGroup>
 		<Compile Include="../TestShared/Words.cs" Link="Shared/Words.cs" />
 		<Compile Include="../AirBridge/Input/MirrorSourceCore.cs" Link="Shared/MirrorSourceCore.cs" />
+		<Compile Include="../AirBridge/Input/CaptureThread.cs" Link="Shared/CaptureThread.cs" />
 		<Compile Include="../AirBridge/Input/VideoPixels.cs" Link="Shared/VideoPixels.cs" />
 		<Compile Include="../AirBridge/Input/H264Stream.cs" Link="Shared/H264Stream.cs" />
 		<Compile Include="../AirBridge/Phone/Scrcpy.cs" Link="Shared/Scrcpy.cs" />
