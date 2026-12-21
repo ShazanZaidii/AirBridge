@@ -360,6 +360,20 @@ byte[] Sps = { 0x67, 0x42, 0xC0, 0x1E }, Pps = { 0x68, 0xCE, 0x3C, 0x80 }, Idr =
     Check("a keyframe with only an SPS gets the full set", H264Stream.EnsureParameterSets(onlySps, header, out added).Length > onlySps.Length && added);
 }
 
+{ // a sink that acks every picture and is slower than the screen: no backlog, and the quality stays
+    var (core, p, h) = Make();
+    var each = Start(fps: 60, bitrate: 30_000_000); each["ackEvery"] = 1; core.Handle("phone", "mirror_start", each);
+    var waiting = new Queue<long>(); double shownAt = h.Clock; int had = 0;
+    for (int i = 0; i < 600; i++)
+    {
+        h.Clock += 1 / 60.0; p.OnFrame!(new Frame());
+        for (; had < p.Encoder!.Encoded.Count; had++) waiting.Enqueue(p.Encoder.Encoded[had]);
+        while (waiting.Count > 0 && h.Clock - shownAt >= 0.02) { shownAt += 0.02; core.Handle("phone", "mirror_ack", Ack(waiting.Dequeue())); } // 50 a second
+        if (i % 6 == 0) core.Tick();
+    }
+    Check("a sink that shows 50 a second gets about that, at full quality", waiting.Count <= 4 && p.Encoder!.Bitrates.Count == 0 && p.Encoder.Encoded.Count is > 470 and < 520);
+}
+
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 

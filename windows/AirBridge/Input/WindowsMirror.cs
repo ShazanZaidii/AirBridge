@@ -57,8 +57,17 @@ namespace AirBridge.Input
         [DllImport("gdi32.dll")] public static extern bool GdiFlush();
     }
 
-    /// <summary>Grabs one display, scaled to w x h, as NV12. Not thread safe: use it from one thread.</summary>
-    internal sealed class GdiGrabber : IDisposable
+    internal interface IScreenGrabber : IDisposable
+    {
+        /// <summary>The picture as NV12, or null when nothing changed since the last call. May wait up to <paramref name="waitMs"/> for a change.</summary>
+        Nv12Frame? Grab(bool force, int waitMs);
+        /// <summary>Failed grabs in a row.</summary>
+        int Failures { get; }
+    }
+
+    /// <summary>Grabs one display with GDI, scaled to w x h, as NV12: works everywhere but is slow, so only where
+    /// <see cref="DxgiGrabber"/> can not. Not thread safe: use it from one thread.</summary>
+    internal sealed class GdiGrabber : IScreenGrabber
     {
         private readonly MirrorDisplay _d;
         private readonly int _w, _h, _stride;
@@ -66,10 +75,12 @@ namespace AirBridge.Input
         private readonly byte[] _bgra;
         private ulong _lastPrint;
         private bool _havePrint;
+        private readonly ScreenCursor _cursor;
         public int Failures { get; private set; }
 
-        public GdiGrabber(MirrorDisplay d, int w, int h)
+        public GdiGrabber(MirrorDisplay d, int w, int h, Action<string>? onCursorShape = null)
         {
+            _cursor = new ScreenCursor(onCursorShape);
             _d = d; _w = w; _h = h; _stride = w * 4;
             _screen = Gdi.GetDC(IntPtr.Zero);
             if (_screen == IntPtr.Zero) throw new InvalidOperationException("no screen device context");
@@ -84,13 +95,14 @@ namespace AirBridge.Input
         }
 
         /// <summary>The picture as NV12, or null when the screen has not changed since the last call (the core re-sends the last picture while idle).</summary>
-        public Nv12Frame? Grab(bool force = false)
+        public Nv12Frame? Grab(bool force, int waitMs = 0)
         {
             // No CAPTUREBLT: Windows hides the real cursor for each such copy, so it blinked while the screen was shown. The
             // desktop is composed, so see-through windows are in the picture without it.
             if (!Gdi.StretchBlt(_mem, 0, 0, _w, _h, _screen, _d.Left, _d.Top, _d.Width, _d.Height, Gdi.SRCCOPY)) { Failures++; return null; }
             Failures = 0;
-            DrawCursor();
+            _cursor.Update();
+            _cursor.Draw(_mem, _d.Left, _d.Top, (double)_w / Math.Max(1, _d.Width), (double)_h / Math.Max(1, _d.Height), _w, _h);
             Gdi.GdiFlush();
             Marshal.Copy(_bits, _bgra, 0, _bgra.Length);
             ulong print = VideoPixels.Fingerprint(_bgra, _stride, _w, _h);
@@ -101,9 +113,28 @@ namespace AirBridge.Input
             return f;
         }
 
-        /// <summary>When set, the pointer is left out of the picture and its shape is reported on every change (§8.7 mirror_cursor).</summary>
-        public Action<string>? OnCursorShape { get; init; }
+        public void Dispose()
+        {
+            if (_mem != IntPtr.Zero && _old != IntPtr.Zero) Gdi.SelectObject(_mem, _old);
+            if (_dib != IntPtr.Zero) Gdi.DeleteObject(_dib);
+            if (_mem != IntPtr.Zero) Gdi.DeleteDC(_mem);
+            if (_screen != IntPtr.Zero) Gdi.ReleaseDC(IntPtr.Zero, _screen);
+        }
+    }
+
+    /// <summary>The real pointer: drawn into the picture, or left out and its shape reported (§8.7 mirror_cursor).</summary>
+    internal sealed class ScreenCursor
+    {
+        private readonly Action<string>? _report;
         private string _shape = "";
+        private Gdi.CURSORINFO _now;
+        private bool _showing;
+
+        /// <summary><paramref name="report"/>: when set, the pointer is left out of the picture and its shape is reported on every change.</summary>
+        public ScreenCursor(Action<string>? report) { _report = report; }
+
+        /// <summary>True when the pointer belongs in the picture.</summary>
+        public bool Drawn => _report == null && _showing;
 
         [DllImport("user32.dll")] private static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr name);
         /// <summary>The system cursors (shared handles), by shape name.</summary>
@@ -120,42 +151,41 @@ namespace AirBridge.Input
             return "arrow";
         }
 
-        private void DrawCursor()
+        /// <summary>Reads the pointer. True when a drawn pointer moved, changed or went away, so the picture is out of date.</summary>
+        public bool Update()
         {
-            var ci = new Gdi.CURSORINFO { cbSize = Marshal.SizeOf<Gdi.CURSORINFO>() };
-            bool showing = Gdi.GetCursorInfo(ref ci) && (ci.flags & Gdi.CURSOR_SHOWING) != 0 && ci.hCursor != IntPtr.Zero;
-            if (OnCursorShape is { } report)
+            var was = _now; bool showed = _showing;
+            _now = new Gdi.CURSORINFO { cbSize = Marshal.SizeOf<Gdi.CURSORINFO>() };
+            _showing = Gdi.GetCursorInfo(ref _now) && (_now.flags & Gdi.CURSOR_SHOWING) != 0 && _now.hCursor != IntPtr.Zero;
+            if (_report != null)
             {
                 // The real cursor changed shape (a window edge, a text field, a link): the viewer shows it on its pointer.
-                string shape = showing ? ShapeOf(ci.hCursor) : "arrow";
-                if (shape != _shape) { _shape = shape; report(shape); }
-                return;
+                string shape = _showing ? ShapeOf(_now.hCursor) : "arrow";
+                if (shape != _shape) { _shape = shape; _report(shape); }
+                return false;
             }
-            if (!showing) return;
+            return _showing != showed || (_showing && (was.hCursor != _now.hCursor || was.ptScreenPos.x != _now.ptScreenPos.x || was.ptScreenPos.y != _now.ptScreenPos.y));
+        }
+
+        /// <summary>Draws the pointer on a picture of w x h whose top left is at (left, top) on the desktop.</summary>
+        public void Draw(IntPtr dc, int left, int top, double sx, double sy, int w, int h)
+        {
+            if (!Drawn) return;
             int hx = 0, hy = 0;
-            if (Gdi.GetIconInfo(ci.hCursor, out var ii))
+            if (Gdi.GetIconInfo(_now.hCursor, out var ii))
             {
                 hx = ii.xHotspot; hy = ii.yHotspot;
                 if (ii.hbmMask != IntPtr.Zero) Gdi.DeleteObject(ii.hbmMask);
                 if (ii.hbmColor != IntPtr.Zero) Gdi.DeleteObject(ii.hbmColor);
             }
-            double sx = (double)_w / Math.Max(1, _d.Width), sy = (double)_h / Math.Max(1, _d.Height);
-            int x = (int)Math.Round((ci.ptScreenPos.x - _d.Left - hx) * sx), y = (int)Math.Round((ci.ptScreenPos.y - _d.Top - hy) * sy);
-            if (x < -64 || y < -64 || x >= _w || y >= _h) return;
-            Gdi.DrawIconEx(_mem, x, y, ci.hCursor, 0, 0, 0, IntPtr.Zero, Gdi.DI_NORMAL);
-        }
-
-        public void Dispose()
-        {
-            if (_mem != IntPtr.Zero && _old != IntPtr.Zero) Gdi.SelectObject(_mem, _old);
-            if (_dib != IntPtr.Zero) Gdi.DeleteObject(_dib);
-            if (_mem != IntPtr.Zero) Gdi.DeleteDC(_mem);
-            if (_screen != IntPtr.Zero) Gdi.ReleaseDC(IntPtr.Zero, _screen);
+            int x = (int)Math.Round((_now.ptScreenPos.x - left - hx) * sx), y = (int)Math.Round((_now.ptScreenPos.y - top - hy) * sy);
+            if (x < -64 || y < -64 || x >= w || y >= h) return;
+            Gdi.DrawIconEx(dc, x, y, _now.hCursor, 0, 0, 0, IntPtr.Zero, Gdi.DI_NORMAL);
         }
     }
 
     /// <summary>Delivers a picture whenever the screen changes, up to <c>fps</c> a second, until disposed.</summary>
-    internal sealed class GdiCapture : IMirrorCapture
+    internal sealed class ScreenCapture : IMirrorCapture
     {
         private readonly MirrorDisplay _d;
         private readonly int _w, _h, _fps;
@@ -166,7 +196,7 @@ namespace AirBridge.Input
 
         private readonly Action<string>? _onCursorShape;
 
-        public GdiCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
+        public ScreenCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
         { _d = d; _w = w; _h = h; _fps = Math.Max(1, fps); _onFrame = onFrame; _onStopped = onStopped; _onCursorShape = onCursorShape; }
 
         public void Start()
@@ -181,17 +211,16 @@ namespace AirBridge.Input
             try
             {
                 DpiBootstrap.EnterThread(); // physical pixels, like the monitor list
-                using var g = new GdiGrabber(_d, _w, _h) { OnCursorShape = _onCursorShape };
+                using var g = Open();
                 var sw = Stopwatch.StartNew();
                 long interval = Stopwatch.Frequency / _fps, next = 0;
                 bool first = true;
                 while (!_stop)
                 {
-                    var f = g.Grab(force: first);
-                    first = false;
-                    if (f != null) _onFrame(f);
+                    var f = g.Grab(force: first, waitMs: Math.Max(1, 1000 / _fps));
+                    if (f != null) { first = false; _onFrame(f); }
                     // Many failures in a row: the screen is not available (locked, secure desktop, monitor gone).
-                    if (g.Failures >= 30) { why = "screen not available"; break; }
+                    if (g.Failures >= _fps) { why = "screen not available"; break; }
                     next += interval;
                     long wait = next - sw.ElapsedTicks;
                     if (wait > 0) Thread.Sleep((int)Math.Max(1, wait * 1000 / Stopwatch.Frequency)); else next = sw.ElapsedTicks;
@@ -199,6 +228,16 @@ namespace AirBridge.Input
             }
             catch (Exception ex) { why = "capture error: " + ex.Message; }
             if (!_stop && why != null) _onStopped(why);
+        }
+
+        private IScreenGrabber Open()
+        {
+            try { return new DxgiGrabber(_d.Id, _w, _h, _onCursorShape); }
+            catch (Exception ex)
+            {
+                AirBridge.Net.Log.Info("mirror: slower capture (" + ex.Message + ")");
+                return new GdiGrabber(_d, _w, _h, _onCursorShape);
+            }
         }
 
         public void Dispose()
@@ -400,7 +439,7 @@ namespace AirBridge.Input
     internal sealed class WindowsMirrorPlatform : IMirrorPlatform
     {
         public MirrorUnavailable? Unavailable => null;
-        public int MaxFps => 30; // CPU capture and conversion: 30 is what it can keep up with
+        public int MaxFps => 60; // capture and encoding take well under 16 ms together; the slower GDI capture gives what it can
 
         public MirrorDisplay PickDisplay()
         {
@@ -408,7 +447,7 @@ namespace AirBridge.Input
             Gdi.GetCursorPos(out var p);
             var m = mons.FirstOrDefault(x => x.Bounds.Contains(p.x, p.y)) ?? mons.FirstOrDefault(x => x.Primary) ?? mons[0];
             var b = m.Bounds;
-            return new MirrorDisplay(b.Left, b.Top, b.Width, b.Height, b.Width, b.Height);
+            return new MirrorDisplay(b.Left, b.Top, b.Width, b.Height, b.Width, b.Height) { Id = m.Device };
         }
 
         public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output)
@@ -420,7 +459,7 @@ namespace AirBridge.Input
         }
 
         public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
-            => new GdiCapture(display, w, h, fps, onFrame, onStopped, onCursorShape);
+            => new ScreenCapture(display, w, h, fps, onFrame, onStopped, onCursorShape);
     }
 
     /// <summary>

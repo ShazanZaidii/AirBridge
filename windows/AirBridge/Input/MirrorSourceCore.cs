@@ -6,7 +6,11 @@ using System.Text.Json.Nodes;
 namespace AirBridge.Input
 {
     /// <summary>A display as the mirror sees it: where it sits on the virtual desktop and its real pixel size.</summary>
-    public readonly record struct MirrorDisplay(int Left, int Top, int Width, int Height, int PixelW, int PixelH);
+    public readonly record struct MirrorDisplay(int Left, int Top, int Width, int Height, int PixelW, int PixelH)
+    {
+        /// <summary>What the system calls it (Windows: \\.\DISPLAY1), the same as long as it stays connected.</summary>
+        public string Id { get; init; } = "";
+    }
 
     /// <summary>One encoded video frame: Annex-B bytes (start-code prefixed NAL units), docs/protocol.md 8.7.</summary>
     public sealed record EncodedFrame(long PtsUs, bool Keyframe, bool HasParameterSets, byte[] AnnexB, double EncodeMs);
@@ -72,6 +76,9 @@ namespace AirBridge.Input
         /// <summary>Frames the sink may leave unacknowledged: one ack window (10 frames) + 2 (8.7).</summary>
         public const int AckWindow = 10;
         public const int MaxUnacked = AckWindow + 2;
+        /// <summary>For a sink that acks every picture (ackEvery 1). More would only wait there: a computer that shows 50 a second
+        /// was sent 60, ran a full window (250 ms) behind, and the quality was cut to the lowest for a link that was fine.</summary>
+        public const int MaxUnackedEach = 4;
         public const int MinBitrate = 600_000;
         public const int MaxFrameBytes = 1_048_576 + 17;
         public const byte KindVideo = 0x03;
@@ -82,6 +89,7 @@ namespace AirBridge.Input
             public required string SinkName;
             public required int Generation;
             public required int Fps;
+            public required int Window;
             public required int MaxBitrate;
             public required int Bitrate;
             public required MirrorDisplay Display;
@@ -179,7 +187,7 @@ namespace AirBridge.Input
             }
             var a = new Active
             {
-                Sink = peer, SinkName = name, Generation = gen, Fps = fps, MaxBitrate = bitrate, Bitrate = bitrate, Display = d,
+                Sink = peer, SinkName = name, Generation = gen, Fps = fps, Window = Num(m, "ackEvery") is double every && every <= 1 ? MaxUnackedEach : MaxUnacked, MaxBitrate = bitrate, Bitrate = bitrate, Display = d,
                 Encoder = enc, LastAck = now, LastRaise = now, StatSince = now,
             };
             _a = a;
@@ -256,7 +264,7 @@ namespace AirBridge.Input
         {
             long pts = (long)(Math.Max(0, nowSec) * 1_000_000);
             if (pts <= a.LastPts) pts = a.LastPts + 1; // strictly increasing (8.7)
-            if (a.Sent.Count >= MaxUnacked)
+            if (a.Sent.Count >= a.Window)
             {
                 // The sink is behind: skip this frame entirely (never encoded, so the reference chain stays intact).
                 a.StatDropped++;
