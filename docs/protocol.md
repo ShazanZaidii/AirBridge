@@ -786,6 +786,11 @@ Rules:
   `grabbing`; anything unknown means `arrow`. The sink sets its own pointer to that shape over the picture, so there is
   exactly one cursor, where the user's input lands, with no video lag. Sinks without the cap (phones) keep the pointer
   drawn into the picture.
+- **Choosing a display.** A source with more than one display adds `"displays":[{"id":"…","name":"DELL U2720Q","w":3840,"h":2160},…]`
+  (left to right, `name` may be empty, sizes in pixels) and `"displayId"` (the one shown) to `mirror_info`. A sink that
+  lets the user choose sends `mirror_start` again with `"displayId":"…"`, and repeats it in every later `mirror_start` (a new
+  window size) so the picture stays on that display. Without it, or when that display is gone, the source shows the one
+  its pointer is on. `id` means something only to the source. Both fields are optional: older peers ignore them.
 - A source needs the OS screen-recording permission; it advertises `mirror_source` only when granted.
 - A source only answers `mirror_start` from a peer whose `hello` listed `mirror_sink`. Every message below is
   optional for peers that don't know it: unknown types are ignored (rule 1), so older sinks and sources keep working.

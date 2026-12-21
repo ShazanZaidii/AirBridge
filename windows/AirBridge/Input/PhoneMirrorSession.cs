@@ -61,6 +61,19 @@ namespace AirBridge.Input
             if (ProActive?.Invoke(Peer) != true) SendStart();
         }
 
+        private string? _wantDisplay;
+
+        /// <summary>Shows another of the computer's displays, and stays on it when the window is resized or started again.</summary>
+        public void ShowDisplay(string id)
+        {
+            lock (_lock)
+            {
+                if (!_active || _state.DisplayId == id) return;
+                _wantDisplay = id;
+            }
+            SendStart();
+        }
+
         public void Start()
         {
             lock (_lock)
@@ -78,13 +91,17 @@ namespace AirBridge.Input
         private void SendStart()
         {
             int w, h;
-            lock (_lock) { w = _wantW; h = _wantH; }
-            PeerBus.Send(Peer, new JsonObject
+            string? display;
+            // Without the display the source picks the one its pointer is on, which another window size must not change.
+            lock (_lock) { w = _wantW; h = _wantH; display = _wantDisplay ?? _state.DisplayId; }
+            var start = new JsonObject
             {
                 ["t"] = "mirror_start",
                 ["codecs"] = new JsonArray("h264", "hevc"),
                 ["maxW"] = w, ["maxH"] = h, ["fps"] = 60, ["bitrate"] = 30_000_000, ["ackEvery"] = MirrorAckPolicy.Every,
-            });
+            };
+            if (display != null) start["displayId"] = display;
+            PeerBus.Send(Peer, start);
         }
 
         public void Stop()

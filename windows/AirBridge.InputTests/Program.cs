@@ -449,6 +449,9 @@ internal static class Program
         Check(s.Control && !s.Typing && s.Locked, "mirror_state flags");
         var cur = PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_cursor\",\"shape\":\"text\"}"));
         Check(cur.CursorShape == "text", "mirror_cursor: the shape is kept");
+        var two = PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_info\",\"w\":100,\"h\":50,\"displayId\":\"b\",\"displays\":[{\"id\":\"a\",\"name\":\"Left\",\"w\":2560,\"h\":1440},{\"id\":\"b\"},{\"name\":\"no id\"},5]}"));
+        Check(two.DisplayId == "b" && two.Displays.Count == 2 && two.Displays[0] == new MirrorDisplayChoice("a", "Left", 2560, 1440), "mirror_info: the displays to choose from");
+        Check(PhoneMirrorReducer.Apply(two, J("{\"t\":\"mirror_info\",\"w\":100,\"h\":50}")).Displays.Count == 0, "mirror_info without displays: nothing to choose");
         Check(PhoneMirrorReducer.Apply(s, J("{\"t\":\"mirror_cursor\"}")).CursorShape == s.CursorShape, "mirror_cursor without a shape: nothing");
         var e = PhoneMirrorReducer.Apply(s, J("{\"t\":\"error\",\"code\":\"mirror_permission\",\"reason\":\"timeout\"}"));
         e = PhoneMirrorReducer.Apply(e, J("{\"t\":\"mirror_stop\",\"reason\":\"timeout\"}"));

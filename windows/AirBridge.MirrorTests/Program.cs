@@ -373,6 +373,26 @@ byte[] Sps = { 0x67, 0x42, 0xC0, 0x1E }, Pps = { 0x68, 0xCE, 0x3C, 0x80 }, Idr =
     }
     Check("a sink that shows 50 a second gets about that, at full quality", waiting.Count <= 4 && p.Encoder!.Bitrates.Count == 0 && p.Encoder.Encoded.Count is > 470 and < 520);
 }
+{ // choosing a display
+    var (core, p, h) = Make();
+    core.Handle("phone", "mirror_start", Start());
+    Check("one display: nothing to choose from is sent", h.Sent.First(s => (string)s.Msg["t"]! == "mirror_info").Msg["displays"] == null);
+    var left = new MirrorDisplay(-2560, 0, 2560, 1440, 2560, 1440) { Id = "L", Name = "Left one" };
+    p.Display = p.Display with { Id = "M" };
+    p.All = new() { left, p.Display };
+    core.Handle("phone", "mirror_start", Start());
+    var info = h.Sent.Last(s => (string)s.Msg["t"]! == "mirror_info").Msg;
+    Check("two displays: both are listed with the one shown", (string)info["displayId"]! == "M" && ((JsonArray)info["displays"]!).Count == 2
+        && (string)info["displays"]![0]!["id"]! == "L" && (string)info["displays"]![0]!["name"]! == "Left one" && (int)info["displays"]![0]!["w"]! == 2560);
+    var ask = Start(); ask["displayId"] = "L"; core.Handle("phone", "mirror_start", ask);
+    info = h.Sent.Last(s => (string)s.Msg["t"]! == "mirror_info").Msg;
+    Check("the display asked for is shown, and the pointer goes there", (string)info["displayId"]! == "L" && core.MirroredDisplay("phone") == left);
+    foreach (JsonNode bad in new JsonNode[] { "gone", 7 })
+    {
+        ask = Start(); ask["displayId"] = bad; core.Handle("phone", "mirror_start", ask);
+        Check($"displayId {bad}: the source chooses", core.MirroredDisplay("phone") == p.Display);
+    }
+}
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
@@ -413,7 +433,9 @@ sealed class FakePlatform : IMirrorPlatform
     public FakeEncoder? Encoder; public IMirrorCapture? Capture;
     public Action<EncodedFrame>? Output; public Action<ICapturedFrame>? OnFrame; public Action<string>? OnStopped;
     public (int W, int H, int Fps, int Bitrate)? EncoderArgs;
-    public MirrorDisplay PickDisplay() => Display;
+    public List<MirrorDisplay> All = new();
+    public MirrorDisplay PickDisplay(string? id) => All.Where(d => d.Id == id).DefaultIfEmpty(Display).First();
+    public IReadOnlyList<MirrorDisplay> Displays() => All;
     public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output)
     {
         if (EncoderFails) return null;

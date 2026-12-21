@@ -70,7 +70,7 @@ namespace AirBridge
         private readonly HashSet<int> _heldHids = new();
         private DispatcherTimer? _hintTimer;
         private readonly Grid _root = new();
-        private Button? _maxButton;
+        private Button? _maxButton, _displayButton;
         /// <summary>The frame before maximising, to go back to; null = not maximised.</summary>
         private Rect? _restore;
         /// <summary>Picture edge to edge: no room for the bar, which floats over the top while the pointer is near it.</summary>
@@ -174,7 +174,12 @@ namespace AirBridge
             Grid.SetColumn(name, 1);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 6, 0) };
             if (PhoneMirrorHub.IsComputer(_peer))
+            {
+                _displayButton = BarButton("\uE7F4", Words.T("Displays"), ShowDisplayMenu);
+                _displayButton.Visibility = Visibility.Collapsed; // until it says it has more than one
+                right.Children.Add(_displayButton);
                 right.Children.Add(BarButton("\uE765", Words.T("Keyboard"), ShowKeyboardMenu));
+            }
             else if (_peer.Platform != "ios") // a computer has its own; these are an Android phone's
             {
                 right.Children.Add(BarButton("", Words.T("Back"), () => SendAction("back")));
@@ -301,6 +306,7 @@ namespace AirBridge
                 double a = (double)s.DisplayW / s.DisplayH;
                 if (Math.Abs(a - _aspect) > 0.002) Reshape(a);
             }
+            if (_displayButton != null) _displayButton.Visibility = s.Displays.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             UpdateCorner();
             bool overlay = true;
             _retry.Visibility = Visibility.Collapsed;
@@ -559,6 +565,26 @@ namespace AirBridge
             var g = new KeyboardGuideWindow(_peer.Name, _peer.Platform) { Owner = this };
             g.Closed += (_, _) => { Activate(); UpdateCapture(); };
             g.Show();
+        }
+
+        /// <summary>The other computer's displays, numbered left to right as they stand there.</summary>
+        private void ShowDisplayMenu()
+        {
+            var menu = new ContextMenu { PlacementTarget = this };
+            int n = 0;
+            foreach (var d in _state.Displays)
+            {
+                string size = d.W > 0 && d.H > 0 ? $"{d.W} × {d.H}" : "";
+                var item = new MenuItem
+                {
+                    // A TextBlock, so an underscore in a monitor's name is not taken for a shortcut key.
+                    Header = new TextBlock { Text = $"{++n}   {(d.Name.Length > 0 ? d.Name : Words.T("Display"))}" },
+                    InputGestureText = size, IsCheckable = true, IsChecked = d.Id == _state.DisplayId,
+                };
+                item.Click += (_, _) => _session.ShowDisplay(d.Id);
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
         }
 
         private void ShowKeyboardMenu()

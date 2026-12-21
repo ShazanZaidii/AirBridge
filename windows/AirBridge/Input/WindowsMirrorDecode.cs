@@ -316,7 +316,7 @@ namespace AirBridge.Input
                 var start = MediaFactory.MFStartup(false);
                 if (start.Failure) return Fail($"Media Foundation did not start (0x{start.Code:X8})");
                 var platform = new WindowsMirrorPlatform();
-                var disp = platform.PickDisplay();
+                var disp = platform.PickDisplay(null);
                 var (w, h) = MirrorSourceCore.Fit(disp.PixelW, disp.PixelH, 640, 360);
                 var frames = new List<EncodedFrame>();
                 using var enc = MfH264Encoder.Create(w, h, 30, 1_000_000, frames.Add, out var err);

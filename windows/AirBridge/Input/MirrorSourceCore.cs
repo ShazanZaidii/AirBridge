@@ -10,6 +10,8 @@ namespace AirBridge.Input
     {
         /// <summary>What the system calls it (Windows: \\.\DISPLAY1), the same as long as it stays connected.</summary>
         public string Id { get; init; } = "";
+        /// <summary>The name people know it by (the monitor's model), or empty.</summary>
+        public string Name { get; init; } = "";
     }
 
     /// <summary>One encoded video frame: Annex-B bytes (start-code prefixed NAL units), docs/protocol.md 8.7.</summary>
@@ -40,8 +42,10 @@ namespace AirBridge.Input
         MirrorUnavailable? Unavailable { get; }
         /// <summary>The most frames per second this platform can capture and encode. A request above it is cut down, and mirror_info says so.</summary>
         int MaxFps { get; }
-        /// <summary>The display to mirror: the one under the cursor, else the primary.</summary>
-        MirrorDisplay PickDisplay();
+        /// <summary>The display to mirror: the one asked for by <paramref name="id"/>, else the one under the cursor, else the primary.</summary>
+        MirrorDisplay PickDisplay(string? id);
+        /// <summary>Every display that can be asked for, left to right.</summary>
+        IReadOnlyList<MirrorDisplay> Displays();
         IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output);
         /// <summary>Starts nothing yet. <paramref name="onFrame"/> gets one reference per picture; <paramref name="onStopped"/> says why capture ended.</summary>
         /// <paramref name="onCursorShape"/>: when set, the pointer is left out of the frames and its shape (§8.7
@@ -172,7 +176,7 @@ namespace AirBridge.Input
             int maxH = Math.Max(160, (int?)Num(m, "maxH") ?? 1080);
             int bitrate = Math.Clamp((int?)Num(m, "bitrate") ?? 8_000_000, MinBitrate, 80_000_000);
 
-            var d = _platform.PickDisplay();
+            var d = _platform.PickDisplay(Str(m, "displayId"));
             int nativeW = Math.Max(2, d.PixelW), nativeH = Math.Max(2, d.PixelH);
             var (w, h) = Fit(nativeW, nativeH, maxW, maxH);
 
@@ -191,7 +195,7 @@ namespace AirBridge.Input
                 Encoder = enc, LastAck = now, LastRaise = now, StatSince = now,
             };
             _a = a;
-            _host.Log($"mirror: start -> {name} {enc.Codec} {w}x{h}@{fps} {bitrate} bps (display {nativeW}x{nativeH})");
+            _host.Log($"mirror: start -> {name} {enc.Codec} {w}x{h}@{fps} {bitrate} bps (display {nativeW}x{nativeH}{(Str(m, "displayId") != null ? ", chosen" : "")})");
 
             try
             {
@@ -202,11 +206,18 @@ namespace AirBridge.Input
                 a.Capture = _platform.CreateCapture(d, w, h, fps, f => OnFrame(f, gen), reason => OnCaptureStopped(reason, gen), onShape);
                 if (a.Capture == null) { StopLocked(true, "capture setup"); return; }
                 // The sink must know the stream before the first frame can reach it, so the info goes out before capture starts.
-                _host.Send(peer, new JsonObject
+                var info = new JsonObject
                 {
                     ["t"] = "mirror_info", ["codec"] = enc.Codec, ["w"] = w, ["h"] = h, ["fps"] = fps,
                     ["display"] = new JsonObject { ["w"] = nativeW, ["h"] = nativeH },
-                });
+                };
+                var all = _platform.Displays();
+                if (all.Count > 1) // something to choose from
+                {
+                    info["displayId"] = d.Id;
+                    info["displays"] = new JsonArray(all.Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["name"] = x.Name, ["w"] = x.PixelW, ["h"] = x.PixelH }).ToArray());
+                }
+                _host.Send(peer, info);
                 a.Capture.Start();
             }
             catch (Exception ex)
@@ -363,6 +374,9 @@ namespace AirBridge.Input
         // ------------------------------------------------------------------ helpers
 
         private static JsonObject Msg(string type) => new() { ["t"] = type };
+
+        private static string? Str(JsonObject o, string key) =>
+            o[key] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String ? v.GetValue<string>() : null;
 
         /// <summary>A JSON number as a double, whatever type it was built or parsed as; null if absent or not a finite number.</summary>
         private static double? Num(JsonObject o, string key)
