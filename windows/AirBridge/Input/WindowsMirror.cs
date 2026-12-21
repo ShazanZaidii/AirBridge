@@ -418,7 +418,7 @@ namespace AirBridge.Input
         }
 
         public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
-            => new GdiCapture(display, w, h, fps, onFrame, onStopped);
+            => new GdiCapture(display, w, h, fps, onFrame, onStopped, onCursorShape);
     }
 
     /// <summary>
