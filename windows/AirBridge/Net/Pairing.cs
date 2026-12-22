@@ -220,6 +220,8 @@ namespace AirBridge.Net
         /// <summary>Set while the user disconnected this host on purpose (§4.1): "self" (our Disconnect) or "peer" (its
         /// <c>bye user</c>). We do not dial it, also after a restart, until the user presses Connect or pairs again.</summary>
         public string? PausedBy { get; set; }
+        /// <summary>The user switched the clipboard off for this device: nothing is sent to it and nothing taken from it.</summary>
+        public bool ClipboardOff { get; set; }
     }
 
     /// <summary>Paired peers in %LOCALAPPDATA%\AirBridge\peers.json; keys protected with DPAPI.</summary>
@@ -271,6 +273,7 @@ namespace AirBridge.Net
                     Addr = addr ?? old?.Addr, Port = port != 0 ? port : old?.Port ?? 0,
                     PairedAt = Protocol.NowMs(),
                     Hw = hw ?? old?.Hw,
+                    ClipboardOff = old?.ClipboardOff ?? false,
                 };
                 SaveLocked();
             }
@@ -314,7 +317,7 @@ namespace AirBridge.Net
 
         private static PeerRecord Clone(PeerRecord p) => new()
         {
-            Id = p.Id, Name = p.Name, Plat = p.Plat, Key = p.Key, Dial = p.Dial, Addr = p.Addr, Port = p.Port, PairedAt = p.PairedAt, Hw = p.Hw, PausedBy = p.PausedBy,
+            Id = p.Id, Name = p.Name, Plat = p.Plat, Key = p.Key, Dial = p.Dial, Addr = p.Addr, Port = p.Port, PairedAt = p.PairedAt, Hw = p.Hw, PausedBy = p.PausedBy, ClipboardOff = p.ClipboardOff,
         };
     }
 }

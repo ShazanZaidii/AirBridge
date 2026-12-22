@@ -463,6 +463,15 @@ namespace AirBridge.Net
             lock (_gate) return _ready.TryGetValue(peerId, out var s) ? s : null;
         }
 
+        /// <summary>This PC and the device share their clipboards (the user can switch it off per device).</summary>
+        public bool ClipboardOn(string? peerId) => peerId != null && Store.Get(peerId)?.ClipboardOff != true;
+
+        public void SetClipboard(string peerId, bool on)
+        {
+            Store.Update(peerId, r => r.ClipboardOff = !on);
+            Log.Info($"clipboard {(on ? "on" : "off")} for {Store.Get(peerId)?.Name}");
+        }
+
         internal Session? ReadySessionFor(string peerId) => ReadySession(peerId);
 
         /// <summary>A link ended or failed: clear any "replaced" pause for this peer and dial it now if we are its client.</summary>

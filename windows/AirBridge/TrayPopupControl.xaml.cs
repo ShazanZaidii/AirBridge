@@ -434,6 +434,9 @@ namespace AirBridge
             if (peer != null && (PhoneMirrorHub.CanMirror(peer) || PhoneMirrorHub.CanShowScreen(peer)))
                 Add(PhoneMirrorHub.IsComputer(peer) ? Words.T("Show Screen") : Words.T("Mirror Screen"), () => { ClosePopup(); PhoneMirrorWindows.Show(peer); });
             if (peer != null) Add(Words.T("Send Files…"), PickFiles);
+            var clip = new MenuItem { Header = Words.T("Sync Clipboard"), IsCheckable = true, IsChecked = App.Peers?.ClipboardOn(p.Id) == true };
+            clip.Click += (_, _) => App.Peers?.SetClipboard(p.Id, clip.IsChecked);
+            menu.Items.Add(clip);
             // Pro mirroring (8.9) for phones: set it up, or turn it on/off and forget it.
             if (peer is { Platform: "android" } || (!p.Connected && Phone.ProMirror.Get(p.Id) != null))
             {

@@ -49,8 +49,7 @@ namespace AirBridge.Net
             msg["text"] = text;
             msg["ts"] = Protocol.NowMs();
             string json = Protocol.Serialize(msg);
-            foreach (var s in _svc.ReadySessions())
-                if (s.PeerCaps.Contains("clip")) s.EnqueueText(json);
+            foreach (var s in Takers("clip")) s.EnqueueText(json);
             Phone.IPhoneLink.HoldClip(json); // an iPhone that is asleep collects it (17)
         }
 
@@ -58,6 +57,7 @@ namespace AirBridge.Net
         /// password manager's, never filtered text). Nothing is sent when there is none.</summary>
         public void Answer(Session to)
         {
+            if (!_svc.ClipboardOn(to.PeerId)) return;
             Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
             {
                 string? text = ClipboardManager.CurrentText();
@@ -74,6 +74,7 @@ namespace AirBridge.Net
         public void OnRemoteClip(Session from, JsonObject o)
         {
             if (Protocol.Str(o, "kind") != "text") return; // image reserved
+            if (!_svc.ClipboardOn(from.PeerId)) return;
             string? text = Protocol.Str(o, "text");
             if (string.IsNullOrEmpty(text) || Encoding.UTF8.GetByteCount(text) > Protocol.MaxClipBytes) return;
 
@@ -132,7 +133,10 @@ namespace AirBridge.Net
             SendMedia(new List<string> { file }, cleanup: () => ClipboardInbox.Discard(file));
         }
 
-        private bool HasMediaPeer() => _svc.ReadySessions().Any(s => s.PeerCaps.Contains("clip_media"));
+        private bool HasMediaPeer() => Takers("clip_media").Count > 0;
+
+        /// <summary>The connected devices that can take it and that this PC shares its clipboard with.</summary>
+        private List<Session> Takers(string cap) => _svc.ReadySessions().Where(s => s.PeerCaps.Contains(cap) && _svc.ClipboardOn(s.PeerId)).ToList();
 
         private bool NewMedia(byte[] key)
         {
@@ -148,7 +152,7 @@ namespace AirBridge.Net
         /// <paramref name="cleanup"/> once the last of those transfers has ended.</summary>
         private void SendMedia(IReadOnlyList<string> files, Action? cleanup)
         {
-            var targets = _svc.ReadySessions().Where(s => s.PeerCaps.Contains("clip_media")).ToList();
+            var targets = Takers("clip_media");
             if (targets.Count == 0) { cleanup?.Invoke(); return; }
             int left = targets.Count;
             foreach (var s in targets)
