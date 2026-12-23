@@ -348,7 +348,9 @@ namespace AirBridge.Phone
                         {
                             int n = await cs.ReadAsync(buf);
                             if (n <= 0 || parser.Failed) break;
-                            foreach (var text in parser.Feed(buf.AsSpan(0, n)))
+                            var texts = parser.Feed(buf.AsSpan(0, n));
+                            if (App.Peers?.ClipboardOn(session.Peer) == false) continue; // switched off for this phone
+                            foreach (var text in texts)
                                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => { try { System.Windows.Clipboard.SetText(text); } catch { } });
                         }
                     }
