@@ -312,6 +312,15 @@
                     <CheckBox Grid.Column="1" x:Name="UpdateSwitch" Style="{StaticResource AB.Switch}" VerticalAlignment="Center"
                               AutomationProperties.Name="{w:T 'Tell me about new versions'}"/>
                 </Grid>
+                <Grid x:Name="UpdateCheckRow" Margin="1,0,0,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Style="{StaticResource AB.Text}" Text="{w:T 'Check for updates'}"/>
+                        <TextBlock x:Name="UpdateCheckStatus" Style="{StaticResource AB.Text.Caption}" TextWrapping="Wrap"/></StackPanel>
+                    <Button Grid.Column="1" x:Name="UpdateCheckButton" Style="{StaticResource AB.Button.Pill}" Margin="12,0,0,0" VerticalAlignment="Center"
+                            AutomationProperties.Name="{w:T 'Check for updates'}">
+                        <TextBlock Style="{StaticResource AB.Text}" Text="{w:T 'Check now'}" FontSize="12"/>
+                    </Button>
+                </Grid>
                 <Button Style="{StaticResource AB.Button.Pill}" Margin="0,0,0,6" Click="OpenNetworkCheck_Click" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="{w:T 'Can\'t find a device? Network check'}">
                     <StackPanel Orientation="Horizontal">

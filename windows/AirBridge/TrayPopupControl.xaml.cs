@@ -67,6 +67,15 @@ namespace AirBridge
                 UiSettings.UpdateCheck = UpdateSwitch.IsChecked == true;
                 if (UiSettings.UpdateCheck) _ = Update.Updater.Look(); else Update.Updater.Later();
             };
+            UpdateCheckRow.Visibility = Update.Updater.Can ? Visibility.Visible : Visibility.Collapsed;
+            UpdateCheckStatus.Text = "AirBridge " + Protocol.AppVersion;
+            UpdateCheckButton.Click += async (_, _) =>
+            {
+                UpdateCheckButton.IsEnabled = false;
+                UpdateCheckStatus.Text = Words.T("Looking…");
+                UpdateCheckStatus.Text = await Update.Updater.Check(); // back on this thread
+                UpdateCheckButton.IsEnabled = true;
+            };
             ShowUpdate();
         }
 

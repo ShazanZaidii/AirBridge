@@ -508,6 +508,10 @@ export component MainWindow inherits Window {
     in property <float> update-part: -1;
     callback update-go();
     callback update-later();
+    /// "Check for updates" in Settings: only an AppImage can update itself, and the line under it says what was found.
+    in property <bool> update-can: false;
+    in property <string> update-status;
+    callback update-check-now();
     in-out property <bool> phone-notifs: true;
     in-out property <bool> phone-calls: true;
     in-out property <bool> iphone-alerts;
@@ -913,6 +917,7 @@ export component MainWindow inherits Window {
                     SettingRow { title: W.t("Desktop widgets"); hint: W.t("Batteries and Screen Time on the desktop, under your windows"); checked <=> root.desktop-widgets; toggled(on) => { root.set-flag("desktop_widgets", on); } }
                     SettingRow { title: W.t("This computer's screen time"); hint: W.t(root.st-hint); checked <=> root.track-screen-time; toggled(on) => { root.set-flag("track_screen_time", on); } }
                     SettingRow { title: W.t("Tell me about new versions"); hint: W.t("Looks when AirBridge starts. Nothing about you is sent"); checked <=> root.update-check; toggled(on) => { root.set-flag("update_check", on); } }
+                    if root.update-can: ActionRow { title: W.t("Check for updates"); hint: root.update-status; action: W.t("Check now"); clicked => { root.update-check-now(); } }
                 }
                 if root.page == "settings" && root.settings-tab == 1: VerticalLayout {
                     SettingRow { title: W.t("Phone notifications"); hint: W.t("Show them on this computer"); checked <=> root.phone-notifs; toggled(on) => { root.set-flag("phone_notifs", on); } }

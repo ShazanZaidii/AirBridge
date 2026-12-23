@@ -13,4 +13,9 @@
     <string name="upd_no_install">Android இதை நிறுவவில்லை. உங்கள் தற்போதைய பதிப்பு தொடர்ந்து இயங்கும்.</string>
     <string name="upd_switch">புதிய பதிப்புகளைத் தெரிவி</string>
     <string name="upd_switch_sub">AirBridge தொடங்கும்போது ஒருமுறை பார்க்கும். உங்களைப் பற்றியோ இந்த ஃபோனைப் பற்றியோ எதுவும் அனுப்பப்படாது.</string>
+    <string name="upd_check">புதுப்பிப்புகளைச் சரிபார்</string>
+    <string name="upd_check_now">இப்போது சரிபார்</string>
+    <string name="upd_latest">AirBridge புதுப்பித்த நிலையில் உள்ளது</string>
+    <string name="upd_no_answer">இணைப்பு இல்லை. சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும்.</string>
+    <string name="upd_looking">தேடுகிறது…</string>
 </resources>

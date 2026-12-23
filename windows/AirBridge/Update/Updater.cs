@@ -34,12 +34,25 @@ namespace AirBridge.Update
         /// <summary>For tests: another place to look. What is there still has to be signed.</summary>
         private static string From => Environment.GetEnvironmentVariable("AIRBRIDGE_UPDATE_URL") is { Length: > 0 } u ? u : Home;
 
+        /// <summary>Not a build from source or the zip: those have nothing to put in place.</summary>
+        public static bool Can => Install.IsInstalled || Environment.GetEnvironmentVariable("AIRBRIDGE_UPDATE_URL") != null;
+
         public static void Start()
         {
             Http.DefaultRequestHeaders.UserAgent.ParseAdd("AirBridge");
             try { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); } catch { } // the one that was just installed
-            if (!Install.IsInstalled && Environment.GetEnvironmentVariable("AIRBRIDGE_UPDATE_URL") == null) return; // a build from source, the zip: nothing to put in place
+            if (!Can) return;
             _daily = new Timer(_ => _ = Look(), null, TimeSpan.FromSeconds(8), TimeSpan.FromHours(24));
+        }
+
+        /// <summary>The newer version in the signed list, or null when this one is the newest. Throws when the list can't be read or isn't ours.</summary>
+        private static async Task<Release?> Find()
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            byte[] list = await Http.GetByteArrayAsync(From + "updates.json", limit.Token).ConfigureAwait(false);
+            string signature = await Http.GetStringAsync(From + "updates.json.sig", limit.Token).ConfigureAwait(false);
+            if (!UpdateList.Genuine(list, signature)) { Log.Warn("update: the list of versions is not signed by AirBridge, ignored"); throw new InvalidDataException(); }
+            return UpdateList.Newer(list, System, Protocol.AppVersion);
         }
 
         /// <summary>Quiet when there is nothing new or no internet.</summary>
@@ -48,16 +61,26 @@ namespace AirBridge.Update
             if (!UiSettings.UpdateCheck || Now.Phase != Phase.None) return;
             try
             {
-                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                byte[] list = await Http.GetByteArrayAsync(From + "updates.json", limit.Token).ConfigureAwait(false);
-                string signature = await Http.GetStringAsync(From + "updates.json.sig", limit.Token).ConfigureAwait(false);
-                if (!UpdateList.Genuine(list, signature)) { Log.Warn("update: the list of versions is not signed by AirBridge, ignored"); return; }
-                if (UpdateList.Newer(list, System, Protocol.AppVersion) is not { } r) return;
+                if (await Find().ConfigureAwait(false) is not { } r) return;
+                if (Now.Phase != Phase.None) return; // "Check for updates" found it meanwhile
                 Log.Info($"update: {r.Version} is there");
                 Set(new(Phase.Ready, r));
                 App.Notify(Words.T("AirBridge {0} is ready", r.Version), Words.T("Open AirBridge to update. It takes a moment."));
             }
             catch (Exception ex) { Log.Info("update: no answer: " + ex.GetType().Name); }
+        }
+
+        /// <summary>"Check for updates" in Settings: looks now, also with the switch off. What it found, for the line under the button.</summary>
+        public static async Task<string> Check()
+        {
+            if (Now is { Phase: Phase.Loading or Phase.Installing, Release: { } busy }) return Words.T("Getting AirBridge {0}", busy.Version);
+            try
+            {
+                if (await Find().ConfigureAwait(false) is not { } r) return Words.T("AirBridge is up to date");
+                if (Now.Phase is Phase.None or Phase.Ready or Phase.Failed) { Log.Info($"update: {r.Version} is there"); Set(new(Phase.Ready, r)); }
+                return Words.T("AirBridge {0} is ready", r.Version);
+            }
+            catch (Exception ex) { Log.Info("update: no answer: " + ex.GetType().Name); return Words.T("No connection. Try again in a moment."); }
         }
 
         /// <summary>Until the next start (or the next day).</summary>

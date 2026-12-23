@@ -13,4 +13,9 @@
     <string name="upd_no_install">Android దాన్ని ఇన్‌స్టాల్ చేయలేదు. మీ ప్రస్తుత వెర్షన్ పని చేస్తుంది.</string>
     <string name="upd_switch">కొత్త వెర్షన్ల గురించి చెప్పు</string>
     <string name="upd_switch_sub">AirBridge మొదలైనప్పుడు ఒకసారి చూస్తుంది. మీ గురించి లేదా ఈ ఫోన్ గురించి ఏదీ పంపదు.</string>
+    <string name="upd_check">అప్‌డేట్‌ల కోసం తనిఖీ చేయండి</string>
+    <string name="upd_check_now">ఇప్పుడే తనిఖీ చేయండి</string>
+    <string name="upd_latest">AirBridge అప్‌డేట్ అయి ఉంది</string>
+    <string name="upd_no_answer">కనెక్షన్ లేదు. కాసేపట్లో మళ్లీ ప్రయత్నించండి.</string>
+    <string name="upd_looking">వెతుకుతోంది…</string>
 </resources>
