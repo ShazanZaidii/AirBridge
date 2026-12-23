@@ -86,6 +86,8 @@ namespace AirBridge.Input
         public const int MinBitrate = 600_000;
         public const int MaxFrameBytes = 1_048_576 + 17;
         public const byte KindVideo = 0x03;
+        /// <summary>Why a capture ended when its display got another size, direction or place: the stream starts again to fit.</summary>
+        public const string DisplayChanged = "display changed";
 
         private sealed class Active
         {
@@ -97,6 +99,7 @@ namespace AirBridge.Input
             public required int MaxBitrate;
             public required int Bitrate;
             public required MirrorDisplay Display;
+            public required JsonObject Request;
             public IMirrorEncoder? Encoder;
             public IMirrorCapture? Capture;
             public ICapturedFrame? LastFrame;
@@ -191,7 +194,7 @@ namespace AirBridge.Input
             }
             var a = new Active
             {
-                Sink = peer, SinkName = name, Generation = gen, Fps = fps, Window = Num(m, "ackEvery") is double every && every <= 1 ? MaxUnackedEach : MaxUnacked, MaxBitrate = bitrate, Bitrate = bitrate, Display = d,
+                Sink = peer, SinkName = name, Generation = gen, Fps = fps, Window = Num(m, "ackEvery") is double every && every <= 1 ? MaxUnackedEach : MaxUnacked, MaxBitrate = bitrate, Bitrate = bitrate, Display = d, Request = m,
                 Encoder = enc, LastAck = now, LastRaise = now, StatSince = now,
             };
             _a = a;
@@ -249,7 +252,15 @@ namespace AirBridge.Input
 
         private void OnCaptureStopped(string reason, int gen)
         {
-            lock (_gate) { if (_a?.Generation == gen) StopLocked(true, reason); }
+            lock (_gate)
+            {
+                if (_a is not { } a || a.Generation != gen) return;
+                bool again = reason == DisplayChanged;
+                StopLocked(!again, reason);
+                if (!again) return;
+                a.Request["displayId"] = a.Display.Id; // also when the sink left the choice to us
+                Start(a.Sink, a.Request); // the sink gets a new mirror_info, as after a mirror_start
+            }
         }
 
         // ------------------------------------------------------------------ capture -> encode

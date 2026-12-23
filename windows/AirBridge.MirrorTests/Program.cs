@@ -236,6 +236,19 @@ Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += a
     p.OnStopped!("display lost");
     Check("capture ending stops the stream and tells the sink", core.CurrentSink == null && h.Types("phone").Last() == "mirror_stop");
 }
+{ // the display is turned or gets another resolution: the stream goes on with the new size
+    var (core, p, h) = Started();
+    var enc = p.Encoder!; var old = p.OnStopped!; int infos = h.Types("phone").Count(t => t == "mirror_info");
+    p.Display = new(0, 0, 1080, 1920, 1080, 1920);
+    old(MirrorSourceCore.DisplayChanged);
+    var info = h.Sent.Last(s => (string)s.Msg["t"]! == "mirror_info").Msg;
+    Check("display changed: a new stream with the new shape", core.CurrentSink == "phone" && enc.Disposed && p.Encoder != enc && h.Types("phone").Count(t => t == "mirror_info") == infos + 1
+        && (int)info["display"]!["w"]! == 1080 && (int)info["display"]!["h"]! == 1920 && (int)info["h"]! > (int)info["w"]!);
+    Check("display changed: the sink is not told to stop, and its pointer uses the new display", !h.Types("phone").Contains("mirror_stop") && core.MirroredDisplay("phone") == p.Display);
+    Check("display changed: the same display is asked for again", p.Asked == p.Display.Id);
+    old(MirrorSourceCore.DisplayChanged);
+    Check("display changed: a late word from the old capture does nothing", h.Types("phone").Count(t => t == "mirror_info") == infos + 1);
+}
 { // reference counting: nothing leaks
     var (core, p, h) = Started();
     var a = Deliver(p, h); var b = Deliver(p, h); var c = Deliver(p, h);
@@ -434,7 +447,8 @@ sealed class FakePlatform : IMirrorPlatform
     public Action<EncodedFrame>? Output; public Action<ICapturedFrame>? OnFrame; public Action<string>? OnStopped;
     public (int W, int H, int Fps, int Bitrate)? EncoderArgs;
     public List<MirrorDisplay> All = new();
-    public MirrorDisplay PickDisplay(string? id) => All.Where(d => d.Id == id).DefaultIfEmpty(Display).First();
+    public string? Asked;
+    public MirrorDisplay PickDisplay(string? id) { Asked = id; return All.Where(d => d.Id == id).DefaultIfEmpty(Display).First(); }
     public IReadOnlyList<MirrorDisplay> Displays() => All;
     public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output)
     {

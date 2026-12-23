@@ -208,25 +208,43 @@ namespace AirBridge.Input
         private void Run()
         {
             string? why = null;
+            IScreenGrabber? g = null;
             try
             {
                 DpiBootstrap.EnterThread(); // physical pixels, like the monitor list
-                using var g = Open();
+                g = Open();
                 var sw = Stopwatch.StartNew();
-                long interval = Stopwatch.Frequency / _fps, next = 0;
-                bool first = true;
+                long interval = Stopwatch.Frequency / _fps, next = 0, look = 0;
+                int gone = 0;
+                bool first = true, again = false;
                 while (!_stop)
                 {
                     var f = g.Grab(force: first, waitMs: Math.Max(1, 1000 / _fps));
-                    if (f != null) { first = false; _onFrame(f); }
-                    // Many failures in a row: the screen is not available (locked, secure desktop, monitor gone).
-                    if (g.Failures >= _fps) { why = "screen not available"; break; }
+                    if (f != null) { first = again = false; _onFrame(f); }
+                    if (sw.ElapsedTicks >= look)
+                    {
+                        // Turned, another resolution or moved: the size of the stream and the pointer's place on it are wrong now.
+                        look = sw.ElapsedTicks + Stopwatch.Frequency / 2;
+                        var now = WindowsMirrorPlatform.Find(_d.Id);
+                        if (now is { } d && d != _d) { why = MirrorSourceCore.DisplayChanged; break; }
+                        gone = now == null ? gone + 1 : 0; // a mode change takes it away for a moment
+                        if (gone > 4) { why = "display gone"; break; }
+                    }
+                    if (g.Failures >= _fps && gone == 0)
+                    {
+                        // Many failures in a row: the graphics driver was reset, or the screen is not available (locked, secure desktop).
+                        if (again) { why = "screen not available"; break; }
+                        again = first = true;
+                        g.Dispose(); g = null;
+                        g = Open();
+                    }
                     next += interval;
                     long wait = next - sw.ElapsedTicks;
                     if (wait > 0) Thread.Sleep((int)Math.Max(1, wait * 1000 / Stopwatch.Frequency)); else next = sw.ElapsedTicks;
                 }
             }
             catch (Exception ex) { why = "capture error: " + ex.Message; }
+            finally { g?.Dispose(); }
             if (!_stop && why != null) _onStopped(why);
         }
 
@@ -455,6 +473,9 @@ namespace AirBridge.Input
             return Monitors.Enumerate().OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top)
                 .Select(m => Of(m) with { Name = names.GetValueOrDefault(m.Device, "") }).ToList();
         }
+
+        /// <summary>The display as it is now, or null when it isn't connected.</summary>
+        public static MirrorDisplay? Find(string id) => Monitors.Enumerate().FirstOrDefault(x => x.Device == id) is { } m ? Of(m) : null;
 
         private static MirrorDisplay Of(MonitorInfo m)
         {

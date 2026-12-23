@@ -380,6 +380,13 @@ internal static class Program
         public List<string?> Types() { lock (Sent) return Sent.Select(m => (string?)m["t"]?.ToString()).ToList(); }
     }
 
+    private sealed class FakeDecoder : IMirrorVideoDecoder
+    {
+        public bool Decode(ReadOnlySpan<byte> annexB, ulong ptsUs, bool keyframe) => true;
+        public event Action<int, int, int, byte[]>? FrameReady { add { } remove { } }
+        public void Dispose() { }
+    }
+
     // §8.7 phone as source, PC as sink: message handling, frame header, acks, geometry.
     /// <summary>Feeds (seconds, outward px) and returns the time it crossed, or null.</summary>
     private static double? EdgeRun(IEnumerable<(double t, double v)> events, double threshold = 100, double scale = 1)
@@ -497,6 +504,27 @@ internal static class Program
         Check(fake.Types().FirstOrDefault() == "mirror_start", "session sends mirror_start");
         session.Handle(J("{\"t\":\"mirror_info\",\"codec\":\"h264\",\"w\":864,\"h\":1920}"));
         Check(session.State.Phase == PhoneMirrorPhase.Stopped && fake.Types().LastOrDefault() == "mirror_stop", "no decoder: stopped + mirror_stop");
+
+        // Choosing a display: what was asked for last counts, also while the first answer is on its way.
+        MirrorDecoders.Fake = () => new FakeDecoder();
+        System.Text.Json.Nodes.JsonObject Shows(string id, params string[] all) => J("{\"t\":\"mirror_info\",\"codec\":\"h264\",\"w\":100,\"h\":50,\"displayId\":\"" + id
+            + "\",\"displays\":[" + string.Join(",", all.Select(d => "{\"id\":\"" + d + "\",\"name\":\"\",\"w\":100,\"h\":50}")) + "]}");
+        string? Asked() { lock (fake.Sent) return (string?)fake.Sent.Last(m => (string?)m["t"] == "mirror_start")["displayId"]; }
+        int Starts() => fake.Types().Count(t => t == "mirror_start");
+        session = new PhoneMirrorSession("pc");
+        session.Start();
+        session.Handle(Shows("a", "a", "b"));
+        session.ShowDisplay("b");
+        int starts = Starts();
+        session.ShowDisplay("b");
+        Check(Starts() == starts, "a display already asked for is not asked for twice");
+        session.ShowDisplay("a");
+        Check(Asked() == "a" && Starts() == starts + 1, "back to the first display before the second one came");
+        session.ShowDisplay("b");
+        session.Handle(Shows("a", "a")); // b was unplugged
+        session.Want(800, 600);
+        Check(Asked() == "a", "a display that is gone is not asked for again");
+        MirrorDecoders.Fake = null;
         AirBridge.PeerBus.Transport = null;
     }
     private static string Seq(KeyChords m, params (int hid, bool down)[] steps) =>

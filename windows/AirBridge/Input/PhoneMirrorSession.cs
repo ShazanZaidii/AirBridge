@@ -68,7 +68,7 @@ namespace AirBridge.Input
         {
             lock (_lock)
             {
-                if (!_active || _state.DisplayId == id) return;
+                if (!_active || (_wantDisplay ?? _state.DisplayId) == id) return; // shown, or on its way
                 _wantDisplay = id;
             }
             SendStart();
@@ -138,6 +138,7 @@ namespace AirBridge.Input
                 if (t == "mirror_stop") { _active = false; DisposeDecoder(); }
                 if (t == "mirror_info" && next.Phase == PhoneMirrorPhase.Streaming)
                 {
+                    if (next.Displays.All(d => d.Id != _wantDisplay)) _wantDisplay = null; // unplugged: the source chose another
                     if (_decoder == null || next.Codec != _state.Codec)
                     {
                         DisposeDecoder();
