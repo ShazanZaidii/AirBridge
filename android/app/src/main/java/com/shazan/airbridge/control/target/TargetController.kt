@@ -382,6 +382,8 @@ class TargetController(internal val service: AccessibilityService) {
     }
 
     private fun checkLeaseExpiry() {
+        // A button held still sends nothing: that is a hold (a chess piece picked up), not a controller gone quiet.
+        if (btnDown) { main.removeCallbacks(leaseExpiry); main.postDelayed(leaseExpiry, 500); return }
         val released = lease.expire(SystemClock.uptimeMillis())
         if (released != null) {
             releaseAll() // implicit lease expired: release the holder's keys/buttons
@@ -653,7 +655,20 @@ class TargetController(internal val service: AccessibilityService) {
 
     private fun startDrag() {
         main.removeCallbacks(holdStart)
-        drag = DragStroke(clampX(downX), clampY(downY)).also { it.begin(); it.moveTo(x, y) }
+        regrabs = 0
+        drag = newDrag(clampX(downX), clampY(downY)).also { it.begin(); it.moveTo(x, y) }
+    }
+
+    // Android cancels an injected finger when something new opens under it (a slider's value label, a chess piece lifted
+    // into its own layer); a real finger carries on. Held, it goes down again where it is and goes on, a few times a press.
+    private var regrabs = 0
+
+    private fun newDrag(fx: Float, fy: Float): DragStroke = DragStroke(fx, fy) { cx, cy ->
+        main.post {
+            if (!btnDown || regrabs >= 3) return@post
+            regrabs++
+            drag = newDrag(cx, cy).also { it.begin(); it.moveTo(x, y) }
+        }
     }
 
     private fun click(peerId: String, b: Int, n: Int) {
@@ -671,21 +686,6 @@ class TargetController(internal val service: AccessibilityService) {
         }
     }
 
-    private fun scroll(peerId: String, dx: Float, dy: Float, px: Boolean, phase: String) {
-        touch(peerId)
-        if (btnDown) return
-        // Positive dy = content moves up = finger moves up (§8.2); dx by analogy. A mirror window has already worked out how
-        // far the picture under the fingers is (§8.7); through the cursor a point on the other device is about a dp here.
-        val mirrored = controllerId == null && com.shazan.airbridge.mirror.PhoneMirror.isStreamingTo(peerId)
-        val k = if (!px) 32f * density else if (mirrored) GAIN else SCROLL_GAIN * density
-        finger.feed(-dx * k, -dy * k, x, y, when {
-            !px -> ScrollFinger.Phase.NOTCH
-            phase == "move" -> ScrollFinger.Phase.MOVE
-            phase == "end" -> ScrollFinger.Phase.END
-            phase == "glide" -> ScrollFinger.Phase.GLIDE
-            else -> ScrollFinger.Phase.UNKNOWN
-        })
-    }
     // A two-finger swipe down that starts with the cursor at the very top: the notification shade (the scroll finger keeps
     // clear of that strip, so it never opened it).
     private var shadePull = false
@@ -715,6 +715,22 @@ class TargetController(internal val service: AccessibilityService) {
         return true
     }
 
+    private fun scroll(peerId: String, dx: Float, dy: Float, px: Boolean, phase: String) {
+        touch(peerId)
+        if (btnDown) return
+        // Positive dy = content moves up = finger moves up (§8.2); dx by analogy. A mirror window has already worked out how
+        // far the picture under the fingers is (§8.7); through the cursor a point on the other device is about a dp here.
+        val mirrored = controllerId == null && com.shazan.airbridge.mirror.PhoneMirror.isStreamingTo(peerId)
+        val k = if (!px) 32f * density else if (mirrored) GAIN else SCROLL_GAIN * density
+        if (pullsShade(-dy * k, px, phase)) return
+        finger.feed(-dx * k, -dy * k, x, y, when {
+            !px -> ScrollFinger.Phase.NOTCH
+            phase == "move" -> ScrollFinger.Phase.MOVE
+            phase == "end" -> ScrollFinger.Phase.END
+            phase == "glide" -> ScrollFinger.Phase.GLIDE
+            else -> ScrollFinger.Phase.UNKNOWN
+        })
+    }
 
     /** Two fingers on the other device are one finger here: [ScrollFinger]. */
     private val finger = ScrollFinger(object : ScrollFinger.Pad {
@@ -722,7 +738,6 @@ class TargetController(internal val service: AccessibilityService) {
         override val width get() = screenW
         override val height get() = screenH
         override val density get() = this@TargetController.density
-        if (pullsShade(-dy * k, px, phase)) return
         override val slop = android.view.ViewConfiguration.get(service).scaledTouchSlop.toFloat()
         override fun now() = SystemClock.uptimeMillis()
         override fun later(ms: Long, run: () -> Unit) { main.postDelayed(run, ms) }
@@ -808,7 +823,7 @@ class TargetController(internal val service: AccessibilityService) {
      * A real-time finger: one open stroke continued segment by segment (`willContinue`), each new
      * segment dispatched only after the previous completes so continuations never cancel each other.
      */
-    private inner class DragStroke(private var lastX: Float, private var lastY: Float) {
+    private inner class DragStroke(private var lastX: Float, private var lastY: Float, private val onCancel: (Float, Float) -> Unit = { _, _ -> }) {
         private var stroke: GestureDescription.StrokeDescription? = null
         private var wantX = lastX
         private var wantY = lastY
@@ -819,7 +834,7 @@ class TargetController(internal val service: AccessibilityService) {
 
         fun begin() {
             val sx = lastX
-            lastX = if (sx > 1f) sx - 0.1f else sx + 0.1f
+            lastX = if (sx > 1f) sx - 1f else sx + 1f
             send(GestureDescription.StrokeDescription(Path().apply { moveTo(sx, lastY); lineTo(lastX, lastY) }, 0, SEGMENT_MS, true))
         }
 
@@ -829,10 +844,11 @@ class TargetController(internal val service: AccessibilityService) {
 
         private fun pump() {
             val prev = stroke ?: return
-            if (dead || lifted || queued >= 2) return
-            if (!ending && wantX == lastX && wantY == lastY) return
+            if (dead || lifted || queued >= 1) return
+            // Held still, the finger stays down: Android drops a continued stroke that isn't continued, so a press held on a
+            // chess piece and then moved was lost entirely. A sub-pixel nudge keeps it down (and a long press still counts).
             var tx = wantX; var ty = wantY
-            if (tx == lastX && ty == lastY) tx = if (lastX > 1f) lastX - 0.1f else lastX + 0.1f
+            if (tx == lastX && ty == lastY) tx = if (lastX > 1f) lastX - 1f else lastX + 1f
             val path = Path().apply { moveTo(lastX, lastY); lineTo(tx, ty) }
             lastX = tx; lastY = ty
             val s = try { prev.continueStroke(path, 0, SEGMENT_MS, !ending) } catch (t: Throwable) { dead = true; return }
@@ -848,9 +864,16 @@ class TargetController(internal val service: AccessibilityService) {
                     queued--
                     if (!s.willContinue()) dead = true else pump()
                 }
-                override fun onCancelled(g: GestureDescription?) { queued--; dead = true }
+                override fun onCancelled(g: GestureDescription?) {
+                    queued--
+                    if (dead) return
+                    dead = true
+                    if (!ending) onCancel(lastX, lastY)
+                }
             })
             if (!ok) { queued--; dead = true }
         }
     }
 }
+
+
