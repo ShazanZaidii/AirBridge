@@ -40,18 +40,36 @@ object Identity {
     }
 
     /**
-     * A fingerprint of this physical phone that survives uninstalling and reinstalling AirBridge (a hash of Android's
-     * per-device, per-signing-key id, never the id itself). [id] is new on every install, so a computer that remembers
-     * only [id] ends up with one stale entry per reinstall; with this it can tell "same phone, new install" from "a
-     * different phone with the same name" and replace the old entry. Null where Android gives no usable id.
+     * A fingerprint of this physical phone that survives uninstalling and reinstalling AirBridge, never the id it is made
+     * from. [id] is new on every install, so a computer that remembers only [id] ends up with one stale entry per
+     * reinstall; with this it can tell "same phone, new install" from "a different phone with the same name" and replace
+     * the old entry. Made from the Widevine device id, which Android keeps per app name, not per signing key: a debug, a
+     * GitHub and a store build of AirBridge on one phone are one phone. [ANDROID_ID] (before) changed with the signing
+     * key, so every build signed differently looked like a new phone. Null where neither is there.
      */
-    val hw: String? by lazy {
-        try {
-            val raw = Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID)
-            if (raw.isNullOrBlank() || raw == "9774d56d682e549c") null
-            else java.security.MessageDigest.getInstance("SHA-256").digest("airbridge-hw|$raw".toByteArray())
-                .joinToString("") { "%02x".format(it) }.take(32)
-        } catch (_: Exception) { null }
+    val hw: String? by lazy { widevineHw() ?: androidIdHw() }
+
+    /** Older fingerprints of this phone, sent with [hw] so entries saved with them are still found and replaced. */
+    val hwAlso: List<String> by lazy { listOfNotNull(androidIdHw()).filter { it != hw } }
+
+    private fun hash(tag: String, raw: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest("airbridge-hw|".toByteArray() + tag.toByteArray() + raw)
+            .joinToString("") { "%02x".format(it) }.take(32)
+
+    private fun androidIdHw(): String? = try {
+        val raw = Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID)
+        if (raw.isNullOrBlank() || raw == "9774d56d682e549c") null else hash("", raw.toByteArray())
+    } catch (_: Exception) { null }
+
+    private fun widevineHw(): String? {
+        var drm: android.media.MediaDrm? = null
+        return try {
+            drm = android.media.MediaDrm(UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)) // edef8ba9-79d6-4ace-a3c8-27dcd51d21ed
+            val raw = drm.getPropertyByteArray(android.media.MediaDrm.PROPERTY_DEVICE_UNIQUE_ID)
+            if (raw.isEmpty()) null else hash("wv|", raw)
+        } catch (_: Throwable) { null } finally {
+            try { if (Build.VERSION.SDK_INT >= 28) drm?.close() else @Suppress("DEPRECATION") drm?.release() } catch (_: Throwable) {}
+        }
     }
 
     val customName: String? get() = prefs.getString("name", null)?.takeIf { it.isNotBlank() }

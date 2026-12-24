@@ -138,7 +138,7 @@ object Protocol {
 
     fun hello(
         id: String, name: String, nonce: ByteArray, pk: ByteArray, screenW: Int, screenH: Int, paired: Boolean?,
-        caps: List<String> = caps(), hw: String? = null,
+        caps: List<String> = caps(), hw: String? = null, hwAlso: List<String> = emptyList(),
     ): JSONObject = msg("hello")
         .put("v", VERSION)
         .put("id", id)
@@ -152,6 +152,7 @@ object Protocol {
             if (screenW > 0 && screenH > 0) put("screen", JSONObject().put("w", screenW).put("h", screenH))
             if (paired != null) put("paired", paired)
             if (!hw.isNullOrBlank()) put("hw", hw)
+            if (hwAlso.isNotEmpty()) put("hw_also", JSONArray(hwAlso.take(4)))
             form?.let { put("form", it) }
         }
 

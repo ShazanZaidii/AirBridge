@@ -27,4 +27,10 @@ class StaleDevicesTest {
         val paired = listOf(peer("other-install", hw = "H"), peer("new", hw = "H"))
         assertEquals(emptyList<String>(), StaleDevices.superseded("new", "H", paired, setOf("other-install")))
     }
+
+    @Test fun anEntrySavedUnderTheDevicesOlderFingerprintIsAnEarlierInstallToo() {
+        // A phone that moved to a new fingerprint (and an entry left from a build signed with another key) still matches.
+        val paired = listOf(peer("old", "Shazan's Mobile", hw = "OLD"), peer("other", hw = "X"), peer("new", hw = "NEW"))
+        assertEquals(listOf("old"), StaleDevices.superseded("new", "NEW", paired, emptySet(), also = listOf("OLD")))
+    }
 }

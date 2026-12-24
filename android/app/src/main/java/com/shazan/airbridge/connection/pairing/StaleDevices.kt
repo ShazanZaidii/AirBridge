@@ -11,7 +11,9 @@ object StaleDevices {
      * fingerprint [hw], under an older install. Entries that are connected right now are never touched (two installs
      * of the app can legitimately run on one device at once), and neither is anything without a fingerprint.
      */
-    fun superseded(currentId: String, hw: String?, paired: List<PairedPeer>, connected: Set<String>): List<String> =
-        if (hw.isNullOrBlank()) emptyList()
-        else paired.filter { it.id != currentId && it.hw == hw && it.id !in connected }.map { it.id }
+    fun superseded(currentId: String, hw: String?, paired: List<PairedPeer>, connected: Set<String>, also: List<String> = emptyList()): List<String> {
+        val mine = (listOfNotNull(hw) + also).filter { it.isNotBlank() }.toSet()
+        if (mine.isEmpty()) return emptyList()
+        return paired.filter { it.id != currentId && it.hw != null && it.hw in mine && it.id !in connected }.map { it.id }
+    }
 }

@@ -111,6 +111,8 @@ class Session(
     @Volatile var peerForm: String = ""; private set
     /** The peer's hardware fingerprint (`hello.hw`), if it sent one: the same physical device across reinstalls. */
     @Volatile var peerHw: String? = null; private set
+    /** Older fingerprints of the same device (`hello.hw_also`): entries saved with them are earlier installs too. */
+    @Volatile var peerHwAlso: List<String> = emptyList(); private set
     @Volatile var peerCaps: Set<String> = emptySet(); private set
     @Volatile var peerScreenW = 0; private set
     @Volatile var peerScreenH = 0; private set
@@ -178,7 +180,7 @@ class Session(
         val (w, h) = Identity.screenSize()
         val caps = Protocol.caps()
         advertisedDynamic = caps.filterTo(HashSet()) { it in Protocol.DYNAMIC_CAPS }
-        sendHandshake(Protocol.hello(Identity.id, Identity.name, myNonce, eph.publicRaw, w, h, paired, caps, Identity.hw))
+        sendHandshake(Protocol.hello(Identity.id, Identity.name, myNonce, eph.publicRaw, w, h, paired, caps, Identity.hw, Identity.hwAlso))
     }
 
     // ---- receiving ----
@@ -302,6 +304,7 @@ class Session(
         peerPlat = m.str("plat") ?: ""
         peerForm = m.str("form")?.take(16) ?: ""
         peerHw = m.str("hw")?.take(64)?.takeIf { it.isNotBlank() }
+        peerHwAlso = m.optJSONArray("hw_also")?.let { a -> (0 until minOf(a.length(), 4)).mapNotNull { a.optString(it).take(64).takeIf { h -> h.isNotBlank() } } } ?: emptyList()
         peerCaps = m.optJSONArray("caps")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
         m.optJSONObject("screen")?.let { peerScreenW = it.optInt("w"); peerScreenH = it.optInt("h") }
 

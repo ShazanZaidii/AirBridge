@@ -149,12 +149,18 @@ Client                                   Host
   `form`, or a value of it, ignore it. Also sent as the mDNS TXT key `form` (§2.3), so discovery lists can show it.
 
 - `hw` (optional) - a fingerprint of the physical device that survives reinstalling the app: a hash of the hardware id
-  (Android: the per-device `ANDROID_ID`; Mac: the platform UUID; Windows: the machine GUID), never the id itself. `id` is new
+  (Android: the Widevine device id, which Android keeps per app name and not per signing key, so debug, GitHub and store
+  builds on one phone are one phone; else `ANDROID_ID`. Mac: the platform UUID; Windows: the machine GUID; Linux: the
+  machine id; iPhone: a random secret kept in the Keychain), never the id itself. `id` is new
   on every install, so a device that remembers peers by `id` alone keeps one dead entry per reinstall. A peer that stores
   `hw` with a pairing can recognise "the same device under a new `id`" (same `hw`, different `id`) and replace the old
   entry; two devices that merely share a name have different `hw` values and are both kept. Never replace an entry that is
   connected, and never match without an `hw`: entries paired before `hw` existed are offered to the user for removal, not
   removed.
+
+- `hw_also` (optional) - up to 4 older fingerprints of the same device (Android: the `ANDROID_ID` hash it sent before).
+  An entry stored with any of them is an earlier install too, and is replaced like one with `hw`. The stored fingerprint
+  of the entry that just connected becomes `hw`.
 
 - `v` must be `2`. Otherwise reply `{"t":"auth_fail","reason":"version"}` and close.
 - `caps` (capabilities) - subset of:
