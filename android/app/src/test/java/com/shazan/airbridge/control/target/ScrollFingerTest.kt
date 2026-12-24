@@ -64,6 +64,23 @@ class ScrollFingerTest {
         assertTrue("glides at ${s.strokes[0].exit}", s.strokes[0].exit > 1f)
     }
 
+    @Test fun aQuickSwipeThatSlowsAsTheFingersLiftStillFlicks() {
+        // #33: next photo, next home screen page. Fast, then slowing as the fingers come off the trackpad.
+        moves(12, 0f, dx = -20f); moves(4, 0f, dx = -3f); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
+        assertEquals(1, s.strokes.size)
+        assertTrue("lifted at ${s.strokes[0].exit} px/ms", s.strokes[0].exit > 1.5f)
+    }
+
+    @Test fun aSlowCarefulSwipeDoesNotFlick() {
+        moves(30, 0f, dx = -2f); moves(4, 0f, dx = -0.6f); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
+        assertTrue("exit ${s.strokes[0].exit}", s.strokes[0].exit < 0.4f)
+    }
+
+    @Test fun aQuickSwipeThatRestsBeforeLiftingDoesNotFlick() {
+        moves(12, 0f, dx = -20f); s.run(150); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
+        assertTrue("exit ${s.strokes[0].exit}", s.strokes[0].exit < 0.2f)
+    }
+
     @Test fun restingBeforeLiftingDoesNotGlide() {
         moves(30, -12f); s.run(400)
         assertTrue("the finger stays while the hand rests", f.down)

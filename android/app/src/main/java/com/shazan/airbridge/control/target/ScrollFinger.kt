@@ -57,13 +57,14 @@ internal class ScrollFinger(private val pad: Pad) {
     fun feed(dx: Float, dy: Float, cx: Float, cy: Float, phase: Phase) {
         when (phase) {
             Phase.GLIDE -> return // Android glides by itself after a lift
-            Phase.END -> { if (state == State.DOWN) lift(fling = true) else { pendX = 0f; pendY = 0f }; return }
+            Phase.END -> { if (state == State.DOWN) { flickIfMeant(); lift(fling = true) } else { pendX = 0f; pendY = 0f }; return }
             else -> {}
         }
         if (dx == 0f && dy == 0f) return
         atX = cx; atY = cy
         known = phase == Phase.MOVE
         notch = phase == Phase.NOTCH
+        note(dx, dy)
         pendX += dx; pendY += dy
         fedAt = pad.now()
         watchIdle()
@@ -93,6 +94,7 @@ internal class ScrollFinger(private val pad: Pad) {
     // ---------------------------------------------------------------- the finger
 
     private fun put() {
+        downAt = pad.now(); peak = 0f; peakX = 0f; peakY = 0f; flick = false
         val ax = abs(pendX); val ay = abs(pendY)
         axis = if (ay >= ax * 1.5f) Axis.Y else if (ax >= ay * 1.5f) Axis.X else Axis.BOTH
         val mx = if (axis == Axis.Y) 0f else pendX
@@ -135,7 +137,8 @@ internal class ScrollFinger(private val pad: Pad) {
                 // The rest of the way first: apps don't scroll by the touch that lifts.
                 val mx = pendX; val my = pendY
                 pendX = 0f; pendY = 0f
-                piece(x + mx, y + my, PIECE_MS, first = false, last = false)
+                piece(x + mx, y + my, if (flick) FLICK_MS else PIECE_MS, first = false, last = false)
+                flick = false
                 return
             }
             ending = false
@@ -163,6 +166,48 @@ internal class ScrollFinger(private val pad: Pad) {
     }
 
     private fun ease(v: Float) = if (abs(v) < 4f) v else v * 0.4f
+
+    // #33, swipes that mean the next page: a quick swipe slows as the fingers come off the trackpad, so the finger here
+    // lifted slowly, read as a drag that didn't go far enough, and the photo, home screen page or video snapped back. A
+    // real flick lifts at speed: a short, fast swipe still moving when the fingers lift ends at its top speed. Slow
+    // scrolls, rests and long scrolls lift as they are.
+    private var downAt = 0L
+    private var lastMoveAt = 0L
+    private val recent = ArrayDeque<Triple<Long, Float, Float>>()
+    private var peak = 0f; private var peakX = 0f; private var peakY = 0f
+    private var flick = false
+
+    /** Speed over the last [WINDOW_MS], px/ms, and its direction. */
+    private fun note(dx: Float, dy: Float) {
+        if (notch || !known) return
+        val t = pad.now()
+        lastMoveAt = t
+        recent.addLast(Triple(t, dx, dy))
+        while (recent.isNotEmpty() && t - recent.first().first > WINDOW_MS) recent.removeFirst()
+        val (vx, vy) = speedNow(t)
+        val v = hypot(vx, vy)
+        if (state == State.DOWN && v > peak) { peak = v; peakX = vx; peakY = vy }
+    }
+
+    private fun speedNow(t: Long): Pair<Float, Float> {
+        val inWindow = recent.filter { t - it.first <= WINDOW_MS }
+        if (inWindow.size < 2) return 0f to 0f
+        val span = (t - inWindow.first().first).coerceAtLeast(8L).toFloat()
+        return inWindow.sumOf { it.second.toDouble() }.toFloat() / span to inWindow.sumOf { it.third.toDouble() }.toFloat() / span
+    }
+
+    private fun flickIfMeant() {
+        if (notch || !known) return
+        val t = pad.now()
+        val (vx, vy) = speedNow(t)
+        val still = t - lastMoveAt > WINDOW_MS
+        if (t - downAt > SWIPE_MS || still || peak < SWIPE_MIN_DP * pad.density || hypot(vx, vy) > peak * 0.7f) return
+        var fx = peakX; var fy = peakY
+        if (axis == Axis.Y) fx = 0f
+        if (axis == Axis.X) fy = 0f
+        pendX += fx * FLICK_MS; pendY += fy * FLICK_MS
+        flick = true
+    }
 
     // Android ends an injected finger that isn't continued, so a hand resting on the trackpad (a swipe up that waits for
     // Recents, a drag paused) lifted it here. Resting, it stays down with 1 px steps there and back. Sub-pixel steps don't
@@ -232,6 +277,12 @@ internal class ScrollFinger(private val pad: Pad) {
         private const val LOST_MS = 4_000L
         /** Android calls a finger that rested this long stopped: no glide. */
         private const val STOPPED_MS = 45L
+        /** A swipe this short and at least this fast (dp/ms), slowing at the end, is a flick (#33). */
+        private const val SWIPE_MS = 400L
+        private const val SWIPE_MIN_DP = 0.5f
+        private const val WINDOW_MS = 40L
+        /** The flick's last stretch, at its top speed: Android reads a lift's speed over its last 40 ms or so. */
+        private const val FLICK_MS = 30L
         /** How long a resting finger waits before its next keep-down step. */
         private const val HOLD_MS = 20L
         private const val LOW = 1f
