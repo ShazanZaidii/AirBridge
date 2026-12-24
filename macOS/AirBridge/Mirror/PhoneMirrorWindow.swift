@@ -188,6 +188,10 @@ final class MirrorWindow: NSWindow {
         root.bar.showPhoneButtons = !computer && peer.platform != "ios"
         model.viewOnly = peer.platform == "ios"
         root.screen.peer = peer.id
+        // Resolution or Frame Rate chosen (here or in another window): ask for the new picture.
+        qualityObserver = NotificationCenter.default.addObserver(forName: MirrorQuality.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.qualityChanged() }
+        }
         if computer {
             root.screen.computerPlatform = peer.platform
             root.screen.chords = KeyChords(from: Proto.platform, to: peer.platform, style: CastKeyboardPrefs.style)
@@ -321,6 +325,7 @@ final class MirrorWindow: NSWindow {
             pro = p
         }
         if !usingPro { session.stop() }
+        p.maxFps = MirrorQuality.fps(on: window.screen)
         usingPro = true
         root.screen.outlet = { [weak p] msg in p?.input(msg) }
         root.bar.setName(tr("{0} · Pro", peer.name))
@@ -348,6 +353,9 @@ final class MirrorWindow: NSWindow {
 
     private func optionsMenu() -> NSMenu {
         let m = NSMenu()
+        // How sharp and how smooth, for every screen shown here.
+        for item in MirrorQuality.menuItems(on: window.screen) { m.addItem(item) }
+        m.addItem(.separator())
         // A computer's screen: no phone mirroring options, only how the keyboard works there.
         if root.computer {
             for item in keyboardItems() { m.addItem(item) }
@@ -511,6 +519,7 @@ final class MirrorWindow: NSWindow {
     private var keysSuspended = false
     private var keyPrefs: (Bool, KeyStyle) = (true, .home)
     private var defaultsObserver: NSObjectProtocol?
+    private var qualityObserver: NSObjectProtocol?
 
     /// Capture the keyboard while: a computer's screen, full screen, this window in front, it takes input, switched on.
     private func updateCapture() {
@@ -600,11 +609,23 @@ final class MirrorWindow: NSWindow {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
 
+    /// Another resolution or frame rate: normal mirroring asks again (no new prompt on the phone), Pro starts its server again.
+    private func qualityChanged() {
+        if usingPro, let pro {
+            pro.maxFps = MirrorQuality.fps(on: window.screen)
+            pro.end()
+            pro.begin()
+        } else {
+            askForSize()
+        }
+    }
+
     /// The picture exactly as large as it is shown, pixel for pixel.
     private func askForSize() {
         let b = root.screen.convertToBacking(root.screen.bounds)
         guard b.width > 50, b.height > 50 else { return }
-        session.want(Int(b.width.rounded()), Int(b.height.rounded()))
+        let size = MirrorQuality.fit(Int(b.width.rounded()), Int(b.height.rounded()))
+        session.want(size.w, size.h, fps: MirrorQuality.fps(on: window.screen))
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -651,6 +672,7 @@ final class MirrorWindow: NSWindow {
 
     func windowWillClose(_ notification: Notification) {
         if let o = defaultsObserver { NotificationCenter.default.removeObserver(o) }
+        if let o = qualityObserver { NotificationCenter.default.removeObserver(o) }
         if KeyboardCapture.shared.active { KeyboardCapture.shared.stop() }
         MirrorMediaKeys.shared.stop(for: root.screen)
         session.stop()

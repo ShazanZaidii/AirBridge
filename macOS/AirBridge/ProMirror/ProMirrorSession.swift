@@ -31,6 +31,8 @@ nonisolated final class ProMirrorSession: PhoneMirrorBackend, @unchecked Sendabl
     var onFrame: (@Sendable (CVPixelBuffer) -> Void)?
     /// A failure (any queue). `streamed` = a picture had been shown before it ended.
     var onFailure: (@Sendable (ProMirrorError, _ streamed: Bool) -> Void)?
+    /// Pictures a second to ask the phone for (`MirrorQuality`), set before `begin()`.
+    var maxFps = 60
 
     private let queue: DispatchQueue
     private let writeQueue: DispatchQueue
@@ -168,7 +170,9 @@ nonisolated final class ProMirrorSession: PhoneMirrorBackend, @unchecked Sendabl
             return
         }
 
-        let opts = Scrcpy.Options(scid: scid)
+        var opts = Scrcpy.Options(scid: scid)
+        opts.maxSize = MirrorQuality.proMaxSize
+        opts.maxFps = maxFps
         let proc = ADB.spawn(ADB.startServer(serial, opts), onLine: { [weak self] line in
             guard let self else { return }
             NSLog("[AirBridge] pro mirror server: %@", line)

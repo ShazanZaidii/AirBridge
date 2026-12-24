@@ -43,6 +43,8 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
     private var state = PhoneMirrorState()
     private var active = false
     private var wanted = (w: 1920, h: 1920)
+    /// Pictures a second to ask for (`MirrorQuality`).
+    private var fps = 60
     private var received = 0
     private var lastAck = 0.0
     private var lastKeyReq = 0.0
@@ -65,22 +67,25 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
 
     /// The picture's real pixels on this Mac: exactly that is asked for, so every letter is as sharp as on the device itself.
     /// A larger one would only be shrunk again here.
-    func want(_ w: Int, _ h: Int) {
+    /// `fps`: pictures a second, as chosen in the window (`MirrorQuality`); another one is asked for at once.
+    func want(_ w: Int, _ h: Int, fps: Int = 60) {
         queue.async { [self] in
             let w = min(max(w, 320), 3840) & ~1, h = min(max(h, 240), 3840) & ~1
-            guard abs(w - wanted.w) >= 8 || abs(h - wanted.h) >= 8 else { return }
+            let fps = min(max(fps, 10), 120), smoother = fps != self.fps
+            guard abs(w - wanted.w) >= 8 || abs(h - wanted.h) >= 8 || smoother else { return }
             // The size that would come (the device fits its screen in, never enlarged) is the one that comes already.
             let k = min(1, Double(w) / Double(max(1, state.displayW)), Double(h) / Double(max(1, state.displayH)))
             let own = state.displayW > 0 && abs(Double(state.displayW) * k - Double(state.streamW)) < 8
             wanted = (w, h)
-            if active, state.phase == .streaming, !own { ask() }
+            self.fps = fps
+            if active, state.phase == .streaming, !own || smoother { ask() }
         }
     }
 
     private func ask() {
         // H.264 first: every Android encoder does it with low latency; HEVC is only taken when listed first.
         PeerBus.shared.send(to: peer, ["t": "mirror_start", "codecs": ["h264", "hevc"], "maxW": wanted.w, "maxH": wanted.h,
-                                       "fps": 60, "bitrate": 30_000_000, "ackEvery": Self.ackEvery])
+                                       "fps": fps, "bitrate": MirrorQuality.bitrate(w: wanted.w, h: wanted.h, fps: fps), "ackEvery": Self.ackEvery])
     }
 
     /// Ask for the stream, as large as the picture is shown.
