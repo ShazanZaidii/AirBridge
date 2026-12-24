@@ -11,6 +11,7 @@
 //! - [`scrcpy`]: Pro mirroring (§8.9): the scrcpy wire format, adb's answers, the window's input as phone touches.
 //! - [`screentime`]: screen time both ways (§15): this computer's own use, and every device's days to show.
 //! - [`mirror`]: sharing this screen (§8.7): the request, sizes, frames, flow control.
+//! - [`quality`]: how sharp and smooth a shown screen is (the viewer's Resolution and Frame rate).
 //! - [`xfer`]: file transfer (§6): offers, chunks, the window and acks, safe file names.
 //! - [`view`]: showing another device's screen here (§8.7 as sink): the request, frames, acks, what to show.
 
@@ -25,6 +26,7 @@ pub mod edge;
 pub mod keys;
 pub mod mirror;
 pub mod notif;
+pub mod quality;
 pub mod ring;
 pub mod screentime;
 pub mod scrcpy;

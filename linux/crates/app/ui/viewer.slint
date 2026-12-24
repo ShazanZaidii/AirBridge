@@ -20,6 +20,27 @@ component BarButton inherits Rectangle {
     Image { source: root.icon; width: 13px; height: 13px; colorize: #e8e8ea; }
 }
 
+/// One choice in the picture panel (a resolution or a frame rate), checked when it is the one in use.
+component QualityRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    callback clicked;
+    height: 28px;
+    border-radius: 6px;
+    background: row.has-hover ? #ffffff14 : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checked: on;
+    accessible-action-default => { clicked(); }
+    row := TouchArea { clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        Text { text: root.label; color: Ink.text; font-size: 12.5px; vertical-alignment: center; }
+        if root.on: Image { source: @image-url("../assets/check.svg"); width: 12px; height: 12px; y: (parent.height - self.height) / 2; colorize: #e8e8ea; }
+    }
+}
+
 export component ViewerWindow inherits Window {
     title: device-name;
     icon: @image-url("../assets/icon-256.png");
@@ -50,6 +71,12 @@ export component ViewerWindow inherits Window {
     in property <length> corner: 0px;
     /// Maximised to the largest size at its own shape (phones).
     in property <bool> big;
+    /// How sharp and how smooth (features::quality): the resolution, the pictures a second (0 = Auto) and this screen's own.
+    in property <string> quality-res: "auto";
+    in property <int> quality-fps: 0;
+    in property <int> own-fps: 60;
+    in-out property <bool> quality-open;
+    callback set-quality(string, int);
     /// The bar and the gap under it (not in full screen).
     out property <length> chrome: root.full ? 0px : 46px;
     out property <length> pic-width: pic.width;
@@ -166,7 +193,8 @@ export component ViewerWindow inherits Window {
             if !root.computer && !root.view-only: BarButton { icon: @image-url("../assets/nav-back.svg"); label: W.t("Back"); clicked => { root.action("back"); } }
             if !root.computer && !root.view-only: BarButton { icon: @image-url("../assets/nav-home.svg"); label: W.t("Home"); clicked => { root.action("home"); } }
             if !root.computer && !root.view-only: BarButton { icon: @image-url("../assets/nav-recents.svg"); label: W.t("Recent apps"); clicked => { root.action("recents"); } }
-            if root.computer: Rectangle { width: 3 * 30px; } // keeps the name centred
+            BarButton { icon: @image-url("../assets/gear.svg"); label: W.t("Resolution") + ", " + W.t("Frame rate"); clicked => { root.quality-open = !root.quality-open; } }
+            if root.computer: Rectangle { width: 2 * 30px; } // keeps the name centred
         }
     }
 
@@ -203,10 +231,40 @@ export component ViewerWindow inherits Window {
             padding-right: 6px;
             spacing: 8px;
             Text { text: root.device-name; color: Ink.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            BarButton { icon: @image-url("../assets/gear.svg"); label: W.t("Resolution") + ", " + W.t("Frame rate"); clicked => { root.quality-open = !root.quality-open; } }
             VerticalLayout {
                 alignment: center;
                 Btn { height: 28px; label: root.full ? W.t("Exit full screen") : W.t("Full screen"); clicked => { root.toggle-full(); } }
             }
+        }
+    }
+
+    // The picture panel: a click anywhere else closes it.
+    if root.quality-open: TouchArea { clicked => { root.quality-open = false; } }
+    if root.quality-open: Rectangle {
+        x: parent.width - self.width - 10px;
+        y: root.full ? 52px : root.chrome;
+        width: 200px;
+        height: panel.preferred-height;
+        border-radius: 10px;
+        background: #1c1c1ef2;
+        border-width: 1px;
+        border-color: Ink.line;
+        TouchArea { } // clicks on the panel stay on it
+        panel := VerticalLayout {
+            padding: 6px;
+            spacing: 1px;
+            HorizontalLayout { padding-left: 10px; Text { text: W.t("Resolution"); color: Ink.secondary; font-size: 11.5px; height: 22px; vertical-alignment: center; } }
+            QualityRow { label: W.t("Auto"); on: root.quality-res == "auto"; clicked => { root.set-quality("auto", root.quality-fps); } }
+            QualityRow { label: "1080p"; on: root.quality-res == "1080p"; clicked => { root.set-quality("1080p", root.quality-fps); } }
+            QualityRow { label: "720p"; on: root.quality-res == "720p"; clicked => { root.set-quality("720p", root.quality-fps); } }
+            QualityRow { label: "480p"; on: root.quality-res == "480p"; clicked => { root.set-quality("480p", root.quality-fps); } }
+            Rectangle { height: 7px; Rectangle { height: 1px; background: Ink.hairline; } }
+            HorizontalLayout { padding-left: 10px; Text { text: W.t("Frame rate"); color: Ink.secondary; font-size: 11.5px; height: 22px; vertical-alignment: center; } }
+            QualityRow { label: W.t("Auto") + " (" + root.own-fps + " fps)"; on: root.quality-fps == 0; clicked => { root.set-quality(root.quality-res, 0); } }
+            QualityRow { label: "120 fps"; on: root.quality-fps == 120; clicked => { root.set-quality(root.quality-res, 120); } }
+            QualityRow { label: "60 fps"; on: root.quality-fps == 60; clicked => { root.set-quality(root.quality-res, 60); } }
+            QualityRow { label: "30 fps"; on: root.quality-fps == 30; clicked => { root.set-quality(root.quality-res, 30); } }
         }
     }
 

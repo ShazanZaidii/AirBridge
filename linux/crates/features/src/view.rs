@@ -7,15 +7,15 @@ use serde_json::Value;
 
 use crate::mirror::{FLAG_KEY, KIND_VIDEO};
 
-/// `mirror_start` for a window of `max_w × max_h` pixels: H.264, 60 fps, an ack for every frame (so the source keeps
-/// the picture live on a slow link).
-pub fn start(max_w: u32, max_h: u32) -> Value {
+/// `mirror_start` for a window of `max_w × max_h` pixels at `fps` pictures a second (see [`crate::quality`]): H.264, an
+/// ack for every frame (so the source keeps the picture live on a slow link).
+pub fn start(max_w: u32, max_h: u32, fps: u32) -> Value {
     msg("mirror_start")
         .value("codecs", serde_json::json!(["h264"]))
         .num("maxW", max_w)
         .num("maxH", max_h)
-        .num("fps", 60)
-        .num("bitrate", 30_000_000)
+        .num("fps", fps)
+        .num("bitrate", crate::quality::bitrate(max_w, max_h, fps))
         .num("ackEvery", 1)
         .build()
 }
@@ -170,6 +170,12 @@ impl Default for Pacer {
 }
 
 impl Pacer {
+    /// The source said how many pictures a second it sends (`mirror_info.fps`): one turn is that long.
+    pub fn set_fps(&mut self, fps: u32) {
+        self.interval = 1.0 / fps.clamp(10, 120) as f64;
+        self.delay = self.interval;
+    }
+
     /// When to show a picture that arrived at `arrival`.
     pub fn show_at(&mut self, arrival: f64) -> f64 {
         let mut t = (arrival + self.delay * 0.25).max(self.last + self.interval * 0.9);
@@ -222,7 +228,8 @@ mod tests {
 
     #[test]
     fn requests() {
-        assert_eq!(start(1920, 1080).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":30000000,"ackEvery":1}"#);
+        assert_eq!(start(1920, 1080, 60).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":30000000,"ackEvery":1}"#);
+        assert!(start(1920, 1080, 120).to_string().contains(r#""fps":120,"bitrate":60000000"#));
         assert_eq!(ack(5).to_string(), r#"{"t":"mirror_ack","pts":5}"#);
     }
 

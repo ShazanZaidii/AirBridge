@@ -58,16 +58,35 @@ thread_local! {
     static WINDOWS: std::cell::RefCell<HashMap<String, ViewerWindow>> = std::cell::RefCell::new(HashMap::new());
 }
 
-/// The size asked for: what the picture takes on this screen, in real pixels. Any thread.
+/// The size asked for: what the picture takes on this screen, in real pixels, and that screen's refresh rate (0 = not
+/// known). Any thread.
 #[derive(Clone, Default)]
-struct Want(Arc<std::sync::Mutex<(u32, u32)>>);
+struct Want(Arc<std::sync::Mutex<(u32, u32, u32)>>);
+
+/// The refresh rate of the screen the window is on, in Hz; 0 when the desktop doesn't say. UI thread.
+fn refresh_hz(win: &ViewerWindow) -> u32 {
+    use slint::winit_030::WinitWindowAccessor;
+    win.window()
+        .with_winit_window(|w| w.current_monitor().and_then(|m| m.refresh_rate_millihertz()))
+        .flatten()
+        .map_or(0, |mhz| (mhz + 500) / 1000)
+}
 
 impl Want {
     /// Before anything is drawn: the window's own size, room left for either shape.
     fn fit(&self, win: &ViewerWindow) {
         let (sw, sh) = platform::window::screen_size().map_or((1920, 1200), |(w, h)| (w as u32, h as u32));
         let size = win.window().size();
-        *self.0.lock().unwrap() = (size.width.clamp(640, sw.max(640)), size.height.clamp(640, sh.max(640)));
+        *self.0.lock().unwrap() = (size.width.clamp(640, sw.max(640)), size.height.clamp(640, sh.max(640)), refresh_hz(win));
+    }
+    /// The window moved to another screen, maybe with another refresh rate. UI thread.
+    fn screen(&self, win: &ViewerWindow) {
+        self.0.lock().unwrap().2 = refresh_hz(win);
+    }
+    /// Pictures a second to ask for, as chosen (features::quality).
+    fn fps(&self) -> u32 {
+        let s = crate::settings::load(&net::store::default_dir());
+        features::quality::fps(features::quality::rate(s.mirror_fps), self.0.lock().unwrap().2)
     }
     /// True when it is another size (a pixel or two of rounding is the same one).
     fn set(&self, w: u32, h: u32) -> bool {
@@ -75,12 +94,15 @@ impl Want {
         if w < 50 || h < 50 || (n.0.abs_diff(w) <= 3 && n.1.abs_diff(h) <= 3) {
             return false;
         }
-        *n = (w, h);
+        n.0 = w;
+        n.1 = h;
         true
     }
     fn start(&self) -> Value {
         let n = *self.0.lock().unwrap();
-        view::start(n.0, n.1)
+        let s = crate::settings::load(&net::store::default_dir());
+        let (w, h) = features::quality::fit(n.0, n.1, features::quality::resolution(&s.mirror_resolution));
+        view::start(w, h, self.fps())
     }
 }
 
@@ -126,6 +148,12 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     };
     let want = Want::default();
     want.fit(&win);
+    {
+        let s = crate::settings::load(&net::store::default_dir());
+        win.set_quality_res(features::quality::resolution(&s.mirror_resolution).into());
+        win.set_quality_fps(features::quality::rate(s.mirror_fps) as i32);
+        win.set_own_fps(features::quality::fps(0, refresh_hz(&win)) as i32);
+    }
     #[cfg(target_os = "linux")]
     let pro = plat == "android" && crate::promirror::wanted(peer);
     #[cfg(not(target_os = "linux"))]
@@ -134,7 +162,8 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
         #[cfg(target_os = "linux")]
         {
             let (c, p, want) = (commands.clone(), peer.to_string(), want.clone());
-            crate::promirror::start(peer, name, crate::promirror::ip_of(peer), move || {
+            let quality = (crate::settings::load(&net::store::default_dir()).mirror_resolution, want.fps());
+            crate::promirror::start(peer, name, crate::promirror::ip_of(peer), quality, move || {
                 // adb couldn't reach the phone: normal mirroring instead.
                 let _ = c.send(Command::Send { peer: p, msg: want.start() });
             });
@@ -303,6 +332,36 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     {
         let (s, want) = (send.clone(), want.clone());
         win.on_retry(move || s(want.start()));
+    }
+    {
+        // Resolution or frame rate chosen: kept for every window, and this one asks again (Pro mirroring starts over).
+        let (s, want, w, peer_id, name_s, c) = (send.clone(), want.clone(), win.as_weak(), peer.to_string(), name.to_string(), commands.clone());
+        win.on_set_quality(move |res, fps| {
+            let dir = net::store::default_dir();
+            let mut st = crate::settings::load(&dir);
+            st.mirror_resolution = features::quality::resolution(&res).to_string();
+            st.mirror_fps = features::quality::rate(fps.max(0) as u32);
+            crate::settings::save(&dir, &st);
+            let Some(w) = w.upgrade() else { return };
+            w.set_quality_res(st.mirror_resolution.as_str().into());
+            w.set_quality_fps(st.mirror_fps as i32);
+            w.set_quality_open(false);
+            want.screen(&w);
+            w.set_own_fps(features::quality::fps(0, want.0.lock().unwrap().2) as i32);
+            if pro {
+                #[cfg(target_os = "linux")]
+                {
+                    let (c, p, want2) = (c.clone(), peer_id.clone(), want.clone());
+                    let quality = (st.mirror_resolution.clone(), want.fps());
+                    crate::promirror::restart(&peer_id, &name_s, crate::promirror::ip_of(&peer_id), quality, move || {
+                        let _ = c.send(Command::Send { peer: p, msg: want2.start() });
+                    });
+                }
+                let _ = (&c, &name_s, &peer_id);
+            } else {
+                s(want.start());
+            }
+        });
     }
     // The picture exactly as large as it is shown, pixel for pixel: asked for again once a new size has settled.
     {
@@ -617,6 +676,11 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
         while let Ok(m) = rx.recv() {
             match m {
                 In::Message(msg) => {
+                    if msg.get("t").and_then(|t| t.as_str()) == Some("mirror_info") {
+                        if let Some(fps) = msg.get("fps").and_then(|f| f.as_u64()) {
+                            pacer.set_fps(fps as u32); // 120 a second shows one picture every 8 ms, not every 16
+                        }
+                    }
                     v.apply(&msg, &device);
                     push_state(&v);
                     if matches!(v.phase, Phase::Stopped(_)) {

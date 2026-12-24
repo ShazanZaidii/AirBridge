@@ -15,6 +15,11 @@ pub struct Settings {
     /// The user opened the firewall from the guide.
     #[serde(default)]
     pub firewall_opened: bool,
+    /// A shown screen's resolution ("auto", "1080p", "720p", "480p") and pictures a second (0 = Auto): features::quality.
+    #[serde(default = "auto")]
+    pub mirror_resolution: String,
+    #[serde(default)]
+    pub mirror_fps: u32,
     /// Full screen on another computer's screen takes the whole keyboard.
     #[serde(default = "yes")]
     pub capture_keyboard: bool,
@@ -124,6 +129,10 @@ fn normal() -> u32 {
     100
 }
 
+fn auto() -> String {
+    "auto".into()
+}
+
 fn yes() -> bool {
     true
 }
@@ -134,6 +143,8 @@ impl Default for Settings {
             tv_peers: Vec::new(),
             setup_shown: false,
             firewall_opened: false,
+            mirror_resolution: auto(),
+            mirror_fps: 0,
             capture_keyboard: true,
             home_shortcuts: true,
             layout: serde_json::Value::Null,

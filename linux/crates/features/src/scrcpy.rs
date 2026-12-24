@@ -21,7 +21,7 @@ pub fn socket_name(scid: u32) -> String {
 }
 
 /// The `adb shell` command line that starts the server.
-pub fn server_command(scid: u32, max_size: u32, bit_rate: u32) -> String {
+pub fn server_command(scid: u32, max_size: u32, bit_rate: u32, max_fps: u32) -> String {
     let args = [
         format!("scid={:08x}", scid & 0x7FFF_FFFF),
         "log_level=info".into(),
@@ -32,7 +32,7 @@ pub fn server_command(scid: u32, max_size: u32, bit_rate: u32) -> String {
         "video_codec=h264".into(),
         format!("max_size={max_size}"),
         format!("video_bit_rate={bit_rate}"),
-        "max_fps=60".into(),
+        format!("max_fps={max_fps}"),
         "stay_awake=true".into(),
         "clipboard_autosync=true".into(),
         "power_off_on_close=false".into(),
@@ -859,7 +859,7 @@ mod tests {
         assert_eq!(a.packet(&parse_header(&key).unwrap(), vec![4, 5]), Unit::Frame { data: vec![1, 2, 3, 4, 5], pts: 1234, key: true });
         assert_eq!(stream_start(CODEC_H264), StreamStart::Codec(CODEC_H264));
         assert_eq!(stream_start(1), StreamStart::Error);
-        assert!(server_command(0x1234, 1920, 8_000_000).contains("scid=00001234 log_level=info tunnel_forward=true"));
+        assert!(server_command(0x1234, 1920, 8_000_000, 60).contains("scid=00001234 log_level=info tunnel_forward=true"));
         assert_eq!(socket_name(0xFFFF_FFFF), "scrcpy_7fffffff");
     }
 

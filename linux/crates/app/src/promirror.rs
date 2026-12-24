@@ -237,14 +237,21 @@ pub fn input(peer: &str, m: &Value) -> bool {
 }
 
 /// Starts Pro mirroring `peer` into its viewer; `fallback` asks for normal mirroring when adb can't reach the phone.
-pub fn start(peer: &str, name: &str, ip: Option<IpAddr>, fallback: impl FnOnce() + Send + 'static) {
+/// `quality`: the chosen resolution and the pictures a second to ask for (features::quality).
+pub fn start(peer: &str, name: &str, ip: Option<IpAddr>, quality: (String, u32), fallback: impl FnOnce() + Send + 'static) {
     let (tx, rx) = mpsc::unbounded_channel();
+    let mine = tx.clone();
     active(|a| a.insert(peer.to_string(), tx));
     let (peer, name) = (peer.to_string(), name.to_string());
     let _ = std::thread::Builder::new().name("pro-mirror".into()).spawn(move || {
         let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-        let r = rt.block_on(session(&peer, ip, rx));
-        active(|a| a.remove(&peer));
+        let r = rt.block_on(session(&peer, ip, rx, quality));
+        // Only this session's own entry: a restart may have put the next one there already.
+        active(|a| {
+            if a.get(&peer).is_some_and(|t| t.same_channel(&mine)) {
+                a.remove(&peer);
+            }
+        });
         if let Err(e) = r {
             eprintln!("airbridge: pro mirroring {name}: {e:?}");
             if e != Fail::StreamEnded {
@@ -261,13 +268,36 @@ pub fn start(peer: &str, name: &str, ip: Option<IpAddr>, fallback: impl FnOnce()
     });
 }
 
+/// Another resolution or frame rate: ends the running session and starts a new one once the old one has let go of the
+/// phone (or after 3 s).
+pub fn restart(peer: &str, name: &str, ip: Option<IpAddr>, quality: (String, u32), fallback: impl FnOnce() + Send + 'static) {
+    let old = active(|a| a.get(peer).cloned());
+    if let Some(tx) = &old {
+        let _ = tx.send(Ctl::Input(json!({"t":"mirror_stop"})));
+    }
+    let (peer, name) = (peer.to_string(), name.to_string());
+    let _ = std::thread::Builder::new().name("pro-mirror-restart".into()).spawn(move || {
+        for _ in 0..60 {
+            let gone = active(|a| match (a.get(&peer), &old) {
+                (Some(t), Some(o)) => !t.same_channel(o),
+                _ => true,
+            });
+            if gone {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        start(&peer, &name, ip, quality, fallback);
+    });
+}
+
 async fn read_exact(s: &mut tokio::net::tcp::OwnedReadHalf, n: usize) -> Option<Vec<u8>> {
     let mut b = vec![0u8; n];
     s.read_exact(&mut b).await.ok()?;
     Some(b)
 }
 
-async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver<Ctl>) -> Result<(), Fail> {
+async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver<Ctl>, quality: (String, u32)) -> Result<(), Fail> {
     let serial = connect(peer, ip).await?;
     // The server jar, pushed when the phone's copy differs in size.
     let jar = data_dir().join("scrcpy-server-v5.0.1");
@@ -294,7 +324,7 @@ async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver
         let _ = run(&["-s", &serial, "forward", "--remove", &format!("tcp:{port}")], 5).await;
     };
     let server_err: Arc<Mutex<Option<Fail>>> = Arc::default();
-    let Some(mut cmd) = adb_command(&["-s", &serial, "shell", &sc::server_command(scid, 1920, 10_000_000)]) else { return Err(Fail::AdbMissing) };
+    let Some(mut cmd) = adb_command(&["-s", &serial, "shell", &sc::server_command(scid, features::quality::pro_max_size(features::quality::resolution(&quality.0)), 10_000_000, quality.1)]) else { return Err(Fail::AdbMissing) };
     cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let Ok(mut server) = cmd.spawn() else { return Err(Fail::AdbMissing) };
     for pipe in [server.stdout.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), server.stderr.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)].into_iter().flatten() {
