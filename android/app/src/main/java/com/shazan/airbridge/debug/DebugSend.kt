@@ -20,6 +20,7 @@ import java.io.File
  *   adb shell am broadcast -a com.shazan.airbridge.DEBUG_VOLUME --es how key|direct|stop --es dir up|down
  */
 object DebugSend {
+    private val sender by lazy { android.os.HandlerThread("debug-ptr").apply { start() } }
     private const val TAG = "AirBridge.DebugSend"
     const val ACTION = "com.shazan.airbridge.DEBUG_SEND"
     const val ACTION_TCP = "com.shazan.airbridge.DEBUG_TCP"
@@ -73,7 +74,8 @@ object DebugSend {
         val ptr = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val peer = i.getStringExtra("from") ?: ConnectionHub.readySessions().firstOrNull()?.peerId ?: return
-                val h = android.os.Handler(android.os.Looper.getMainLooper())
+                // From a thread of its own, as messages from the network come: the main thread may be busy drawing.
+                val h = android.os.Handler(sender.looper)
                 var at = 0L
                 for (line in (i.getStringExtra("seq") ?: return).split("\n", ";").map { it.trim() }.filter { it.isNotEmpty() }) {
                     val sp = line.indexOf(' ')

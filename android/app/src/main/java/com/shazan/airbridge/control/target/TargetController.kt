@@ -27,6 +27,8 @@ import kotlin.math.min
 class TargetController(internal val service: AccessibilityService) {
 
     companion object {
+        /** When a scroll message arrived ([onControl]), stamped into it. */
+        private const val RX = "_rx"
         private const val TAG = "AirBridgeTarget"
         const val GAIN = 1.6f // owner-tuned feel
         const val CAP_KEYBOARDS = "kb_guest"
@@ -174,6 +176,9 @@ class TargetController(internal val service: AccessibilityService) {
     // ---------------------------------------------------------------- bus entry points
 
     fun onControl(peerId: String, msg: JSONObject) {
+        // When it came, not when the main thread got to it: a busy main thread hands scrolls over in clumps, and the
+        // scroll finger reads the fingers' speed from these times.
+        if (msg.optString("t") == "ptr_scroll") msg.put(RX, SystemClock.uptimeMillis())
         main.post {
             try { handle(peerId, msg) } catch (t: Throwable) { Log.w(TAG, "Bad control message ${msg.optString("t")}", t) }
         }
@@ -278,7 +283,7 @@ class TargetController(internal val service: AccessibilityService) {
         when (type) {
             "ptr_abs" -> absolute(peerId, num(msg, "x", 0.5f), num(msg, "y", 0.5f))
             "ptr_move" -> move(peerId, num(msg, "dx"), num(msg, "dy"))
-            "ptr_scroll" -> scroll(peerId, num(msg, "dx"), num(msg, "dy"), msg.optBoolean("px", false), msg.optString("ph"))
+            "ptr_scroll" -> scroll(peerId, num(msg, "dx"), num(msg, "dy"), msg.optBoolean("px", false), msg.optString("ph"), msg.optLong(RX, SystemClock.uptimeMillis()))
             "ptr_btn" -> { keys.clicked(); button(peerId, msg.optInt("b", 0), msg.optBoolean("down", false)) }
             "ptr_click" -> { keys.clicked(); click(peerId, msg.optInt("b", 0), msg.optInt("n", 1)) }
             else -> keyOrAction(peerId, type, msg)
@@ -715,7 +720,7 @@ class TargetController(internal val service: AccessibilityService) {
         return true
     }
 
-    private fun scroll(peerId: String, dx: Float, dy: Float, px: Boolean, phase: String) {
+    private fun scroll(peerId: String, dx: Float, dy: Float, px: Boolean, phase: String, at: Long) {
         touch(peerId)
         if (btnDown) return
         // Positive dy = content moves up = finger moves up (§8.2); dx by analogy. A mirror window has already worked out how
@@ -729,7 +734,7 @@ class TargetController(internal val service: AccessibilityService) {
             phase == "end" -> ScrollFinger.Phase.END
             phase == "glide" -> ScrollFinger.Phase.GLIDE
             else -> ScrollFinger.Phase.UNKNOWN
-        })
+        }, at)
     }
 
     /** Two fingers on the other device are one finger here: [ScrollFinger]. */
@@ -875,5 +880,3 @@ class TargetController(internal val service: AccessibilityService) {
         }
     }
 }
-
-

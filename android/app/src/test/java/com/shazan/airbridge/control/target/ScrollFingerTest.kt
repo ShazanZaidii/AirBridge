@@ -64,21 +64,32 @@ class ScrollFingerTest {
         assertTrue("glides at ${s.strokes[0].exit}", s.strokes[0].exit > 1f)
     }
 
-    @Test fun aQuickSwipeThatSlowsAsTheFingersLiftStillFlicks() {
-        // #33: next photo, next home screen page. Fast, then slowing as the fingers come off the trackpad.
-        moves(12, 0f, dx = -20f); moves(4, 0f, dx = -3f); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
-        assertEquals(1, s.strokes.size)
-        assertTrue("lifted at ${s.strokes[0].exit} px/ms", s.strokes[0].exit > 1.5f)
+    @Test fun fingersLiftedMovingLeaveAtTheirOwnSpeed() {
+        // 12 px every 8 ms is 1.5 px/ms: the touch lifts at that speed, so Android glides on as it would after a finger.
+        moves(20, -12f); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
+        assertEquals(1, s.strokes.size); assertTrue(s.strokes[0].up)
+        val v = s.strokes[0].exit
+        assertTrue("lifted at $v px/ms", v > 1.1f && v < 2.0f)
     }
 
-    @Test fun aSlowCarefulSwipeDoesNotFlick() {
-        moves(30, 0f, dx = -2f); moves(4, 0f, dx = -0.6f); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
-        assertTrue("exit ${s.strokes[0].exit}", s.strokes[0].exit < 0.4f)
+    @Test fun aQuickShortScrollIsNotThrownFasterThanItWent() {
+        moves(5, -20f); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
+        val v = s.strokes[0].exit
+        assertTrue("lifted at $v px/ms (it went 2.5)", v > 1.5f && v < 3.2f)
     }
 
-    @Test fun aQuickSwipeThatRestsBeforeLiftingDoesNotFlick() {
-        moves(12, 0f, dx = -20f); s.run(150); f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(300)
-        assertTrue("exit ${s.strokes[0].exit}", s.strokes[0].exit < 0.2f)
+    @Test fun movesHandedOverInAClumpDoNotThrowTheList() {
+        // 1.5 px/ms, but the main thread was busy and got to the last ten moves at once: the speed comes from when
+        // they arrived, so the lift is no faster than the fingers.
+        repeat(10) { f.feed(0f, -12f, 540f, 1200f, Phase.MOVE); s.run(8) }
+        val at = s.t
+        s.run(80)
+        for (k in 1..10) f.feed(0f, -12f, 540f, 1200f, Phase.MOVE, at = at + k * 8L)
+        f.feed(0f, 0f, 540f, 1200f, Phase.END, at = at + 81)
+        s.run(300)
+        val p = s.strokes.last().p.takeLast(2)
+        val v = hypot(p[1].x - p[0].x, p[1].y - p[0].y) / (p[1].t - p[0].t)
+        assertTrue("lifted at $v px/ms (it went 1.5)", v > 1.0f && v < 2.0f)
     }
 
     @Test fun restingBeforeLiftingDoesNotGlide() {
