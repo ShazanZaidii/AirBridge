@@ -103,7 +103,7 @@ fn stream(sessions: Sessions, peer: String, req: mirror::Request, cursor_shapes:
     let (w, h) = mirror::fit(cw as u32, ch as u32, req.max_w, req.max_h);
     // A viewer that shows the shape with its own pointer gets the shape, not a pointer drawn into the picture.
     cap.set_draw_cursor(!cursor_shapes);
-    let fps = req.fps; // what the sink asked for (up to 60)
+    let fps = req.fps; // what the sink asked for (up to 120)
     let Ok(mut enc) = H264::new(w as usize, h as usize, fps, req.bitrate) else { return fail("mirror_codec", "encoder") };
     sessions.send(&peer, mirror::info(w, h, fps, cw as u32, ch as u32));
     let period = Duration::from_micros(1_000_000 / fps as u64);
@@ -116,9 +116,20 @@ fn stream(sessions: Sessions, peer: String, req: mirror::Request, cursor_shapes:
         let (sessions, peer) = (sessions.clone(), peer.clone());
         std::thread::Builder::new().name("mirror-grab".into()).spawn(move || {
             let mut shape = "";
+            // Only a new frame is turned into a picture: a full-screen copy and conversion for an unchanged screen was
+            // most of the work. A still screen is sent again every REPEAT_MS so the viewer keeps acking (§8.7).
+            let (mut seen, mut pushed) = (None::<u64>, Instant::now());
             while running.load(std::sync::atomic::Ordering::Relaxed) {
                 let t = Instant::now();
+                let now_seq = cap.seq();
+                let fresh = now_seq.is_none() || now_seq != seen || pushed.elapsed() >= Duration::from_millis(mirror::REPEAT_MS);
+                if !fresh {
+                    std::thread::sleep(Duration::from_millis(2).min(period));
+                    continue;
+                }
                 if let Some((px, stride)) = cap.grab().filter(|(px, stride)| px.len() >= stride * ch && *stride >= cw * 4) {
+                    seen = now_seq;
+                    pushed = Instant::now();
                     let pic = scale::bgrx_to_i420(&px, cw, ch, stride, w as usize, h as usize);
                     *slot.0.lock().unwrap() = Some(pic);
                     slot.1.notify_one();

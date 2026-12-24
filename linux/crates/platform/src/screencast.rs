@@ -23,6 +23,8 @@ fn token_path() -> PathBuf {
 struct Shared {
     /// Newest frame as BGRX, its stride, and size.
     frame: Option<(Vec<u8>, usize)>,
+    /// Counts the frames the desktop delivered, so a grab can tell a new one from the one before.
+    seq: u64,
     size: (usize, usize),
     /// The stream delivers R and B swapped (RGBx / RGBA).
     swap_rb: bool,
@@ -91,6 +93,11 @@ impl PortalCapture {
     pub fn grab(&self) -> Option<(Vec<u8>, usize)> {
         let g = self.shared.lock().unwrap();
         g.frame.clone()
+    }
+
+    /// How many frames the desktop has delivered so far: the same number means the same picture.
+    pub fn seq(&self) -> u64 {
+        self.shared.lock().unwrap().seq
     }
 }
 
@@ -172,10 +179,11 @@ fn run_stream(fd: OwnedFd, node: u32, shared: Arc<Mutex<Shared>>, stop: pw::chan
                 }
             }
             g.frame = Some((px, stride));
+            g.seq += 1;
         })
         .register()?;
 
-    // Ask for raw, CPU-mapped frames in a 4-byte format at any size and up to 60 fps.
+    // Ask for raw, CPU-mapped frames in a 4-byte format at any size, up to 120 a second (the desktop sends at most its refresh).
     let obj = spa::pod::object!(
         spa::utils::SpaTypes::ObjectParamFormat,
         spa::param::ParamType::EnumFormat,
@@ -206,7 +214,7 @@ fn run_stream(fd: OwnedFd, node: u32, shared: Arc<Mutex<Shared>>, stop: pw::chan
             Choice,
             Range,
             Fraction,
-            spa::utils::Fraction { num: 60, denom: 1 },
+            spa::utils::Fraction { num: 120, denom: 1 },
             spa::utils::Fraction { num: 0, denom: 1 },
             spa::utils::Fraction { num: 240, denom: 1 }
         ),

@@ -53,6 +53,16 @@ impl Capture {
         }
     }
 
+    /// A number that changes with every new frame, when the source can tell (the portal); `None` for X11, where every
+    /// grab reads the screen anew.
+    pub fn seq(&self) -> Option<u64> {
+        match self {
+            Capture::X11(_) => None,
+            #[cfg(target_os = "linux")]
+            Capture::Portal(c) => Some(c.seq()),
+        }
+    }
+
     /// The newest frame as BGRX and its stride; `None` when there is none (yet).
     pub fn grab(&self) -> Option<(Vec<u8>, usize)> {
         match self {

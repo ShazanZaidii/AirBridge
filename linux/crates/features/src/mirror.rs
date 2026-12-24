@@ -36,7 +36,7 @@ pub fn parse_start(m: &Value) -> Option<Request> {
     Some(Request {
         max_w: num("maxW", 1600, 160, 7680),
         max_h: num("maxH", 1000, 160, 4320),
-        fps: num("fps", 30, 1, 60),
+        fps: num("fps", 30, 1, 120),
         bitrate: num("bitrate", 8_000_000, 250_000, 50_000_000),
         ack_every: num("ackEvery", 10, 1, 30),
     })
@@ -151,7 +151,7 @@ mod tests {
         let r = parse_start(&json!({"t":"mirror_start","codecs":["hevc","h264"],"maxW":1600,"maxH":1000,"fps":60,"bitrate":8000000,"ackEvery":1})).unwrap();
         assert_eq!(r, Request { max_w: 1600, max_h: 1000, fps: 60, bitrate: 8_000_000, ack_every: 1 });
         assert!(parse_start(&json!({"t":"mirror_start","codecs":["hevc"]})).is_none(), "H.264 only");
-        assert_eq!(parse_start(&json!({"t":"mirror_start","fps":500})).unwrap().fps, 60);
+        assert_eq!(parse_start(&json!({"t":"mirror_start","fps":500})).unwrap().fps, 120);
     }
 
     #[test]
