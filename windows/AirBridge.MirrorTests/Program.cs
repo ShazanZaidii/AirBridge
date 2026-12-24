@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using AirBridge.Input;
 
 int passed = 0, failed = 0;
@@ -212,6 +213,43 @@ Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += a
     var (c2, p2, h2) = Started(); c2.PeersChanged(new HashSet<string> { "phone" });
     Check("other peers changing does not", c2.CurrentSink == "phone");
 }
+{ // stopping while a picture is on its way: nobody waits, and the picture goes nowhere
+    var (core, p, h) = Make(); p.Threads = true;
+    core.Handle("phone", "mirror_start", Start());
+    var first = (ThreadedCapture)p.Capture!; var firstEncoder = p.Encoder!;
+    bool ran = first.Running.Wait(5000);
+    var took = new System.Diagnostics.Stopwatch();
+    // The host is asked for the clock under the core's lock, so this is a mirror_ack that holds it while the capture wants it.
+    h.OnNow = () =>
+    {
+        h.OnNow = null;
+        first.Deliver.Set(); Thread.Sleep(50); // now it waits for the lock
+        took.Start(); core.Handle("phone", "mirror_start", Start()); took.Stop(); // the lock may be re-entered
+    };
+    core.Handle("phone", "mirror_ack", Ack(1));
+    var second = (ThreadedCapture)p.Capture!;
+    Check("a restart doesn't wait for the capture it stops", ran && second != first && took.ElapsedMilliseconds < 1000);
+    second.Deliver.Set();
+    Check("the new capture runs", second.Running.Wait(5000) && first.Ended.IsSet && core.CurrentSink == "phone");
+    Check("the old capture's picture doesn't get into any stream", firstEncoder.Encoded.Count == 0 && firstEncoder.Disposed);
+    for (int i = 0; i < 20; i++) { core.Handle("phone", "mirror_start", Start()); ((ThreadedCapture)p.Capture!).Deliver.Set(); if (i % 4 == 0) Thread.Sleep(30); }
+    var last = (ThreadedCapture)p.Capture!;
+    Check("after many restarts the last one runs", last.Running.Wait(5000));
+    var encoder = p.Encoder!;
+    Check("and its pictures are encoded", SpinWait.SpinUntil(() => encoder.Encoded.Count > 0, 5000));
+    core.Shutdown();
+    Check("it ends after a stop", last.Ended.Wait(5000));
+    Check("two captures never had the screen at once", ThreadedCapture.MostOpen == 1);
+}
+{ // the cursor's shape, from a capture that is still finishing
+    var (core, p, h) = Make(); h.ShowsCursor = true;
+    core.Handle("phone", "mirror_start", Start());
+    var old = p.OnShape!; old("text");
+    Check("the shape goes to the sink", h.Types("phone").Last() == "mirror_cursor");
+    core.Handle("phone", "mirror_stop", new JsonObject { ["t"] = "mirror_stop" });
+    int sent = h.Sent.Count; old("arrow");
+    Check("not after the stop", h.Sent.Count == sent);
+}
 { // oversized frame
     var (core, p, h) = Started(8_000_000); h.Clock += 1;
     p.OnFrame!(new Frame());
@@ -416,14 +454,34 @@ sealed class FakeCapture : IMirrorCapture
     public void Dispose() => Disposed = true;
 }
 
+/// <summary>Delivers on its own thread, like the real one, and holds "the screen" while it runs.</summary>
+sealed class ThreadedCapture : IMirrorCapture
+{
+    public static int Open, MostOpen;
+    public readonly ManualResetEventSlim Running = new(), Deliver = new(), Ended = new();
+    private readonly CaptureThread _thread = new();
+    private readonly Action<ICapturedFrame> _onFrame;
+    public ThreadedCapture(Action<ICapturedFrame> onFrame) => _onFrame = onFrame;
+    public void Start() => _thread.Start(() =>
+    {
+        MostOpen = Math.Max(MostOpen, Interlocked.Increment(ref Open));
+        Running.Set(); Deliver.Wait(5000);
+        do _onFrame(new Frame()); while (!_thread.Stopping);
+        Thread.Sleep(20); // letting go of the screen takes a moment
+        Interlocked.Decrement(ref Open);
+        Ended.Set();
+    });
+    public void Dispose() => _thread.Stop();
+}
+
 sealed class FakePlatform : IMirrorPlatform
 {
     public MirrorUnavailable? Unavailable { get; set; }
     public int MaxFps { get; set; } = 120;
     public MirrorDisplay Display = new(0, 0, 1920, 1080, 3840, 2160);
-    public bool EncoderFails, CaptureFails, CaptureThrows;
+    public bool EncoderFails, CaptureFails, CaptureThrows, Threads;
     public FakeEncoder? Encoder; public IMirrorCapture? Capture;
-    public Action<EncodedFrame>? Output; public Action<ICapturedFrame>? OnFrame; public Action<string>? OnStopped;
+    public Action<EncodedFrame>? Output; public Action<ICapturedFrame>? OnFrame; public Action<string>? OnStopped, OnShape;
     public (int W, int H, int Fps, int Bitrate)? EncoderArgs;
     public MirrorDisplay PickDisplay() => Display;
     public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output)
@@ -434,7 +492,9 @@ sealed class FakePlatform : IMirrorPlatform
     public IMirrorCapture? CreateCapture(MirrorDisplay d, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null)
     {
         if (CaptureFails) return null;
-        OnFrame = onFrame; OnStopped = onStopped; return Capture = CaptureThrows ? new ThrowingCapture() : new FakeCapture();
+        OnFrame = onFrame; OnStopped = onStopped; OnShape = onCursorShape;
+        if (Threads) return Capture = new ThreadedCapture(onFrame);
+        return Capture = CaptureThrows ? new ThrowingCapture() : new FakeCapture();
     }
 }
 sealed class ThrowingCapture : IMirrorCapture { public void Start() => throw new InvalidOperationException("no capture"); public void Dispose() { } }
@@ -442,13 +502,16 @@ sealed class ThrowingCapture : IMirrorCapture { public void Start() => throw new
 sealed class FakeHost : IMirrorHost
 {
     public double Clock = 100;
+    public bool ShowsCursor;
+    public bool WantsCursorShape(string peer) => ShowsCursor;
     public readonly HashSet<string> Sinks = new() { "phone" };
     public readonly List<(string Peer, JsonObject Msg)> Sent = new();
     public readonly List<(string Peer, byte[] Data)> Binary = new();
     public bool Send(string peer, JsonObject msg) { Sent.Add((peer, msg)); return true; }
     public bool SendBinary(string peer, byte[] frame) { Binary.Add((peer, frame)); return true; }
     public bool IsSink(string peer, out string name) { name = "Pixel"; return Sinks.Contains(peer); }
-    public double Now() => Clock;
+    public Action? OnNow;
+    public double Now() { OnNow?.Invoke(); return Clock; }
     public void Log(string text) { }
     public IEnumerable<string> Types(string peer) => Sent.Where(s => s.Peer == peer).Select(s => (string)s.Msg["t"]!);
 }
