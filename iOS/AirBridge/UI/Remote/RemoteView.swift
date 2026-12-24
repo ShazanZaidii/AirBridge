@@ -28,6 +28,8 @@ struct RemoteView: View {
     @AppStorage("RemoteSpeed") private var speed = 2.2
     @AppStorage("RemoteNaturalScroll") private var natural = true
     @AppStorage("RemoteVolumeButtons") private var volumeButtons = false
+    @AppStorage(MirrorQuality.resolutionKey) private var resolution = MirrorQuality.Resolution.auto.rawValue
+    @AppStorage(MirrorQuality.fpsKey) private var frameRate = 0
 
     init(peer: PeerInfo, mode: Mode? = nil) {
         self.peer = peer
@@ -75,6 +77,9 @@ struct RemoteView: View {
             #endif
         }
         .onChange(of: mode) { _, _ in modeChanged() }
+        // Another resolution or frame rate: the screen is asked for again.
+        .onChange(of: resolution) { _, _ in if mode == .screen { hub.open(ScreenSession(peerId: peer.id)) } }
+        .onChange(of: frameRate) { _, _ in if mode == .screen { hub.open(ScreenSession(peerId: peer.id)) } }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             input.releaseAll()
@@ -118,6 +123,18 @@ struct RemoteView: View {
                     .accessibilityLabel(typing ? tr("Hide keyboard") : tr("Keyboard"))
             }
             Menu {
+                if mode == .screen {
+                    Section(tr("Resolution")) {
+                        Picker(tr("Resolution"), selection: $resolution) {
+                            ForEach(MirrorQuality.Resolution.allCases) { r in Text(r.label).tag(r.rawValue) }
+                        }
+                    }
+                    Section(tr("Frame rate")) {
+                        Picker(tr("Frame rate"), selection: $frameRate) {
+                            ForEach(MirrorQuality.rates, id: \.self) { f in Text(f == 0 ? "\(tr("Auto")) (\(MirrorQuality.ownFps) fps)" : "\(f) fps").tag(f) }
+                        }
+                    }
+                }
                 if peer.takesInput {
                     Section(tr("Pointer speed")) {
                         Picker(tr("Pointer speed"), selection: $speed) { Text(tr("Slow")).tag(1.4); Text(tr("Normal")).tag(2.2); Text(tr("Fast")).tag(3.2) }

@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreMedia
 import Observation
+import UIKit
 
 /// Shows another device's screen on this iPhone (§8.7, this iPhone as `mirror_sink`): asks for the stream, decodes it in
 /// hardware and acks every frame, so a slow link makes the source skip frames instead of queueing them. Network callbacks
@@ -33,10 +34,12 @@ import Observation
         hasPicture = false
         let px = Identity.screenPixels
         // The long side of this screen at its own resolution is the sharpest picture it can show; more allows zooming in.
-        let side = min(2560, max(px.w, px.h))
+        // A chosen resolution caps it (the square box fits either shape of the other screen).
+        let side = min(2560, max(px.w, px.h), MirrorQuality.resolution.longSide ?? .max)
+        let fps = MirrorQuality.fps
         core.begin()
         let ok = PeerManager.shared.send(to: peerId, ["t": "mirror_start", "codecs": ["h264", "hevc"], "maxW": side, "maxH": side,
-                                                      "fps": 60, "bitrate": 16_000_000, "ackEvery": 1])
+                                                      "fps": fps, "bitrate": MirrorQuality.bitrate(side: side, fps: fps), "ackEvery": 1])
         guard ok else { phase = .stopped(tr("This device isn't connected")); return }
         let w = DispatchWorkItem { [weak self] in
             guard let self, self.phase == .connecting else { return }
@@ -170,5 +173,41 @@ nonisolated final class ScreenCore: @unchecked Sendable {
         if r.status == .failed || r.requiresFlushToResumeDecoding { r.flush(); askKey(force: false) }
         r.enqueue(sb)
         if !shown { shown = true; onPicture?() }
+    }
+}
+
+/// How sharp and how smooth a shown screen is (§8.7 `mirror_start`), chosen in Screen mode's ••• menu and kept for every
+/// computer. Auto: as sharp as this screen, as smooth as it (120 on ProMotion). The same rules as the other apps.
+enum MirrorQuality {
+    enum Resolution: String, CaseIterable, Identifiable {
+        case auto, p1080 = "1080p", p720 = "720p", p480 = "480p"
+        var id: String { rawValue }
+        /// The longest side it may have, nil for Auto.
+        var longSide: Int? {
+            switch self {
+            case .auto: nil
+            case .p1080: 1920
+            case .p720: 1280
+            case .p480: 854
+            }
+        }
+        var label: String { self == .auto ? tr("Auto") : rawValue }
+    }
+    static let resolutionKey = "MirrorResolution", fpsKey = "MirrorFps"
+    /// The standard rates to choose from; 0 is Auto.
+    static let rates = [0, 120, 60, 30]
+
+    static var resolution: Resolution { Resolution(rawValue: UserDefaults.standard.string(forKey: resolutionKey) ?? "") ?? .auto }
+    /// This screen's own rate: 60, or 120 with ProMotion.
+    static var ownFps: Int { min(120, max(30, UIScreen.main.maximumFramesPerSecond)) }
+    static var fps: Int {
+        let r = UserDefaults.standard.integer(forKey: fpsKey)
+        return rates.contains(r) && r > 0 ? r : ownFps
+    }
+
+    /// 16 Mbit/s for this screen's own size at 60 a second, more for smoother, less for smaller.
+    static func bitrate(side: Int, fps: Int) -> Int {
+        let k = min(1, Double(side) / 2560)
+        return Int(min(40_000_000, max(4_000_000, 16_000_000 * k * k * Double(fps) / 60)))
     }
 }
