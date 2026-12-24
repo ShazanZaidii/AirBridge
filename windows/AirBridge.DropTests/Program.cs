@@ -156,6 +156,20 @@ internal static class Program
         hr.Expire(t0.AddSeconds(4.7), autoHide: false);
         Check(hr.Cards.Count == 0, "cancelled card hides");
 
+        // A send that fails before the board's first report reached the cards
+        var hf = new HudState();
+        var fc = hf.QueueSend(new[] { "/tmp/a.txt" }, "p1", "Pixel", "a.txt", t0, TimeSpan.Zero);
+        hf.Due(t0);
+        var turnedDown = new TransferView("out-f", "Pixel", false, "a.txt", 100, 0, TransferState.Failed, "Rejected") { PeerId = "p1", Sources = new[] { "/tmp/a.txt" } };
+        hf.SendFailed(fc.Id, "Rejected (busy)", new[] { turnedDown }, t0.AddSeconds(0.1));
+        hf.Ingest(turnedDown, t0.AddSeconds(0.2)); // the board's own report comes after it
+        Check(hf.Cards.Count == 1 && hf.Cards[0] == fc && fc.TransferKey == "out-f" && fc.Failure == "Rejected" && fc.CanRetry, "a send that fails at once has one failed card");
+        hf.Relaunch(fc.Id, t0.AddSeconds(1));
+        hf.Ingest(turnedDown, t0.AddSeconds(1.1));
+        Check(hf.Cards.Count == 1 && fc.Stage == HudStage.Launching, "Retry after that isn't ended by the old report");
+        hf.SendFailed(fc.Id, "Not connected", new[] { turnedDown }, t0.AddSeconds(1.2));
+        Check(hf.Cards.Count == 1 && fc.Failure == "Not connected", "a send that never became a transfer fails its card with the reason");
+
         var ht = new HudState();
         var tc = ht.QueueSend(files, "p2", "PC", "2 files", t0, TimeSpan.Zero);
         ht.Due(t0);
