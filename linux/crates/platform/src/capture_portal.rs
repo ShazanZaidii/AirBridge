@@ -63,6 +63,10 @@ enum State {
     Idle,
     Charging { id: Option<u32>, charge: Charge },
     Forwarding { id: Option<u32> },
+    /// Caught where no device sits on the edge (KDE: barriers fill whole edges). Held while the push goes on, so one
+    /// push is one capture and one "Input Capture Started" notice, not one for every move (#37: it flashed); given back
+    /// when the pointer turns inward, slides along, or rests. Sliding into a device's part goes on like any push.
+    Outside { id: Option<u32>, barrier: u32, at: (f64, f64), last: u64 },
 }
 
 struct Desk {
@@ -74,6 +78,21 @@ struct Desk {
 
 impl Desk {
     /// The barrier `id` caught the pointer at `(x, y)`: the side, if a device sits right there.
+    fn side_of(&self, id: u32) -> Option<Side> {
+        self.sides.get((id as usize).checked_sub(1)?).map(|s| s.0)
+    }
+
+    /// `(x, y)` moved onto the outer edge of `side`, where the controller looks for it.
+    fn on_edge(&self, side: Side, (x, y): (f64, f64)) -> (f64, f64) {
+        let (ox, oy, w, h) = (self.origin.0 as f64, self.origin.1 as f64, self.size.0 as f64, self.size.1 as f64);
+        match side {
+            Side::Left => (ox, y.clamp(oy, oy + h - 1.0)),
+            Side::Right => (ox + w - 1.0, y.clamp(oy, oy + h - 1.0)),
+            Side::Top => (x.clamp(ox, ox + w - 1.0), oy),
+            Side::Bottom => (x.clamp(ox, ox + w - 1.0), oy + h - 1.0),
+        }
+    }
+
     fn hit(&self, id: u32, (x, y): (f64, f64)) -> Option<Side> {
         let (side, parts) = self.sides.get((id as usize).checked_sub(1)?)?;
         let at = if side.vertical() { y } else { x }.floor() as i32;
@@ -82,6 +101,11 @@ impl Desk {
             _ => Some(*side),
         }
     }
+}
+
+/// `AIRBRIDGE_DEBUG_CAPTURE=1`: every barrier, activation and release in the log (for a desktop we can't watch).
+fn debug() -> bool {
+    std::env::var_os("AIRBRIDGE_DEBUG_CAPTURE").is_some()
 }
 
 fn set_of(lines: &[(Side, Line)]) -> Vec<Barrier> {
@@ -93,6 +117,9 @@ async fn apply(ic: &InputCapture<'_>, s: &Session<'_, InputCapture<'_>>, edges: 
     let z = ic.zones(s).await.map_err(|e| e.to_string())?.response().map_err(|e| e.to_string())?;
     let list: Vec<Zone> = z.regions().iter().map(|r| (r.x_offset(), r.y_offset(), r.width(), r.height())).collect();
     let lines = barriers(&list, edges);
+    if debug() {
+        eprintln!("airbridge: capture: zones {list:?}, edges {edges:?} -> barriers {lines:?}");
+    }
     let r = ic.set_pointer_barriers(s, &set_of(&lines), z.zone_set()).await.map_err(|e| e.to_string())?.response().map_err(|e| e.to_string())?;
     let mut sides: Vec<(Side, Option<Vec<(i32, i32)>>)> = lines.iter().map(|l| (l.0, None)).collect();
     let refused: Vec<usize> = r.failed_barriers().iter().map(|id| id.get() as usize - 1).collect();
@@ -158,6 +185,13 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
     let start = Instant::now();
     let now = || start.elapsed().as_millis() as u64;
     let mut state = State::Idle;
+    // The newest activation: KDE's Deactivated may never arrive (the portal didn't pass it on, Plasma 6.8), so a new
+    // Activated while one is in progress means that one ended. Giving back an old id, KDE kept the pointer: dead here,
+    // the device's cursor stuck at its edge until a disconnect (#37).
+    let mut latest: Option<u32> = None;
+    // Alt held, from what libei says once the desktop lends the keyboard (its modifiers, and Alt keys pressed since):
+    // "Also hold Alt to cross" needs it, and it said "held" on every push before (#37: the setting did nothing).
+    let mut alt = false;
     let mut tick = tokio::time::interval(Duration::from_millis(40));
     // A frame's scroll: wheel notches win over the smooth deltas a wheel may also send.
     let (mut notches, mut smooth) = ((0.0f64, 0.0f64), (0.0f64, 0.0f64));
@@ -179,13 +213,33 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                             State::Charging { id, charge } => {
                                 let step = charge.motion(dx, dy, now());
                                 let (x, y) = rel(&desk, charge.position());
-                                on(Ev::Motion { x, y, dx, dy, button: false, alt: true }); // the desktop doesn't say which keys are down before it lends the pointer
+                                on(Ev::Motion { x, y, dx, dy, button: false, alt });
                                 if let Step::Release(x, y) = step {
-                                    let _ = ic.release(&s, *id, Some((x, y))).await;
+                                    let _ = ic.release(&s, latest.or(*id), Some((x, y))).await;
                                     state = State::Idle;
                                 }
                             }
                             State::Forwarding { .. } => on(Ev::Moved { dx, dy }),
+                            State::Outside { id, barrier, at, last } => {
+                                *last = now();
+                                let side = desk.side_of(*barrier).unwrap_or(Side::Right);
+                                let (out, along) = match side { Side::Right => (dx, dy), Side::Left => (-dx, dy), Side::Bottom => (dy, dx), Side::Top => (-dy, dx) };
+                                if side.vertical() { at.1 += along } else { at.0 += along }
+                                let p = desk.on_edge(side, *at);
+                                *at = p;
+                                if desk.hit(*barrier, p).is_some() {
+                                    // Slid along the edge into where a device sits, still pushing: the push goes on there.
+                                    if debug() {
+                                        eprintln!("airbridge: capture: slid into a device's part at {p:?}");
+                                    }
+                                    state = State::Charging { id: *id, charge: Charge::new(side, p, now()) };
+                                } else if out < -0.5 || (along.abs() > 1.0 && along.abs() > 2.0 * out.abs()) {
+                                    // Turning inward or moving along the edge: the pointer is the desktop's again, where it is.
+                                    let (id, p) = (latest.or(*id), p);
+                                    let _ = ic.release(&s, id, Some(p)).await;
+                                    state = State::Idle;
+                                }
+                            }
                             State::Idle => {}
                         }
                     }
@@ -202,7 +256,11 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                         // A click while measuring the push: it was meant for here.
                         State::Charging { id, charge } => {
                             let (x, y) = charge.position();
-                            let _ = ic.release(&s, *id, Some((x, y))).await;
+                            let _ = ic.release(&s, latest.or(*id), Some((x, y))).await;
+                            state = State::Idle;
+                        }
+                        State::Outside { id, at, .. } => {
+                            let _ = ic.release(&s, latest.or(*id), Some(*at)).await;
                             state = State::Idle;
                         }
                         State::Idle => {}
@@ -226,16 +284,38 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                         notches = (0.0, 0.0);
                         smooth = (0.0, 0.0);
                     }
+                    // XKB's Mod1 is Alt in every usual keymap.
+                    EiEvent::KeyboardModifiers(m) => {
+                        alt = m.depressed & (1 << 3) != 0;
+                        if debug() {
+                            eprintln!("airbridge: capture: modifiers {:#x} (alt {alt})", m.depressed);
+                        }
+                    }
                     // libei key codes are Linux key codes.
-                    EiEvent::KeyboardKey(k) if matches!(state, State::Forwarding { .. }) => {
-                        on(Ev::Key { code: k.key as u16, down: k.state == ei::keyboard::KeyState::Press });
+                    EiEvent::KeyboardKey(k) => {
+                        let down = k.state == ei::keyboard::KeyState::Press;
+                        if k.key == 56 || k.key == 100 {
+                            alt = down; // KEY_LEFTALT, KEY_RIGHTALT
+                        }
+                        if matches!(state, State::Forwarding { .. }) {
+                            on(Ev::Key { code: k.key as u16, down });
+                        }
                     }
                     _ => {}
                 }
             }
             a = activated.next() => {
                 let Some(a) = a else { return Err("no activation signal".into()) };
+                latest = a.activation_id().or(latest);
                 if !matches!(state, State::Idle) {
+                    // Activated again without a Deactivated in between: the old one is over, this id is the one to give back.
+                    if debug() {
+                        eprintln!("airbridge: capture: activated again ({:?}) while busy: taking the new id", a.activation_id());
+                    }
+                    match &mut state {
+                        State::Charging { id, .. } | State::Forwarding { id } | State::Outside { id, .. } => *id = a.activation_id(),
+                        State::Idle => {}
+                    }
                     continue;
                 }
                 let at = a.cursor_position().map(|(x, y)| (x as f64, y as f64));
@@ -243,6 +323,9 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                     (Some(ActivatedBarrier::Barrier(id)), Some(p)) => desk.hit(id.get(), p),
                     _ => None,
                 };
+                if debug() {
+                    eprintln!("airbridge: capture: activated barrier {:?} at {at:?} -> {side:?} (sides {:?}, origin {:?}, size {:?})", a.barrier_id(), desk.sides, desk.origin, desk.size);
+                }
                 match (side, at) {
                     (Some(side), Some((x, y))) => {
                         // Keep the point exactly on the outer edge, where the controller looks for it.
@@ -255,6 +338,16 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                         };
                         state = State::Charging { id: a.activation_id(), charge: Charge::new(side, p, now()) };
                     }
+                    (None, Some(p)) => match a.barrier_id() {
+                        // Where no device sits: held for this push (one capture, one notice), see State::Outside.
+                        Some(ActivatedBarrier::Barrier(b)) if desk.side_of(b.get()).is_some() => {
+                            let side = desk.side_of(b.get()).unwrap_or(Side::Right);
+                            state = State::Outside { id: a.activation_id(), barrier: b.get(), at: desk.on_edge(side, p), last: now() };
+                        }
+                        _ => {
+                            let _ = ic.release(&s, a.activation_id(), at).await;
+                        }
+                    },
                     _ => {
                         let _ = ic.release(&s, a.activation_id(), at).await;
                     }
@@ -263,6 +356,9 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
             d = deactivated.next() => {
                 if d.is_none() {
                     return Err("no deactivation signal".into());
+                }
+                if debug() {
+                    eprintln!("airbridge: capture: deactivated (was {})", match state { State::Idle => "idle", State::Charging { .. } => "charging", State::Forwarding { .. } => "forwarding", State::Outside { .. } => "outside" });
                 }
                 if matches!(state, State::Forwarding { .. }) {
                     on(Ev::Lost);
@@ -280,6 +376,9 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
             d = disabled.next() => {
                 if d.is_none() {
                     return Err("no disabled signal".into());
+                }
+                if debug() {
+                    eprintln!("airbridge: capture: disabled");
                 }
                 if matches!(state, State::Forwarding { .. }) {
                     on(Ev::Lost);
@@ -304,9 +403,12 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                 }
                 Some(Cmd::Release { x, y }) => {
                     let id = match state {
-                        State::Charging { id, .. } | State::Forwarding { id } => id,
-                        State::Idle => None,
+                        State::Charging { id, .. } | State::Forwarding { id } | State::Outside { id, .. } => latest.or(id),
+                        State::Idle => latest,
                     };
+                    if debug() {
+                        eprintln!("airbridge: capture: release {id:?} at ({x}, {y}) + origin {:?}", desk.origin);
+                    }
                     let _ = ic.release(&s, id, Some((x + desk.origin.0 as f64, y + desk.origin.1 as f64))).await;
                     state = State::Idle;
                 }
@@ -324,7 +426,14 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
             _ = tick.tick() => {
                 if let State::Charging { id, charge } = &state {
                     if let Step::Release(x, y) = charge.tick(now()) {
-                        let _ = ic.release(&s, *id, Some((x, y))).await;
+                        let _ = ic.release(&s, latest.or(*id), Some((x, y))).await;
+                        state = State::Idle;
+                    }
+                }
+                // Held where no device sits, and the hand stopped: give the pointer back.
+                if let State::Outside { id, at, last, .. } = &state {
+                    if now().saturating_sub(*last) > 250 {
+                        let _ = ic.release(&s, latest.or(*id), Some(*at)).await;
                         state = State::Idle;
                     }
                 }
