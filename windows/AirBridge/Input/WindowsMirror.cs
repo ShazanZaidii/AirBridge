@@ -184,6 +184,12 @@ namespace AirBridge.Input
         }
     }
 
+    /// <summary>Whether the fast capture passed its test in a child process at start (<see cref="MirrorPlatformFactory"/>).</summary>
+    internal static class FastCapture
+    {
+        public static volatile bool Allowed;
+    }
+
     /// <summary>Delivers a picture whenever the screen changes, up to <c>fps</c> a second, until disposed.</summary>
     internal sealed class ScreenCapture : IMirrorCapture
     {
@@ -208,13 +214,29 @@ namespace AirBridge.Input
                 DpiBootstrap.EnterThread(); // physical pixels, like the monitor list
                 g = Open();
                 var sw = Stopwatch.StartNew();
-                long interval = Stopwatch.Frequency / _fps, next = 0, look = 0;
+                long interval = Stopwatch.Frequency / _fps, next = 0, look = 0, opened = 0;
                 int gone = 0;
                 bool first = true, again = false;
                 while (!_thread.Stopping)
                 {
-                    var f = g.Grab(force: first, waitMs: Math.Max(1, 1000 / _fps));
+                    Nv12Frame? f;
+                    try { f = g.Grab(force: first, waitMs: Math.Max(1, 1000 / _fps)); }
+                    catch (Exception ex) when (g is DxgiGrabber)
+                    {
+                        // The fast capture broke after it had started (the card's video processor, reading the picture back):
+                        // the slower one takes over for the rest of this mirror instead of ending it.
+                        g = Slower(g, "failed: " + ex.Message);
+                        first = true; opened = sw.ElapsedTicks;
+                        continue;
+                    }
                     if (f != null) { first = again = false; _onFrame(f); }
+                    else if (first && g is DxgiGrabber && gone == 0 && sw.ElapsedTicks - opened > Stopwatch.Frequency * 3 / 2)
+                    {
+                        // Opened, but no picture after 1.5 s: some drivers duplicate a screen without ever handing over a frame.
+                        g = Slower(g, "no picture");
+                        opened = sw.ElapsedTicks;
+                        continue;
+                    }
                     if (sw.ElapsedTicks >= look)
                     {
                         // Turned, another resolution or moved: the size of the stream and the pointer's place on it are wrong now.
@@ -227,10 +249,16 @@ namespace AirBridge.Input
                     if (g.Failures >= _fps && gone == 0)
                     {
                         // Many failures in a row: the graphics driver was reset, or the screen is not available (locked, secure desktop).
-                        if (again) { why = "screen not available"; break; }
+                        if (again)
+                        {
+                            // Opened again and still failing. The fast capture gives the slower one a turn before the mirror ends.
+                            if (g is DxgiGrabber) { g = Slower(g, "keeps failing"); first = true; again = false; opened = sw.ElapsedTicks; continue; }
+                            why = "screen not available"; break;
+                        }
                         again = first = true;
                         g.Dispose(); g = null;
                         g = Open();
+                        opened = sw.ElapsedTicks;
                     }
                     next += interval;
                     long wait = next - sw.ElapsedTicks;
@@ -242,14 +270,27 @@ namespace AirBridge.Input
             if (!_thread.Stopping && why != null) _onStopped(why);
         }
 
+        /// <summary>Set once the fast capture failed during this mirror: from then on only the slower one is opened.</summary>
+        private bool _slow;
+
         private IScreenGrabber Open()
         {
+            if (_slow || !FastCapture.Allowed) return new GdiGrabber(_d, _w, _h, _onCursorShape);
             try { return new DxgiGrabber(_d.Id, _w, _h, _onCursorShape); }
             catch (Exception ex)
             {
                 AirBridge.Net.Log.Info("mirror: slower capture (" + ex.Message + ")");
                 return new GdiGrabber(_d, _w, _h, _onCursorShape);
             }
+        }
+
+        /// <summary>Ends the fast capture and opens the slower one in its place, for the rest of this mirror.</summary>
+        private IScreenGrabber Slower(IScreenGrabber fast, string why)
+        {
+            AirBridge.Net.Log.Warn("mirror: slower capture, the fast one " + why);
+            try { fast.Dispose(); } catch { }
+            _slow = true;
+            return new GdiGrabber(_d, _w, _h, _onCursorShape);
         }
 
         public void Dispose() => _thread.Stop();
@@ -514,6 +555,35 @@ namespace AirBridge.Input
                 if (key.AnnexB.Length < 200) return Fail("the keyframe is suspiciously small");
                 Console.WriteLine($"ok {w}x{h} {key.AnnexB.Length} bytes, out after {given} in");
                 return 0;
+            }
+            catch (Exception ex) { return Fail(ex.Message); }
+        }
+
+        /// <summary><c>--mirror-fasttest</c>: the fast capture (desktop duplication) of the display under the pointer, in a child
+        /// process like the test above, because a graphics driver can crash on it. Exit code 0 means it gave a proper picture.</summary>
+        public static int RunFast()
+        {
+            try
+            {
+                DpiBootstrap.EnterThread();
+                var d = new WindowsMirrorPlatform().PickDisplay();
+                if (d.Width < 2 || d.Height < 2) return Fail("no display found");
+                var (w, h) = MirrorSourceCore.Fit(d.PixelW, d.PixelH, 640, 360);
+                using var grab = new DxgiGrabber(d.Id, w, h, null);
+                var t = Stopwatch.StartNew();
+                while (t.ElapsedMilliseconds < 3000)
+                {
+                    var f = grab.Grab(force: true, waitMs: 50);
+                    if (f == null) continue;
+                    try
+                    {
+                        if (f.Length != VideoPixels.Nv12Size(w, h)) return Fail("the picture has the wrong size");
+                        Console.WriteLine($"ok {w}x{h} after {t.ElapsedMilliseconds} ms");
+                        return 0;
+                    }
+                    finally { f.Release(); }
+                }
+                return Fail("no picture in 3 seconds");
             }
             catch (Exception ex) { return Fail(ex.Message); }
         }

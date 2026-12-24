@@ -113,7 +113,8 @@ namespace AirBridge.Input
     /// <summary>
     /// Makes the real Windows platform, or one that declines. First it runs <c>AirBridge.exe --mirror-selftest</c> as a separate
     /// process: it grabs the real screen and encodes it with the real encoder. If that crashes, hangs or fails, only the throwaway
-    /// process is affected and mirror_source is simply not advertised.
+    /// process is affected and mirror_source is simply not advertised. Then <c>--mirror-fasttest</c> tries the fast capture the
+    /// same way: if the graphics driver crashes, hangs or gives no picture there, this PC uses the slower capture.
     /// </summary>
     public static class MirrorPlatformFactory
     {
@@ -139,9 +140,29 @@ namespace AirBridge.Input
                 AirBridge.Net.Log.Info("mirror: self-test passed (" + said + ")");
             }
             catch (Exception ex) { return No("The screen-mirroring self-test could not run: " + ex.Message); }
+            FastCapture.Allowed = Run(exe, "--mirror-fasttest", out var fast);
+            AirBridge.Net.Log.Info(FastCapture.Allowed ? "mirror: fast capture (" + fast + ")" : "mirror: slower capture, the fast one failed its test (" + fast + ")");
             var start = Vortice.MediaFoundation.MediaFactory.MFStartup(false);
             if (start.Failure) return No($"Media Foundation did not start (0x{start.Code:X8}).");
             return new WindowsMirrorPlatform();
+        }
+
+        /// <summary>Runs this exe with <paramref name="arg"/> as a throwaway process: true when it ends with 0 within 8 seconds.</summary>
+        private static bool Run(string exe, string arg, out string said)
+        {
+            said = "";
+            try
+            {
+                var psi = new ProcessStartInfo(exe, arg) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                using var p = Process.Start(psi);
+                if (p == null) { said = "did not start"; return false; }
+                var read = System.Threading.Tasks.Task.Run(() => p.StandardOutput.ReadToEnd());
+                if (!p.WaitForExit(8000)) { try { p.Kill(true); } catch { } said = "did not finish"; return false; }
+                said = read.Wait(1000) ? read.Result.Trim() : "";
+                if (p.ExitCode != 0 && said.Length == 0) said = $"exit {p.ExitCode}";
+                return p.ExitCode == 0;
+            }
+            catch (Exception ex) { said = ex.Message; return false; }
         }
     }
 }
