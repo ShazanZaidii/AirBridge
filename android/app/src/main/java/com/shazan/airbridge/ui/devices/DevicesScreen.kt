@@ -71,13 +71,14 @@ internal fun DevicesScreen(
     val devices = remember(paired, status) { DeviceOrder.sort(paired, status) }
     val airWeb by AirWebSession.current.collectAsState()
     val readyPeers by InputRouter.peers.collectAsState()
-    val resumeTick = rememberResumeTick()
-    val serviceRunning by ControlAccessibilityService.runningFlow.collectAsState()
     val setupDismissed by RemoteControlSetup.cardDismissed.collectAsState()
     // Re-checked on every resume (the user comes back from the system settings).
     val ownOff by com.shazan.airbridge.payment.PaymentPause.state.collectAsState()
     // Off because AirBridge itself switched it off (payment app, or no device for a minute) is not "needs setup".
-    val accessibilityOff = remember(resumeTick, serviceRunning, ownOff) { !ControlAccessibilityService.isRunning && !ownOff.ownOff }
+    // Only whether the permission is on: the service itself takes a moment to start after an update or a restart, and
+    // going by that made the card flash on and off while the permission was on all along.
+    val permitted = rememberControlPermitted()
+    val accessibilityOff = !permitted && !ownOff.ownOff
 
     forgetting?.let { p ->
         AlertDialog(
@@ -151,4 +152,28 @@ internal fun DevicesScreen(
             item { Spacer(Modifier.height(Dimens.md)) }
         }
     }
+}
+
+/** Whether AirBridge's control service is switched on in the system's accessibility settings, kept current as it changes. */
+@Composable
+private fun rememberControlPermitted(): Boolean {
+    val ctx = LocalContext.current
+    fun read(): Boolean {
+        val want = android.content.ComponentName(ctx, ControlAccessibilityService::class.java).flattenToString()
+        val on = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        return com.shazan.airbridge.payment.EnabledServices.split(on).any {
+            com.shazan.airbridge.payment.EnabledServices.normal(it) == com.shazan.airbridge.payment.EnabledServices.normal(want)
+        }
+    }
+    var permitted by remember { mutableStateOf(read()) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val obs = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { permitted = read() }
+        }
+        ctx.contentResolver.registerContentObserver(
+            android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, obs)
+        permitted = read()
+        onDispose { ctx.contentResolver.unregisterContentObserver(obs) }
+    }
+    return permitted
 }
