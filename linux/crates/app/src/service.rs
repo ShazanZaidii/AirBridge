@@ -165,6 +165,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         app: env!("CARGO_PKG_VERSION").into(),
         caps,
         screen,
+        hw: machine_hw(),
     };
     let paired = store.peers().map(|(id, p)| (id.clone(), p.name.clone(), p.plat.clone())).collect();
     let mut secret = [0u8; 32];
@@ -596,4 +597,17 @@ mod tests {
         assert_eq!(split_addr("a b"), None);
         assert_eq!(split_addr("host:port"), None);
     }
+}
+
+/// `hello.hw` (§3.1): a hash of this computer's machine id, never the id itself. AirBridge's own id is new on every
+/// install; this stays, so the other devices replace the old entry when AirBridge is installed again.
+fn machine_hw() -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let raw = ["/etc/machine-id", "/var/lib/dbus/machine-id"].iter().find_map(|p| std::fs::read_to_string(p).ok())?;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let d = Sha256::digest(format!("airbridge-hw|{raw}").as_bytes());
+    Some(d.iter().take(16).map(|b| format!("{b:02x}")).collect())
 }

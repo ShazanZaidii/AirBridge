@@ -9,7 +9,7 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 fn id(name: &str) -> Identity {
-    Identity { id: format!("{name}-id"), name: name.into(), plat: "linux".into(), app: "3.3.0".into(), caps: vec!["clip".into()], screen: None }
+    Identity { id: format!("{name}-id"), name: name.into(), plat: "linux".into(), app: "3.3.0".into(), caps: vec!["clip".into()], screen: None, hw: None }
 }
 
 fn cfg(name: &str, dir: &std::path::Path) -> HostConfig {

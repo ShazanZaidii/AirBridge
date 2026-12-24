@@ -200,6 +200,7 @@ async fn handshake(conn: u64, ws: &mut Ws, cfg: &HostConfig, events: &mpsc::Unbo
                         cfg.store.lock().unwrap().save_peer(&r.peer.id, Peer::new(&r.peer.name, &r.peer.plat, k, r.peer.hw.clone()))?;
                     }
                     let paired_now = r.new_key.is_some();
+                    tidy(&cfg, &sessions, &r.peer);
                     let _ = events.send(Event::Ready { peer: r.peer.clone(), paired_now });
                     return Ok(Some((r.channel, r.peer)));
                 }
@@ -249,6 +250,7 @@ pub async fn dial(addr: &str, port: u16, cfg: HostConfig, events: mpsc::Unbounde
                     p.addr = Some(format!("{addr}:{port}"));
                     store.save_peer(&r.peer.id, p)?;
                     drop(store);
+                    tidy(&cfg, &sessions, &r.peer);
                     let _ = events.send(Event::Ready { peer: r.peer.clone(), paired_now: r.new_key.is_some() });
                     break 'hs (r.channel, r.peer);
                 }
@@ -377,4 +379,17 @@ async fn run(mut ws: Ws, mut ch: Channel, peer: PeerInfo, cfg: HostConfig, event
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// A device just connected: entries of its earlier installs (same fingerprint, a new id each time) are dead, so they go.
+fn tidy(cfg: &HostConfig, sessions: &Sessions, peer: &PeerInfo) {
+    let connected = sessions.connected();
+    match cfg.store.lock().unwrap().tidy(&peer.id, peer.hw.as_deref(), &peer.hw_also, &connected) {
+        Ok(gone) => {
+            for g in gone {
+                eprintln!("airbridge: paired entry {g} is an earlier install of {}: removed", peer.name);
+            }
+        }
+        Err(e) => eprintln!("airbridge: tidying paired devices failed: {e}"),
+    }
 }

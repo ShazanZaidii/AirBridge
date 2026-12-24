@@ -17,6 +17,9 @@ pub struct Identity {
     pub caps: Vec<String>,
     /// Pixel size of the screen (`hello.screen`), when known.
     pub screen: Option<(u32, u32)>,
+    /// `hello.hw`: a fingerprint of this computer that survives reinstalling AirBridge (§3.1), so the other devices
+    /// replace the entry of an earlier install instead of keeping one dead entry per reinstall.
+    pub hw: Option<String>,
 }
 
 /// The other device, from its `hello`.
@@ -27,6 +30,8 @@ pub struct PeerInfo {
     pub plat: String,
     pub caps: Vec<String>,
     pub hw: Option<String>,
+    /// `hello.hw_also`: older fingerprints of the same device; entries saved under them are earlier installs too.
+    pub hw_also: Vec<String>,
     /// `hello.form`: "tv" from an Android TV (protocol §3.1, #52), else None. Only for how the device is shown.
     pub form: Option<String>,
 }
@@ -83,6 +88,7 @@ fn read_hello(m: &Value) -> Result<Hello, Fail> {
             plat: m.s("plat").unwrap_or("").into(),
             caps,
             hw: m.s("hw").filter(|h| h.len() <= 64).map(String::from),
+            hw_also: m.get("hw_also").and_then(|a| a.as_array()).map(|a| a.iter().take(4).filter_map(|v| v.as_str()).filter(|h| !h.is_empty() && h.len() <= 64).map(String::from).collect()).unwrap_or_default(),
             form: m.s("form").filter(|f| f.len() <= 16).map(String::from),
         },
         nonce,
@@ -106,6 +112,9 @@ fn hello(me: &Identity, nonce: &[u8], pk: &[u8], paired: Option<bool>) -> Value 
     }
     if let Some((w, h)) = me.screen {
         b = b.value("screen", serde_json::json!({"w": w, "h": h}));
+    }
+    if let Some(hw) = &me.hw {
+        b = b.str("hw", hw);
     }
     b.build()
 }

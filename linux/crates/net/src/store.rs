@@ -105,13 +105,43 @@ impl Store {
         self.peers.iter()
     }
 
-    /// Stores a pairing. A device that comes back under a new id after a reinstall (same `hw`) replaces its old entry.
+    /// Stores a pairing.
     pub fn save_peer(&mut self, id: &str, peer: Peer) -> io::Result<()> {
-        if let Some(hw) = &peer.hw {
-            self.peers.retain(|other, p| other == id || p.hw.as_ref() != Some(hw));
-        }
         self.peers.insert(id.into(), peer);
         self.flush()
+    }
+
+    /// The device `id` just connected with fingerprint `hw` (and its older ones, `also`): remember the fingerprint, and
+    /// remove the entries of earlier installs of the same device (a new id each time). Entries connected right now are
+    /// left alone (two installs can run on one device), and so is anything without a fingerprint. Returns the removed ids.
+    pub fn tidy(&mut self, id: &str, hw: Option<&str>, also: &[String], connected: &[String]) -> io::Result<Vec<String>> {
+        let mut mine: Vec<&str> = also.iter().map(String::as_str).filter(|h| !h.is_empty()).collect();
+        if let Some(h) = hw.filter(|h| !h.is_empty()) {
+            mine.push(h);
+        }
+        if mine.is_empty() || !self.peers.contains_key(id) {
+            return Ok(vec![]);
+        }
+        let mut changed = false;
+        if let (Some(h), Some(p)) = (hw, self.peers.get_mut(id)) {
+            if p.hw.as_deref() != Some(h) {
+                p.hw = Some(h.to_string());
+                changed = true;
+            }
+        }
+        let gone: Vec<String> = self
+            .peers
+            .iter()
+            .filter(|(other, p)| other.as_str() != id && !connected.contains(other) && p.hw.as_deref().is_some_and(|h| mine.contains(&h)))
+            .map(|(other, _)| other.clone())
+            .collect();
+        for g in &gone {
+            self.peers.remove(g);
+        }
+        if changed || !gone.is_empty() {
+            self.flush()?;
+        }
+        Ok(gone)
     }
 
     pub fn forget(&mut self, id: &str) -> io::Result<bool> {
@@ -159,8 +189,19 @@ mod tests {
         s.save_peer("old", Peer::new("Pixel", "android", [1; 32], Some("hw1".into()))).unwrap();
         s.save_peer("other", Peer::new("Pixel", "android", [2; 32], Some("hw2".into()))).unwrap();
         s.save_peer("new", Peer::new("Pixel", "android", [3; 32], Some("hw1".into()))).unwrap();
+        s.save_peer("legacy", Peer::new("Pixel", "android", [4; 32], None)).unwrap();
+        s.save_peer("busy", Peer::new("Pixel", "android", [5; 32], Some("hw1".into()))).unwrap();
+        assert_eq!(s.tidy("new", Some("hw1"), &[], &["busy".into()]).unwrap(), vec!["old".to_string()]);
         assert!(s.peer("old").is_none(), "same hardware, new id");
         assert!(s.peer("other").is_some(), "same name, other hardware: kept");
+        assert!(s.peer("legacy").is_some(), "no fingerprint: never guessed at");
+        assert!(s.peer("busy").is_some(), "connected right now: left alone");
+        // An entry saved under the device's older fingerprint is an earlier install too.
+        s.save_peer("older", Peer::new("Pixel", "android", [6; 32], Some("androidid".into()))).unwrap();
+        assert_eq!(s.tidy("new", Some("hw1"), &["androidid".into()], &["busy".into()]).unwrap(), vec!["older".to_string()]);
+        // And a device that starts sending a fingerprint gets it stored.
+        assert_eq!(s.tidy("legacy", Some("hw9"), &[], &[]).unwrap(), Vec::<String>::new());
+        assert_eq!(s.peer("legacy").unwrap().hw.as_deref(), Some("hw9"));
         assert!(s.forget("new").unwrap());
         assert!(!s.forget("new").unwrap());
     }
