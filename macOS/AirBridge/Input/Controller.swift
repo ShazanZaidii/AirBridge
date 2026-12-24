@@ -149,7 +149,8 @@ nonisolated final class Controller: @unchecked Sendable {
         }
         // No AXIsProcessTrusted() gate here: it is cached and can keep saying no after Accessibility is allowed again.
         // tapCreate asks WindowServer, which answers live (nil while it isn't allowed, without asking the user anything).
-        let types: [UInt32] = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 22, 25, 26, 27]
+        // 30: the Dock's swipe events (Mission Control, App Exposé, Spaces), only acted on while the cursor is on a phone.
+        let types: [UInt32] = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 14, 22, 25, 26, 27, 30]
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << CGEventMask($1)) }
         let callback: CGEventTapCallBack = { _, type, event, refcon in
             let c = Unmanaged<Controller>.fromOpaque(refcon!).takeUnretainedValue()
@@ -412,6 +413,7 @@ nonisolated final class Controller: @unchecked Sendable {
             resetCharge()
             return pass
         }
+        if type.rawValue == 30 { return phoneSwipe(event) ? nil : pass }
         lastTapEvent = CFAbsoluteTimeGetCurrent()
         if event.getIntegerValueField(.eventSourceUserData) == Injector.tag { return pass }
         if type == .flagsChanged { noteCaps(event.flags) }
@@ -420,6 +422,35 @@ nonisolated final class Controller: @unchecked Sendable {
             return handleLocal(type, event) ? pass : nil
         }
         return handleRemote(type, event) ? pass : nil
+    }
+
+    // Three-finger swipes on the Mac's trackpad while the cursor is on a phone. macOS turns them into the Dock's own swipe
+    // events (Mission Control up, App Exposé down, Spaces sideways) before any app sees them; this takes the vertical ones
+    // while on a phone, so the Mac does nothing and the phone does: down takes a screenshot, as many phones do with three
+    // fingers, and up opens recent apps. Sideways ones still switch the Mac's Spaces.
+    private var swipeTaken = false
+    private var swipeLast: Double = 0
+
+    private func phoneSwipe(_ e: CGEvent) -> Bool {
+        guard session != nil, let peer = ControlGate.shared.controlling,
+              peers.first(where: { $0.id == peer })?.platform == "android" else { return false }
+        func i(_ f: UInt32) -> Int64 { CGEventField(rawValue: f).map { e.getIntegerValueField($0) } ?? 0 }
+        func d(_ f: UInt32) -> Double { CGEventField(rawValue: f).map { e.getDoubleValueField($0) } ?? 0 }
+        let kind = i(110), phase = i(132), motion = i(123), progress = d(124)
+        guard kind == 23 else { return false }          // 23: the Dock's swipe
+        if phase == 1 { swipeTaken = motion == 2; swipeLast = 0 }   // began: vertical ones are the phone's
+        guard swipeTaken else { return false }
+        if progress != 0 { swipeLast = progress }
+        if phase == 4 || phase == 8 {                     // ended / cancelled
+            swipeTaken = false
+            if phase == 4, abs(swipeLast) > 0.05 {
+                // macOS reports a swipe down as a positive progress (measured on a real trackpad).
+                let name = swipeLast > 0 ? "screenshot" : "recents"
+                InputLog.shared.log("three fingers \(swipeLast > 0 ? "down" : "up") on \(peerName(peer)): \(name)")
+                PeerBus.shared.send(to: peer, ["t": "action", "name": name])
+            }
+        }
+        return true
     }
 
     private static func buttonNumber(_ type: CGEventType, _ e: CGEvent) -> Int {
