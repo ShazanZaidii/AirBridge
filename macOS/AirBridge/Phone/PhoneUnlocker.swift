@@ -25,6 +25,12 @@ import LocalAuthentication
         var enrolled = false
         /// Set up to open: allowed and (enrolled or not a secure lock).
         var ready = false
+        /// Which lock: "app" (an app lock in front), "screen" (the lock screen, lit), "off" (the screen is dark);
+        /// nil from phones that don't say.
+        var what: String? = nil
+
+        /// Something to open in front of someone using the phone right now (not a screen that just went dark).
+        var openable: Bool { locked && ready && (what == "app" || what == "screen") }
     }
 
     enum Outcome: Equatable {
@@ -78,7 +84,14 @@ import LocalAuthentication
         PhoneLock(locked: m["locked"] as? Bool ?? false,
                   allowed: m["allowed"] as? Bool ?? false,
                   enrolled: m["enrolled"] as? Bool ?? false,
-                  ready: m["ready"] as? Bool ?? false)
+                  ready: m["ready"] as? Bool ?? false,
+                  what: m["what"] as? String)
+    }
+
+    /// The phone's lock changed while this Mac's cursor is on it: an app lock just came up (or the lit lock screen).
+    /// Offer Touch ID then, as on crossing, so opening a locked app needs no trip out and back in.
+    nonisolated static func shouldOfferInPlace(old: PhoneLock?, new: PhoneLock, cursorOnIt: Bool) -> Bool {
+        cursorOnIt && new.openable && (old?.openable != true || old?.what != new.what)
     }
 
     nonisolated static func outcome(_ m: [String: Any]) -> Outcome {
@@ -111,7 +124,12 @@ import LocalAuthentication
         Task { @MainActor in
             switch type {
             case "unlock_state":
-                self.phones[peerId] = Self.parse(m)
+                let old = self.phones[peerId], new = Self.parse(m)
+                self.phones[peerId] = new
+                if Self.shouldOfferInPlace(old: old, new: new, cursorOnIt: ControlGate.shared.controlling == peerId) {
+                    let name = PeerManager.shared.peers().first { $0.id == peerId }?.name ?? Layout.shared.placement(for: peerId)?.name ?? tr("The phone")
+                    self.offerOnCross(peerId: peerId, name: name)
+                }
             case "unlock_result":
                 guard let w = self.waiting[peerId], (m["id"] as? String) == w.id else { return }
                 self.waiting[peerId] = nil
