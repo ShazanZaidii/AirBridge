@@ -39,7 +39,8 @@ object AppLockWatch {
         // lock (vivo's fingerprint UI, status bar, gesture/daemon bars) fire window-state events with a generic
         // widget/view class - ignore those, or they'd wrongly clear the flag while the lock is still showing.
         if (c.startsWith("android.widget.") || c.startsWith("android.view.") || c.startsWith("android.inputmethodservice.")) return
-        appLock = KNOWN.contains(c) || (p == LOCKER_PKG && c.contains("secret") && c.contains("Password"))
+        val now = KNOWN.contains(c) || (p == LOCKER_PKG && c.contains("secret") && c.contains("Password"))
+        if (now != appLock) { appLock = now; PhoneUnlock.frontChanged() }
     }
 
     /** The lock screen can clear it directly (e.g. after a successful app unlock the app itself comes forward). */

@@ -70,8 +70,12 @@ object PhoneUnlock {
             appLock -> hasApps
             else -> true                   // nothing locked
         }
+        // Which lock it is, so a computer whose cursor is on this phone can offer to open an app lock the moment it comes up,
+        // without the cursor leaving and crossing again; a screen that only went dark is not something to open right away.
+        val what = when { !l.screenOn -> "off"; l.keyguard -> "screen"; appLock -> "app"; else -> null }
         return JSONObject().put("t", "unlock_state")
             .put("locked", locked).put("allowed", allowed).put("enrolled", enrolled).put("ready", ready)
+            .apply { if (what != null) put("what", what) }
             .apply { if (allowed && !btName.isNullOrBlank()) put("bt_name", btName.take(100)) }
     }
 
@@ -178,6 +182,9 @@ object PhoneUnlock {
     }
 
     private fun schedulePush() = worker.postDelayed({ pushAll() }, 300)
+
+    /** An app lock came forward or went away: tell the computers now, not at the next 3 s look. */
+    fun frontChanged() { if (::app.isInitialized) worker.postDelayed({ pushAll() }, 150) }
 
     private fun result(peerId: String, id: String, ok: Boolean, reason: String?) {
         val m = JSONObject().put("t", "unlock_result").put("id", id).put("ok", ok)

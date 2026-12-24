@@ -28,4 +28,12 @@ class PhoneUnlockTest {
 
     @Test fun screenOffWithoutKeyguardStillWakes() =
         assertEquals(Plan.OPEN, PhoneUnlock.plan(true, true, Lock(screenOn = false, keyguard = false, needsCredential = false)))
+
+    @Test fun theStateSaysWhichLockIsUp() {
+        fun what(l: Lock, app: Boolean) = PhoneUnlock.stateMessage(true, true, true, app, l).optString("what", "")
+        assertEquals("app", what(open, app = true))
+        assertEquals("screen", what(secureLocked, app = false))
+        assertEquals("off", what(swipeLocked, app = false))
+        assertEquals("", what(open, app = false))
+    }
 }

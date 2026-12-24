@@ -1455,6 +1455,8 @@ S→K {"t":"unlock_result","id":"3f1c…","ok":true}
   such a peer is connected). `locked` = there is something to open: the lock screen is showing / the screen is off, **or**
   an app lock is in front; `allowed` = the "Unlock with Touch ID" switch (off by default); `enrolled` = a credential is
   enrolled for whatever is locked now; `ready` = `allowed` and the phone can open it (enrolled, or a non-secure lock).
+  `what` (optional) = which lock: `"app"` (an app lock in front of an open phone), `"screen"` (the lock screen, lit),
+  `"off"` (the screen is dark); absent when nothing is locked. Sent the moment an app lock comes forward or goes away.
   `bt_name` may be present but is unused.
 - `unlock_request` carries no target: the phone decides from what is on screen. Its own lock screen takes priority; else
   an app lock in front; else there is nothing to do. It wakes the screen, reveals the credential view (an accessibility
@@ -1467,7 +1469,9 @@ S→K {"t":"unlock_result","id":"3f1c…","ok":true}
   that is up), `rejected` (the credential was entered but the lock refused it — e.g. the user changed it), `replay_failed`,
   `service_off` (the accessibility service is off), `already_open`, `failed`. On `ok` the lock is open.
 - The computer side only offers Touch ID when the phone is locked and set up, offers it the moment the cursor crosses onto
-  a locked device (no menu), its own cursor or one passing on through it (§8.6), and backs off after a failed read so it can never push the computer's own Touch ID — which
+  a locked device (no menu), its own cursor or one passing on through it (§8.6), and again, with the cursor already on
+  the phone (or its screen on show), when `what` turns to `"app"` or `"screen"` (a locked app opened, the lock screen lit),
+  never for `"off"`, and backs off after a failed read so it can never push the computer's own Touch ID — which
   macOS shares across the whole system — into a lockout. A wet-finger or lockout is reported to the user in words.
 
 
