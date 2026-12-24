@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -98,6 +99,8 @@ namespace AirBridge.Net
         public string PeerPlat { get; private set; } = "";
         /// <summary>The peer's hardware fingerprint (<c>hello.hw</c>), if it sent one: the same physical device across reinstalls.</summary>
         public string? PeerHw { get; private set; }
+        /// <summary>Older fingerprints of the same device (<c>hello.hw_also</c>): entries saved with them are earlier installs too.</summary>
+        public IReadOnlyList<string> PeerHwAlso { get; private set; } = System.Array.Empty<string>();
         public IReadOnlySet<string> PeerCaps { get; private set; } = new HashSet<string>();
         public int ScreenW { get; private set; }
         public int ScreenH { get; private set; }
@@ -508,6 +511,10 @@ namespace AirBridge.Net
             PeerPlat = Protocol.Str(o, "plat") ?? "";
             UiSettings.NoteForm(id, Protocol.Str(o, "form"));
             PeerHw = Protocol.Str(o, "hw") is { Length: > 0 } hwv ? (hwv.Length > 64 ? hwv[..64] : hwv) : null;
+            PeerHwAlso = o["hw_also"] is System.Text.Json.Nodes.JsonArray hwa
+                ? hwa.Take(4).Select(n => { try { return n?.GetValue<string>(); } catch { return null; } })
+                     .Where(h => !string.IsNullOrEmpty(h)).Select(h => h!.Length > 64 ? h[..64] : h).ToList()
+                : (IReadOnlyList<string>)System.Array.Empty<string>();
             _peerNonce = nonce;
             _t = Role == SessionRole.Outbound
                 ? HandshakeCrypto.Transcript(_myNonce, nonce, _svc.Identity.Id, id, _myPk, peerPk!)

@@ -26,6 +26,8 @@ internal static class Program
         Check("a different fingerprint is kept even with the same name", !Ids(StaleDevices.Superseded("new", "H", paired, None())).Contains("other"));
         Check("no fingerprint is never guessed at", !Ids(StaleDevices.Superseded("new", "H", paired, None())).Contains("legacy"));
         Check("nothing without a fingerprint from the device", StaleDevices.Superseded("new", null, paired, None()).Count == 0);
+        Check("an entry saved under the device's older fingerprint is an earlier install too",
+              Ids(StaleDevices.Superseded("new2", "NEW", paired, None(), new[] { "H" })).SetEquals(new[] { "old1", "old2", "new" }));
         Check("an entry connected right now is left alone", Ids(StaleDevices.Superseded("new", "H", paired, new HashSet<string> { "old1" })).SetEquals(new[] { "old2" }));
         var twins = new List<StaleDevices.Entry> { E("a", "My phone", hw: "H1"), E("b", "My phone", hw: "H2") };
         Check("two devices with one name are both kept", StaleDevices.Superseded("b", "H2", twins, None()).Count == 0);

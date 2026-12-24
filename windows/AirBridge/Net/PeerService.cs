@@ -301,7 +301,7 @@ namespace AirBridge.Net
             string? id = s.PeerId;
             if (id == null || s.PeerHw is not string hw || Store.Get(id) == null) return;
             var connected = ReadySessions().Select(x => x.PeerId!).ToHashSet();
-            var gone = StaleDevices.Superseded(id, hw, StoredEntries(), connected);
+            var gone = StaleDevices.Superseded(id, hw, StoredEntries(), connected, s.PeerHwAlso);
             foreach (var e in gone)
             {
                 Layout.Migrate(e.Id, id);

@@ -17,10 +17,13 @@ namespace AirBridge.Net
         /// <summary>Entries that are the same physical device as <paramref name="current"/> (just connected, fingerprint
         /// <paramref name="hw"/>) under an older install. Anything connected right now is left alone (two installs can run on
         /// one device at once).</summary>
-        public static List<Entry> Superseded(string current, string? hw, IEnumerable<Entry> among, ISet<string> connected)
+        /// <param name="also">The device's older fingerprints (<c>hello.hw_also</c>), so entries saved under one of them match too.</param>
+        public static List<Entry> Superseded(string current, string? hw, IEnumerable<Entry> among, ISet<string> connected, IEnumerable<string>? also = null)
         {
-            if (string.IsNullOrEmpty(hw)) return new List<Entry>();
-            return among.Where(e => e.Id != current && e.Hw == hw && !connected.Contains(e.Id)).ToList();
+            var mine = new HashSet<string>((also ?? Enumerable.Empty<string>()).Where(h => !string.IsNullOrEmpty(h)));
+            if (!string.IsNullOrEmpty(hw)) mine.Add(hw);
+            if (mine.Count == 0) return new List<Entry>();
+            return among.Where(e => e.Id != current && e.Hw != null && mine.Contains(e.Hw) && !connected.Contains(e.Id)).ToList();
         }
 
         /// <summary>Entries with no fingerprint that look like earlier installs of <paramref name="current"/> (same kind of
