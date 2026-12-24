@@ -17,6 +17,34 @@ Check("an image has the lower limit even where files may be bigger", !ClipboardM
 Check("nothing is not sent", !ClipboardMedia.Allowed(new List<long>(), false));
 Check("an unknown size is not sent", !ClipboardMedia.Allowed(new List<long> { -1 }, true));
 
+// Which copies the other devices already have.
+{
+    var echo = new ClipboardEcho();
+    echo.ReceivedText("abc");
+    Check("text from another device doesn't go back", !echo.LocalText("abc"));
+    Check("however often it is seen", !echo.LocalText("abc"));
+    Check("another text goes out", echo.LocalText("xyz"));
+    Check("the received text, copied again after another one, goes out", echo.LocalText("abc"));
+    Check("the same text twice goes out twice, as before", echo.LocalText("abc"));
+
+    byte[] a = { 1 }, b = { 2 };
+    echo.ReceivedText("abc");
+    Check("files go out", echo.LocalMedia(a));
+    Check("the received text, copied again after files, goes out", echo.LocalText("abc"));
+    echo.ReceivedText("abc"); echo.ReceivedMedia();
+    Check("the received text, copied again after a received picture, goes out", echo.LocalText("abc"));
+
+    Check("the first files go out", echo.LocalMedia(a));
+    Check("the same files twice in a row go out once", !echo.LocalMedia(a));
+    Check("other files go out", echo.LocalMedia(b) && echo.LocalMedia(a));
+    echo.LocalText("abc");
+    Check("the same files after a text go out again", echo.LocalMedia(a));
+    echo.ReceivedText("def");
+    Check("the same files after a received text go out again", echo.LocalMedia(a));
+    echo.MediaFailed();
+    Check("files that weren't taken go out again", echo.LocalMedia(a));
+}
+
 string dir = Path.Combine(Path.GetTempPath(), "clipcheck-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(dir);
 try

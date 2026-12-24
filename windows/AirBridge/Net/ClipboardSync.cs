@@ -20,24 +20,15 @@ namespace AirBridge.Net
     public sealed class ClipboardSync
     {
         private readonly PeerService _svc;
-        private readonly object _gate = new();
-        private byte[]? _lastSetByUs;
-        /// <summary>Hash of the picture or file list this PC last sent: the same copy is not sent twice in a row.</summary>
-        private byte[]? _lastMediaSent;
+        private readonly ClipboardEcho _echo = new();
 
         public ClipboardSync(PeerService svc) { _svc = svc; }
-
-        private static byte[] Hash(string text) => SHA256.HashData(Encoding.UTF8.GetBytes(text));
 
         /// <summary>STA: the local clipboard now contains <paramref name="text"/>.</summary>
         public void OnLocalText(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
-            lock (_gate)
-            {
-                // Echo suppression: this is the content we just set from the network.
-                if (_lastSetByUs != null && Protocol.MacEquals(_lastSetByUs, Hash(text))) return;
-            }
+            if (!_echo.LocalText(text)) return; // the content we just set from the network
             if (ClipboardManager.ShouldIgnore(text)) return;
             if (Encoding.UTF8.GetByteCount(text) > Protocol.MaxClipBytes)
             {
@@ -81,7 +72,7 @@ namespace AirBridge.Net
             if (app == null) return;
             app.Dispatcher.BeginInvoke(new Action(() =>
             {
-                lock (_gate) _lastSetByUs = Hash(text);
+                _echo.ReceivedText(text);
                 if (!ClipboardManager.TrySetText(text)) Log.Warn($"Could not set clipboard from {from.PeerName}");
             }));
         }
@@ -92,12 +83,19 @@ namespace AirBridge.Net
         public void OnLocalFiles(IReadOnlyList<string> paths)
         {
             if (!HasMediaPeer()) return;
-            var files = new List<string>(); var sizes = new List<long>(); int folders = 0;
+            var files = new List<string>(); var sizes = new List<long>(); var what = new StringBuilder(); int folders = 0;
             foreach (var p in paths)
             {
                 try
                 {
-                    if (File.Exists(p)) { files.Add(p); sizes.Add(new FileInfo(p).Length); }
+                    if (File.Exists(p))
+                    {
+                        // Looked at once, here: a file that is deleted meanwhile is left out, and the others still go.
+                        var f = new FileInfo(p);
+                        long size = f.Length;
+                        what.Append($"{p}|{size}|{f.LastWriteTimeUtc.Ticks}\n");
+                        files.Add(p); sizes.Add(size);
+                    }
                     else if (Directory.Exists(p)) folders++;
                 }
                 catch { }
@@ -112,8 +110,7 @@ namespace AirBridge.Net
                 App.Notify(Words.T("Clipboard not synced"), Words.T("The copied files are too big to sync (over 100 MB or 20 files)."));
                 return;
             }
-            var key = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", files.Select(f => $"{f}|{new FileInfo(f).Length}|{File.GetLastWriteTimeUtc(f).Ticks}"))));
-            if (!NewMedia(key)) return;
+            if (!_echo.LocalMedia(SHA256.HashData(Encoding.UTF8.GetBytes(what.ToString())))) return;
             SendMedia(files, cleanup: null);
         }
 
@@ -126,23 +123,13 @@ namespace AirBridge.Net
                 App.Notify(Words.T("Clipboard not synced"), Words.T("That image is too big to sync (over 25 MB)."));
                 return;
             }
-            if (!NewMedia(SHA256.HashData(png))) return;
+            if (!_echo.LocalMedia(SHA256.HashData(png))) return;
             string? file = ClipboardInbox.WriteOutFile("clipboard.png", png);
             if (file == null) return;
             SendMedia(new List<string> { file }, cleanup: () => ClipboardInbox.Discard(file));
         }
 
         private bool HasMediaPeer() => _svc.ReadySessions().Any(s => s.PeerCaps.Contains("clip_media"));
-
-        private bool NewMedia(byte[] key)
-        {
-            lock (_gate)
-            {
-                if (_lastMediaSent != null && Protocol.MacEquals(_lastMediaSent, key)) return false;
-                _lastMediaSent = key;
-                return true;
-            }
-        }
 
         /// <summary>Sends <paramref name="files"/> as a clipboard transfer to every ready peer that can take one; runs
         /// <paramref name="cleanup"/> once the last of those transfers has ended.</summary>
@@ -162,7 +149,7 @@ namespace AirBridge.Net
                         else
                         {
                             Log.Warn($"clipboard: {s.PeerName} didn't take it: {r.Error}");
-                            lock (_gate) _lastMediaSent = null; // copying it again tries again
+                            _echo.MediaFailed();
                         }
                     }
                     catch (Exception ex) { Log.Warn($"Clipboard transfer to {s.PeerName} failed: {ex.Message}"); }
@@ -179,6 +166,7 @@ namespace AirBridge.Net
             {
                 try
                 {
+                    _echo.ReceivedMedia();
                     ClipboardInbox.PurgeOld();
                     if (paths.Count == 1 && ClipboardMedia.IsImageFile(paths[0]) && ClipboardManager.TrySetImageFile(paths[0])) return;
                     var sc = new StringCollection();
