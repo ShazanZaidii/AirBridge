@@ -54,6 +54,9 @@ import CryptoKit
         }
         let h = ClipboardSync.hash(text)
         if h == lastReceivedHash || h == lastSentHash { return }
+        // Something else was copied here: what came from another device is held back only until then, so copying it
+        // again later is a new copy and goes out (#65).
+        lastReceivedHash = nil
         guard ClipboardSync.passesFilters(text) else { return }
         guard text.utf8.count <= Proto.clipMaxBytes else {
             AppModel.shared.notice(tr("Clipboard too large to sync (over 512 KB)"))
@@ -130,6 +133,7 @@ import CryptoKit
         let h = ClipboardSync.hash(key)
         if h == lastReceivedHash || h == lastSentHash { return }
         lastSentHash = h
+        lastReceivedHash = nil
         PeerManager.shared.broadcastClipMedia(files, cleanup: {})
     }
 
@@ -150,6 +154,7 @@ import CryptoKit
                 let me = ClipboardSync.shared
                 if h == me.lastReceivedHash || h == me.lastSentHash { ClipboardInbox.discard(file); return }
                 me.lastSentHash = h
+                me.lastReceivedHash = nil
                 PeerManager.shared.broadcastClipMedia([file]) { ClipboardInbox.discard(file) }
             }
         }
