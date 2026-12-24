@@ -40,7 +40,7 @@ import Observation
         case "screen_time", "screen_time_icon":
             ScreenTimeStore.shared.receive(peer, t, m)
         case _ where t.hasPrefix("unlock_"):
-            FaceUnlock.shared.receive(peer.id, t, m)
+            FaceUnlock.shared.receive(peer.id, t, m, name: peer.name)
         default: break
         }
     }

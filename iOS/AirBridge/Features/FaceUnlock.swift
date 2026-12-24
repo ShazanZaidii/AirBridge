@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import LocalAuthentication
 import Observation
 
@@ -8,7 +9,21 @@ import Observation
 @MainActor @Observable final class FaceUnlock {
     static let shared = FaceUnlock()
 
-    struct PhoneLock: Equatable { var locked = false, allowed = false, enrolled = false, ready = false }
+    struct PhoneLock: Equatable {
+        var locked = false, allowed = false, enrolled = false, ready = false
+        /// "app" (an app lock in front), "screen" (the lock screen, lit), "off" (dark); nil from phones that don't say.
+        var what: String? = nil
+        /// Something to open in front of someone using the phone right now.
+        var openable: Bool { locked && ready && (what == "app" || what == "screen") }
+    }
+
+    private var lastCancel: [String: Date] = [:]
+
+    /// An app lock (or the lit lock screen) just came up on the phone whose screen is on show here: offer Face ID
+    /// then, so opening a locked app from this iPhone needs no trip back to the list.
+    nonisolated static func shouldOfferInPlace(old: PhoneLock?, new: PhoneLock, viewing: Bool) -> Bool {
+        viewing && new.openable && (old?.openable != true || old?.what != new.what)
+    }
 
     private(set) var phones: [String: PhoneLock] = [:]
     private(set) var busy: Set<String> = []
@@ -41,7 +56,7 @@ import Observation
             } catch {
                 busy.remove(id)
                 switch (error as? LAError)?.code {
-                case .userCancel, .appCancel, .systemCancel: break
+                case .userCancel, .appCancel, .systemCancel: lastCancel[id] = Date()
                 case .biometryLockout: AppModel.shared.notice(tr("Too many tries. Lock and unlock this iPhone once, then try again."))
                 default: AppModel.shared.notice(tr("{0} didn't recognise you", Self.label))
                 }
@@ -57,10 +72,17 @@ import Observation
 
     private func end(_ id: String, _ text: String) { waiting[id] = nil; busy.remove(id); AppModel.shared.notice(text) }
 
-    func receive(_ id: String, _ t: String, _ m: [String: Any]) {
+    func receive(_ id: String, _ t: String, _ m: [String: Any], name: String = "") {
         if t == "unlock_state" {
-            phones[id] = PhoneLock(locked: m.bool("locked") ?? false, allowed: m.bool("allowed") ?? false,
-                                   enrolled: m.bool("enrolled") ?? false, ready: m.bool("ready") ?? false)
+            let old = phones[id]
+            let new = PhoneLock(locked: m.bool("locked") ?? false, allowed: m.bool("allowed") ?? false,
+                                enrolled: m.bool("enrolled") ?? false, ready: m.bool("ready") ?? false, what: m.str("what"))
+            phones[id] = new
+            let viewing = RemoteHub.shared.screen?.peerId == id && UIApplication.shared.applicationState == .active
+            if Self.shouldOfferInPlace(old: old, new: new, viewing: viewing), Self.available, !busy.contains(id),
+               Date().timeIntervalSince(lastCancel[id] ?? .distantPast) > 4 {
+                unlock(id, name: name.isEmpty ? tr("The phone") : name)
+            }
         } else if t == "unlock_result", let w = waiting[id], m.str("id") == w.id {
             if m.bool("ok") == true { end(id, tr("{0} unlocked", w.name)); return }
             switch m.str("reason") {
