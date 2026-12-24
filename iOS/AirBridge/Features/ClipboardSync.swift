@@ -123,6 +123,8 @@ import UniformTypeIdentifiers
             return
         }
         lastSentHash = h
+        // This copy is the latest now: what came from another device, copied again later, goes out too (#65).
+        if h != lastReceivedHash { lastReceivedHash = nil }
         PeerManager.shared.broadcastClip(["t": "clip", "kind": "text", "text": text, "ts": Proto.nowMs()], only: only)
         if manual { AppModel.shared.notice(ClipboardSync.sentText(targets)) }
     }
@@ -141,6 +143,7 @@ import UniformTypeIdentifiers
         }
         guard let file = ClipboardInbox.outFile(named: name, data: data) else { return }
         lastSentHash = h
+        if h != lastReceivedHash { lastReceivedHash = nil }
         PeerManager.shared.broadcastClipMedia([file], only: only) { ClipboardInbox.discard(file) }
         if manual { AppModel.shared.notice(ClipboardSync.sentText(targets)) }
     }
