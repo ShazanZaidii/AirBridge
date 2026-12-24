@@ -171,4 +171,10 @@ class ScrollFingerTest {
         assertNull("plain Delete deletes", TextKeys.fromMac(Hid.BACKSPACE, 0))
         assertNull("Windows' Ctrl+Left already is Android's", TextKeys.fromMac(Hid.LEFT, Mods.CTRL))
     }
+
+    @Test fun aSidewaysSwipeStartsUnderTheCursor() {
+        // A screenshot's thumbnail in the lower left: swiped left to dismiss, the finger must go down on it.
+        moves(10, 0f, dx = -12f, cx = 200f, cy = 2000f); f.feed(0f, 0f, 200f, 2000f, Phase.END); s.run(300)
+        assertEquals(200f, s.strokes[0].p.first().x, 1f)
+    }
 }

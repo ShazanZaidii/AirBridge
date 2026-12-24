@@ -153,7 +153,9 @@ internal class ScrollFinger(private val pad: Pad) {
             if (move > 0 && at <= edge) return LOW
         }
         val keep = (if (side) SIDE_DP else BAR_DP) * pad.density
-        val room = size * ROOM
+        // Room ahead only for up and down, where long lists are. Sideways targets are small (a screenshot's thumbnail, a
+        // carousel, a row swiped away, a slider): moved half a screen, the finger missed them and scrolled what was under.
+        val room = if (side) 0f else size * ROOM
         val lo = if (move < 0) maxOf(keep, room) else keep
         val hi = if (move > 0) minOf(size - keep, size - room) else size - keep
         return at.coerceIn(minOf(lo, size / 2f), maxOf(hi, size / 2f))
