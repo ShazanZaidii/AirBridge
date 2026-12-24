@@ -22,6 +22,8 @@ final class StaleDevicesTests: XCTestCase {
         check("no fingerprint is never guessed at", !StaleDevices.superseded(current: "new", hw: "H", among: paired, connected: []).contains { $0.id == "legacy" })
         check("nothing without a fingerprint from the device", StaleDevices.superseded(current: "new", hw: nil, among: paired, connected: []).isEmpty)
         check("an entry connected right now is left alone", StaleDevices.superseded(current: "new", hw: "H", among: paired, connected: ["old1"]).map(\.id) == ["old2"])
+        check("an entry saved under the device's older fingerprint is an earlier install too",
+              StaleDevices.superseded(current: "new2", hw: "NEW", among: paired + [e("new2", hw: "NEW")], connected: [], also: ["H"]).map(\.id).sorted() == ["new", "old1", "old2"])
         let twins = [e("a", "My phone", hw: "H1"), e("b", "My phone", hw: "H2")]
         check("two devices with one name are both kept", StaleDevices.superseded(current: "b", hw: "H2", among: twins, connected: []).isEmpty)
 

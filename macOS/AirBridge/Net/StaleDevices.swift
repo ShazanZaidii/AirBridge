@@ -14,9 +14,11 @@ nonisolated enum StaleDevices {
 
     /// Entries that are the same physical device as `current` (just connected, fingerprint `hw`) under an older install.
     /// Anything connected right now is left alone (two installs can run on one device at once).
-    static func superseded(current: String, hw: String?, among: [Entry], connected: Set<String>) -> [Entry] {
-        guard let hw, !hw.isEmpty else { return [] }
-        return among.filter { $0.id != current && $0.hw == hw && !connected.contains($0.id) }
+    /// `also`: the device's older fingerprints (`hello.hw_also`), so entries saved under one of them match too.
+    static func superseded(current: String, hw: String?, among: [Entry], connected: Set<String>, also: [String] = []) -> [Entry] {
+        let mine = Set(([hw].compactMap { $0 } + also).filter { !$0.isEmpty })
+        guard !mine.isEmpty else { return [] }
+        return among.filter { $0.id != current && $0.hw.map(mine.contains) == true && !connected.contains($0.id) }
     }
 
     /// Entries with no fingerprint that look like earlier installs of `current` (same kind of device and same name).
