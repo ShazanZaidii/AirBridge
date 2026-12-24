@@ -523,6 +523,15 @@ internal static class Program
         Check(PhoneMirrorReducer.Wording("The phone disconnected", "airbridge-linux") == "airbridge-linux disconnected"
               && PhoneMirrorReducer.Wording("Phone is locked", "Office PC") == "Office PC is locked"
               && PhoneMirrorReducer.Wording("Stopped on the phone", "Mac") == "Stopped on Mac", "mirror: a computer's own name in its messages");
+
+        // How sharp and how smooth a shown screen is.
+        Check(MirrorQuality.Fit(3024, 1964, "auto") == (3024, 1964), "quality: Auto asks for the window's own pixels");
+        Check(MirrorQuality.Fit(3024, 1964, "1080p") is var (fw, fh) && fw <= 1920 && fh <= 1080 && Math.Abs((double)fw / fh - 3024.0 / 1964) < 0.01, "quality: 1080p fits in 1920x1080, same shape");
+        Check(MirrorQuality.Fit(900, 1950, "720p") is var (pw, ph) && ph <= 1280 && pw <= 720, "quality: a phone standing up fits 720p on its long side");
+        Check(MirrorQuality.Fit(800, 600, "1080p") == (800, 600), "quality: never larger than the window");
+        Check(MirrorQuality.Fps(0, 144) == 120 && MirrorQuality.Fps(0, 60) == 60 && MirrorQuality.Fps(0, 0) == 60 && MirrorQuality.Fps(30, 144) == 30, "quality: Auto is the display's rate, up to 120; a choice wins");
+        Check(MirrorQuality.Bitrate(1920, 1080, 60) == 30_000_000 && MirrorQuality.Bitrate(1920, 1080, 120) == 60_000_000 && MirrorQuality.Bitrate(854, 480, 30) == 4_000_000, "quality: bitrate follows size and rate");
+        Check(MirrorQuality.Resolution("8k") == "auto" && MirrorQuality.Rate(75) == 0, "quality: unknown stored values mean Auto");
     }
 }
 

@@ -105,7 +105,8 @@ namespace AirBridge
             _sizeSettled.Tick += (_, _) => { _sizeSettled.Stop(); AskForSize(); };
             Loaded += (_, _) => { AskForSize(); _session.Start(); Focus(); };
             Deactivated += (_, _) => ReleaseAll();
-            Closed += (_, _) => { CompositionTarget.Rendering -= OnRenderTick; ReleaseAll(); _session.Stop(); PhoneMirrorHub.Unregister(_session); };
+            Closed += (_, _) => { CompositionTarget.Rendering -= OnRenderTick; UiSettings.MirrorQualityChanged -= OnQualityChanged; ReleaseAll(); _session.Stop(); PhoneMirrorHub.Unregister(_session); };
+            UiSettings.MirrorQualityChanged += OnQualityChanged;
             _session.StateChanged += s => Dispatcher.BeginInvoke(() => Apply(s));
             // Paced: each picture waits for its moment on the display's refresh instead of showing the instant a Wi-Fi
             // burst delivers it (decoder thread → queue → WPF's render tick).
@@ -173,6 +174,7 @@ namespace AirBridge
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetColumn(name, 1);
             var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 6, 0) };
+            right.Children.Add(BarButton("\uE713", Words.T("Resolution") + ", " + Words.T("Frame rate"), ShowQualityMenu));
             if (PhoneMirrorHub.IsComputer(_peer))
                 right.Children.Add(BarButton("\uE765", Words.T("Keyboard"), ShowKeyboardMenu));
             else if (_peer.Platform != "ios") // a computer has its own; these are an Android phone's
@@ -561,6 +563,45 @@ namespace AirBridge
             g.Show();
         }
 
+        /// <summary>How sharp and how smooth (MirrorQuality): the same choice for every shown screen.</summary>
+        private void ShowQualityMenu()
+        {
+            var menu = new ContextMenu { PlacementTarget = this };
+            var res = new MenuItem { Header = Words.T("Resolution") };
+            foreach (var r in MirrorQuality.Resolutions)
+            {
+                var item = new MenuItem { Header = r == "auto" ? Words.T("Auto") : r, IsCheckable = true, IsChecked = UiSettings.MirrorResolution == r };
+                item.Click += (_, _) => UiSettings.MirrorResolution = r;
+                res.Items.Add(item);
+            }
+            var fps = new MenuItem { Header = Words.T("Frame rate") };
+            int own = MirrorQuality.Fps(0, HzHere());
+            foreach (int r in MirrorQuality.Rates)
+            {
+                var item = new MenuItem { Header = r == 0 ? $"{Words.T("Auto")} ({own} fps)" : $"{r} fps", IsCheckable = true, IsChecked = UiSettings.MirrorFps == r };
+                item.Click += (_, _) => UiSettings.MirrorFps = r;
+                fps.Items.Add(item);
+            }
+            menu.Items.Add(res); menu.Items.Add(fps);
+            menu.IsOpen = true;
+        }
+
+        private void OnQualityChanged() => Dispatcher.BeginInvoke(() => { _session.DisplayHz = HzHere(); _session.Resolution = UiSettings.MirrorResolution; _session.ChosenFps = UiSettings.MirrorFps; AskForSize(); _session.QualityChanged(); });
+
+        /// <summary>The refresh rate of the display this window is on, 0 when unknown.</summary>
+        private int HzHere()
+        {
+            try
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                var mi = new NativeMethods.MONITORINFOEX { cbSize = Marshal.SizeOf<NativeMethods.MONITORINFOEX>() };
+                if (hwnd != IntPtr.Zero && NativeMethods.GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* nearest */), ref mi))
+                    return WindowsMirrorPlatform.RefreshRate(mi.szDevice ?? "");
+            }
+            catch { }
+            return 0;
+        }
+
         private void ShowKeyboardMenu()
         {
             var menu = new ContextMenu { PlacementTarget = this };
@@ -689,6 +730,7 @@ namespace AirBridge
             var dpi = VisualTreeHelper.GetDpi(this);
             double w = _picture.ActualWidth, h = _picture.ActualHeight;
             if (w < 50 || h < 50) return;
+            _session.DisplayHz = HzHere(); _session.Resolution = UiSettings.MirrorResolution; _session.ChosenFps = UiSettings.MirrorFps;
             // What is still unknown is its shape: the longer side may be what limits it, so room is left on the other one.
             _session.Want((int)Math.Round(w * dpi.DpiScaleX), (int)Math.Round(h * dpi.DpiScaleY));
         }

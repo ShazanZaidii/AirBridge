@@ -295,7 +295,7 @@ namespace AirBridge.Phone
             string? serverErr = null;
             try
             {
-                var psi = Info(Adb!, new[] { "-s", serial, "shell", Scrcpy.ServerCommand(scid, 1920, 10_000_000) });
+                var psi = Info(Adb!, new[] { "-s", serial, "shell", Scrcpy.ServerCommand(scid, AirBridge.Input.MirrorQuality.ProMaxSize(session.Resolution), 10_000_000, AirBridge.Input.MirrorQuality.Fps(session.ChosenFps, session.DisplayHz)) });
                 var server = Process.Start(psi)!;
                 a.Server = server;
                 server.StandardInput.Close();

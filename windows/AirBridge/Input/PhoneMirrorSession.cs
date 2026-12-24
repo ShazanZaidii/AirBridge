@@ -46,6 +46,19 @@ namespace AirBridge.Input
         public PhoneMirrorState State { get { lock (_lock) return _state; } }
 
         private int _wantW = 1280, _wantH = 1280;
+        /// <summary>The refresh rate of the display the window is on (0 = unknown), for Auto frame rate (MirrorQuality).</summary>
+        public int DisplayHz { get; set; }
+        /// <summary>The chosen resolution and frame rate (0 = Auto), set by the window from the settings.</summary>
+        public string Resolution { get; set; } = "auto";
+        public int ChosenFps { get; set; }
+
+        /// <summary>Another resolution or frame rate was chosen: ask again (no new prompt on a phone), or start Pro mirroring again.</summary>
+        public void QualityChanged()
+        {
+            lock (_lock) { if (!_active) return; }
+            if (ProActive?.Invoke(Peer) == true) { ProStop?.Invoke(Peer); if (ProStart?.Invoke(this, SendStart) != true) SendStart(); }
+            else SendStart();
+        }
 
         /// <summary>The picture's real pixels on this PC. A bigger one would only be shrunk again here, blurred and decoded for
         /// nothing: a small old PC fell behind on it and the source cut the quality until the picture broke into squares.</summary>
@@ -79,11 +92,13 @@ namespace AirBridge.Input
         {
             int w, h;
             lock (_lock) { w = _wantW; h = _wantH; }
+            (w, h) = MirrorQuality.Fit(w, h, Resolution);
+            int fps = MirrorQuality.Fps(ChosenFps, DisplayHz);
             PeerBus.Send(Peer, new JsonObject
             {
                 ["t"] = "mirror_start",
                 ["codecs"] = new JsonArray("h264", "hevc"),
-                ["maxW"] = w, ["maxH"] = h, ["fps"] = 60, ["bitrate"] = 30_000_000, ["ackEvery"] = MirrorAckPolicy.Every,
+                ["maxW"] = w, ["maxH"] = h, ["fps"] = fps, ["bitrate"] = MirrorQuality.Bitrate(w, h, fps), ["ackEvery"] = MirrorAckPolicy.Every,
             });
         }
 

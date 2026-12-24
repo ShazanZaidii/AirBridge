@@ -21,11 +21,11 @@ namespace AirBridge.Phone
 
         public static string SocketName(uint scid) => $"scrcpy_{scid & 0x7FFF_FFFF:x8}";
 
-        public static string ServerCommand(uint scid, int maxSize, int bitRate) =>
+        public static string ServerCommand(uint scid, int maxSize, int bitRate, int maxFps = 60) =>
             $"CLASSPATH={DevicePath} app_process / com.genymobile.scrcpy.Server {Version} " + string.Join(" ", new[]
             {
                 $"scid={scid & 0x7FFF_FFFF:x8}", "log_level=info", "tunnel_forward=true", "video=true", "audio=false", "control=true",
-                "video_codec=h264", $"max_size={maxSize}", $"video_bit_rate={bitRate}", "max_fps=60", "stay_awake=true",
+                "video_codec=h264", $"max_size={maxSize}", $"video_bit_rate={bitRate}", $"max_fps={maxFps}", "stay_awake=true",
                 "clipboard_autosync=true", "power_off_on_close=false", "downsize_on_error=true", "cleanup=true", "power_on=true",
                 "send_device_meta=true", "send_frame_meta=true", "send_dummy_byte=true", "send_stream_meta=true",
             });

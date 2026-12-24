@@ -29,6 +29,24 @@ namespace AirBridge
             public List<string> KeyGuides { get; set; } = new();
             /// <summary>Paired devices that said they are a TV (hello / mDNS "form" = "tv", protocol §3.1, #52), by id.</summary>
             public List<string> TvPeers { get; set; } = new();
+            /// <summary>A shown screen's resolution ("auto", "1080p", "720p", "480p") and pictures a second (0 = Auto), see MirrorQuality.</summary>
+            public string MirrorResolution { get; set; } = "auto";
+            public int MirrorFps { get; set; }
+        }
+
+        /// <summary>The resolution or frame rate of shown screens changed (open mirror windows ask again).</summary>
+        public static event Action? MirrorQualityChanged;
+
+        public static string MirrorResolution
+        {
+            get { lock (Gate) return Input.MirrorQuality.Resolution(Load().MirrorResolution); }
+            set { lock (Gate) { Load().MirrorResolution = value; Save(); } MirrorQualityChanged?.Invoke(); }
+        }
+
+        public static int MirrorFps
+        {
+            get { lock (Gate) return Input.MirrorQuality.Rate(Load().MirrorFps); }
+            set { lock (Gate) { Load().MirrorFps = value; Save(); } MirrorQualityChanged?.Invoke(); }
         }
 
         /// <summary>The keyboard settings changed (open cast windows follow).</summary>
