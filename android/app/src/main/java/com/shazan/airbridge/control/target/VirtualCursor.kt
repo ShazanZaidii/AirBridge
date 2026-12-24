@@ -70,7 +70,7 @@ class VirtualCursor(private val ctx: Context) {
         if (!visible) return@FrameCallback
         val dt = if (frameAt == 0L) 8f else ((nanos - frameAt) / 1e6f).coerceIn(2f, 34f)
         frameAt = nanos
-        val k = 1f - kotlin.math.exp(-dt / FOLLOW_MS)
+        val k = 1f - kotlin.math.exp(-dt / follow)
         curX += (targetX - curX) * k
         curY += (targetY - curY) * k
         if (abs(targetX - curX) < 0.3f && abs(targetY - curY) < 0.3f) {
@@ -199,7 +199,21 @@ class VirtualCursor(private val ctx: Context) {
 
     private fun animationsOn(): Boolean = try { android.animation.ValueAnimator.areAnimatorsEnabled() } catch (_: Throwable) { true }
 
+    // How long the cursor takes to catch up. 14 ms on a steady link; when moves arrive in clumps (Wi-Fi often hands over
+    // 20-60 ms of them at once), long enough to spread each clump out, so fast motion glides instead of stepping.
+    private var follow = FOLLOW_MS
+    private var lastArrival = 0L
+    private var gap = 8f
+
     fun moveTo(x: Float, y: Float) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (lastArrival != 0L) {
+            val g = (now - lastArrival).toFloat()
+            // Clumps count, pauses don't (the hand stopping): only gaps a moving hand leaves.
+            if (g < 120f) gap += (g - gap) * (if (g > gap) 0.5f else 0.02f)
+        }
+        lastArrival = now
+        follow = (gap * 0.7f).coerceIn(FOLLOW_MS, 40f)
         targetX = x; targetY = y
         if (visible) schedule()
     }
