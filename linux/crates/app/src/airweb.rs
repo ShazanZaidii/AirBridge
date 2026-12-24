@@ -107,10 +107,10 @@ fn new_token() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 
-/// This computer's addresses on the local network, the one with the default route first.
+/// This computer's addresses on the local network, the one other devices reach first (not a VPN's, #75).
 pub fn addresses() -> Vec<String> {
     let mut out = Vec::new();
-    if let Ok(ip) = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr())).map(|a| a.ip()) {
+    if let Some(ip) = net::iface::lan_ipv4() {
         out.push(ip.to_string());
     }
     // Other interfaces (a hotspot, Ethernet beside Wi-Fi), from the kernel's list.
@@ -118,7 +118,8 @@ pub fn addresses() -> Vec<String> {
         let mut lines = t.lines().peekable();
         while let Some(l) = lines.next() {
             if let (Some(ip), Some(next)) = (l.trim().strip_prefix("|-- "), lines.peek()) {
-                if next.contains("/32 host LOCAL") && !ip.starts_with("127.") && !out.iter().any(|o| o == ip) {
+                let tunnel = net::iface::ipv4_addrs().iter().any(|(n, a)| a.to_string() == ip && net::iface::is_virtual(n));
+                if next.contains("/32 host LOCAL") && !ip.starts_with("127.") && !tunnel && !out.iter().any(|o| o == ip) {
                     out.push(ip.to_string());
                 }
             }

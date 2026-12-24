@@ -7,5 +7,6 @@
 //! Sessions hand every decrypted message to the app as an [`host::Event`]; the app answers through [`host::Sessions`].
 
 pub mod host;
+pub mod iface;
 pub mod mdns;
 pub mod store;

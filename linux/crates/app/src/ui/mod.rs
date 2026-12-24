@@ -1142,10 +1142,9 @@ fn local_address(port: u16) -> String {
     if port == 0 {
         return String::new();
     }
-    // Connecting a UDP socket sends nothing; it only picks the interface a packet would leave from.
-    let ip = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr())).map(|a| a.ip().to_string());
-    match ip {
-        Ok(ip) => format!("{ip}:{port}"),
-        Err(_) => tr!("port {0}", port),
+    // The Wi-Fi or wired address, not a VPN's that may carry the default route (#75).
+    match net::iface::lan_ipv4() {
+        Some(ip) => format!("{ip}:{port}"),
+        None => tr!("port {0}", port),
     }
 }
