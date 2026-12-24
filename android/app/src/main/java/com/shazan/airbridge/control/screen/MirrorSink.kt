@@ -132,7 +132,8 @@ class MirrorSink {
     // ------------------------------------------------------------------------------ public API
 
     /** Ask [peer] to start streaming. Safe to call again (restarts). */
-    fun start(peer: String, maxW: Int, maxH: Int, computerLabel: String = "computer", sourceIsPhone: Boolean = false) {
+    /** [fps]: pictures a second to ask for (MirrorQuality); the bitrate follows the size and the rate. */
+    fun start(peer: String, maxW: Int, maxH: Int, computerLabel: String = "computer", sourceIsPhone: Boolean = false, fps: Int = FPS) {
         val codecs = decodableCodecs()
         h.post {
             computer = computerLabel
@@ -152,8 +153,8 @@ class MirrorSink {
                 .put("codecs", JSONArray(codecs))
                 .put("maxW", maxW.coerceIn(160, MAX_W))
                 .put("maxH", maxH.coerceIn(160, MAX_H))
-                .put("fps", FPS)
-                .put("bitrate", BITRATE)
+                .put("fps", fps.coerceIn(10, 120))
+                .put("bitrate", MirrorQuality.bitrate(maxW.coerceIn(160, MAX_W), maxH.coerceIn(160, MAX_H), fps.coerceIn(10, 120)))
                 .put("ackEvery", ACK_EVERY)
             PeerBus.send(peer, msg)
             h.removeCallbacks(infoTimeout)

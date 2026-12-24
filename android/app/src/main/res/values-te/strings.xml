@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">ఫోర్స్ క్లిక్ కోసం గట్టిగా నొక్కడం</string>
     <string name="tp_natural">నేచురల్ స్క్రోల్</string>
     <string name="tp_natural_desc">నేచురల్ స్క్రోలింగ్</string>
+    <string name="tp_resolution">రిజల్యూషన్</string>
+    <string name="tp_frame_rate">ఫ్రేమ్ రేట్</string>
+    <string name="tp_auto">ఆటోమేటిక్</string>
     <string name="tp_hide_kb">కీబోర్డ్‌ను దాచండి</string>
     <string name="tp_show_kb">కీబోర్డ్‌ను చూపించండి</string>
     <string name="tp_full_screen">పూర్తి స్క్రీన్</string>

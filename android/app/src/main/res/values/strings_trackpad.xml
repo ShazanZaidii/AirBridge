@@ -19,6 +19,9 @@
     <string name="tp_dont_show">Don\'t show again</string>
     <string name="tp_used_by">Being used by %1$s</string>
     <string name="tp_firm">Firm press</string>
+    <string name="tp_resolution">Resolution</string>
+    <string name="tp_frame_rate">Frame rate</string>
+    <string name="tp_auto">Auto</string>
     <string name="tp_firm_desc">Firm press for force click</string>
     <string name="tp_natural">Natural scroll</string>
     <string name="tp_natural_desc">Natural scrolling</string>

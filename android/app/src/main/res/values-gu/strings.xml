@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">ફોર્સ ક્લિક માટે જોરથી દબાવો</string>
     <string name="tp_natural">નેચરલ સ્ક્રોલ</string>
     <string name="tp_natural_desc">નેચરલ સ્ક્રોલિંગ</string>
+    <string name="tp_resolution">રિઝોલ્યુશન</string>
+    <string name="tp_frame_rate">ફ્રેમ રેટ</string>
+    <string name="tp_auto">આપમેળે</string>
     <string name="tp_hide_kb">કીબોર્ડ છુપાવો</string>
     <string name="tp_show_kb">કીબોર્ડ બતાવો</string>
     <string name="tp_full_screen">પૂર્ણ સ્ક્રીન</string>

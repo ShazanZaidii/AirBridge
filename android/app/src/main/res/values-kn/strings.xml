@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">ಫೋರ್ಸ್ ಕ್ಲಿಕ್‌ಗೆ ಗಟ್ಟಿಯಾಗಿ ಒತ್ತಿ</string>
     <string name="tp_natural">ನ್ಯಾಚುರಲ್ ಸ್ಕ್ರಾಲ್</string>
     <string name="tp_natural_desc">ನ್ಯಾಚುರಲ್ ಸ್ಕ್ರಾಲಿಂಗ್</string>
+    <string name="tp_resolution">ರೆಸಲ್ಯೂಶನ್</string>
+    <string name="tp_frame_rate">ಫ್ರೇಮ್ ದರ</string>
+    <string name="tp_auto">ಸ್ವಯಂಚಾಲಿತ</string>
     <string name="tp_hide_kb">ಕೀಬೋರ್ಡ್ ಮರೆಮಾಡಿ</string>
     <string name="tp_show_kb">ಕೀಬೋರ್ಡ್ ತೋರಿಸಿ</string>
     <string name="tp_full_screen">ಪೂರ್ಣ ಪರದೆ</string>

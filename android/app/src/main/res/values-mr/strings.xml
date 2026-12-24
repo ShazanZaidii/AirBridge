@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">फोर्स क्लिकसाठी जोरात दाबा</string>
     <string name="tp_natural">नैसर्गिक स्क्रोल</string>
     <string name="tp_natural_desc">नैसर्गिक स्क्रोलिंग</string>
+    <string name="tp_resolution">रिझोल्यूशन</string>
+    <string name="tp_frame_rate">फ्रेम रेट</string>
+    <string name="tp_auto">आपोआप</string>
     <string name="tp_hide_kb">कीबोर्ड लपवा</string>
     <string name="tp_show_kb">कीबोर्ड दाखवा</string>
     <string name="tp_full_screen">पूर्ण स्क्रीन</string>

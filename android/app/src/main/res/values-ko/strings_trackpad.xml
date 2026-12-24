@@ -18,6 +18,9 @@
     <string name="tp_dont_show">다시 보지 않기</string>
     <string name="tp_used_by">%1$s이(가) 사용 중</string>
     <string name="tp_firm">세게 누르기</string>
+    <string name="tp_resolution">해상도</string>
+    <string name="tp_frame_rate">프레임 속도</string>
+    <string name="tp_auto">자동</string>
     <string name="tp_firm_desc">세게 눌러서 강하게 클릭</string>
     <string name="tp_natural">자연스러운 스크롤</string>
     <string name="tp_natural_desc">자연스러운 스크롤</string>

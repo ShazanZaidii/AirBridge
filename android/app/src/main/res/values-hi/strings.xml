@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">फ़ोर्स क्लिक के लिए ज़ोर से दबाएं</string>
     <string name="tp_natural">नैचुरल स्क्रोल</string>
     <string name="tp_natural_desc">नैचुरल स्क्रोलिंग</string>
+    <string name="tp_resolution">रिज़ॉल्यूशन</string>
+    <string name="tp_frame_rate">फ़्रेम रेट</string>
+    <string name="tp_auto">स्वचालित</string>
     <string name="tp_hide_kb">कीबोर्ड छिपाएं</string>
     <string name="tp_show_kb">कीबोर्ड दिखाएं</string>
     <string name="tp_full_screen">पूरी स्क्रीन</string>

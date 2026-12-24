@@ -65,6 +65,8 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +119,7 @@ import com.shazan.airbridge.control.keyboard.RemoteKeyboardController
 import com.shazan.airbridge.control.screen.MirrorRouting
 import com.shazan.airbridge.control.screen.MirrorScreen
 import com.shazan.airbridge.control.screen.MirrorSink
+import com.shazan.airbridge.control.screen.MirrorQuality
 import com.shazan.airbridge.control.screen.Notice
 import com.shazan.airbridge.control.screen.ScreenShortcuts
 import com.shazan.airbridge.control.screen.ShortcutRail
@@ -192,6 +195,7 @@ class TrackpadActivity : ComponentActivity() {
         hideSystemBars()
 
         val prefs = getSharedPreferences("AirBridgePrefs", Context.MODE_PRIVATE)
+        MirrorQuality.load(prefs)
         OsGestureGuard.restore(this) // leftovers from a crash, before anything is switched again
         OsGestureGuard.startSession()
         chosenId = prefs.getString(PREF_PEER, null)
@@ -365,11 +369,16 @@ class TrackpadActivity : ComponentActivity() {
             // Screen mode stream lifecycle: start while resumed with a capable peer; stop otherwise.
             val mirrorPeer = active?.takeIf { mode == Mode.Screen && resumed && "mirror_source" in it.caps }
             if (mode == Mode.Screen) MirrorRouting(mirror)
-            LaunchedEffect(mirrorPeer?.id, windowW, windowH, mirrorRun, resumeCount) {
+            // How sharp and how smooth (the picture menu): Auto is this screen's size and this display's refresh rate.
+            val quality by MirrorQuality.choice.collectAsState()
+            val displayHz = remember { (if (android.os.Build.VERSION.SDK_INT >= 30) display?.refreshRate else @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate)?.let { Math.round(it) } ?: 60 }
+            LaunchedEffect(mirrorPeer?.id, windowW, windowH, mirrorRun, resumeCount, quality) {
+                val (qw, qh) = MirrorQuality.fit(minOf(windowW, MirrorSink.MAX_W), minOf(windowH, MirrorSink.MAX_H), quality.resolution)
                 if (mirrorPeer != null) mirror.start(
-                    mirrorPeer.id, minOf(windowW, MirrorSink.MAX_W), minOf(windowH, MirrorSink.MAX_H),
+                    mirrorPeer.id, qw, qh,
                     computerLabel = when (mirrorPeer.platform) { "macos" -> "Mac"; "android" -> mirrorPeer.name; else -> "PC" },
                     sourceIsPhone = mirrorPeer.platform == "android",
+                    fps = MirrorQuality.fps(quality.fps, displayHz),
                 )
                 else mirror.stop()
             }
@@ -416,6 +425,9 @@ class TrackpadActivity : ComponentActivity() {
                         screenKeyboard = !screenKeyboard
                     },
                     onToggleFull = { screenFull = true },
+                    quality = quality,
+                    displayHz = displayHz,
+                    onQuality = { MirrorQuality.set(prefs, it) },
                     onClose = { finish() },
                 )
                 Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -789,6 +801,9 @@ class TrackpadActivity : ComponentActivity() {
         onToggleFirm: () -> Unit,
         onToggleScreenKeyboard: () -> Unit,
         onToggleFull: () -> Unit,
+        quality: MirrorQuality.Choice,
+        displayHz: Int,
+        onQuality: (MirrorQuality.Choice) -> Unit,
         onClose: () -> Unit,
     ) {
         Row(
@@ -811,13 +826,44 @@ class TrackpadActivity : ComponentActivity() {
                     on = natural, description = stringResource(R.string.tp_natural_desc), onClick = onToggleNatural,
                 )
                 // The keyboard lives on the shortcut rail (and on the full-screen pill), not here twice.
-                Mode.Screen -> ToggleButton(
-                    icon = Icons.Default.Fullscreen, label = null, on = false,
-                    description = stringResource(R.string.tp_full_screen), onClick = onToggleFull,
-                )
+                Mode.Screen -> {
+                    QualityButton(quality, displayHz, onQuality)
+                    ToggleButton(
+                        icon = Icons.Default.Fullscreen, label = null, on = false,
+                        description = stringResource(R.string.tp_full_screen), onClick = onToggleFull,
+                    )
+                }
                 Mode.Keyboard -> Unit
             }
             IconButton48(Icons.Default.Close, stringResource(R.string.tp_close), onClose)
+        }
+    }
+
+    /** Resolution and frame rate for shown screens (MirrorQuality), in a small menu. */
+    @Composable
+    private fun QualityButton(quality: MirrorQuality.Choice, displayHz: Int, onQuality: (MirrorQuality.Choice) -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        val res = stringResource(R.string.tp_resolution)
+        val rate = stringResource(R.string.tp_frame_rate)
+        val auto = stringResource(R.string.tp_auto)
+        Box {
+            ToggleButton(icon = Icons.Default.Tune, label = null, on = open, description = "$res, $rate", onClick = { open = true })
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Tp.Surface) {
+                @Composable
+                fun Header(text: String) = Text(text, color = Tp.MutedForeground, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                @Composable
+                fun Item(text: String, on: Boolean, pick: () -> Unit) = DropdownMenuItem(
+                    text = { Text(text, color = Tp.Foreground, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) },
+                    trailingIcon = if (on) { { Icon(Icons.Default.Check, contentDescription = stringResource(R.string.tp_selected), tint = Tp.Accent) } } else null,
+                    onClick = { open = false; pick() },
+                    modifier = Modifier.height(Tp.BarHeight),
+                )
+                Header(res)
+                for (r in MirrorQuality.RESOLUTIONS) Item(if (r == "auto") auto else r, quality.resolution == r) { onQuality(quality.copy(resolution = r)) }
+                HorizontalDivider(color = Tp.SurfaceHigh)
+                Header(rate)
+                for (f in MirrorQuality.RATES) Item(if (f == 0) "$auto (${MirrorQuality.fps(0, displayHz)} fps)" else "$f fps", quality.fps == f) { onQuality(quality.copy(fps = f)) }
+            }
         }
     }
 

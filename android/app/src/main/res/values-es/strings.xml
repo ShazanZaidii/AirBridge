@@ -406,6 +406,9 @@
     <string name="tp_firm_desc">Presión firme para clic fuerte</string>
     <string name="tp_natural">Natural</string>
     <string name="tp_natural_desc">Desplazamiento natural</string>
+    <string name="tp_resolution">Resolución</string>
+    <string name="tp_frame_rate">Velocidad de fotogramas</string>
+    <string name="tp_auto">Automático</string>
     <string name="tp_hide_kb">Ocultar teclado</string>
     <string name="tp_show_kb">Mostrar teclado</string>
     <string name="tp_full_screen">Pantalla completa</string>

@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">Fester Druck für Kraftklick</string>
     <string name="tp_natural">Natürliches Scrollen</string>
     <string name="tp_natural_desc">Natürliches Scrollen</string>
+    <string name="tp_resolution">Auflösung</string>
+    <string name="tp_frame_rate">Bildrate</string>
+    <string name="tp_auto">Automatisch</string>
     <string name="tp_hide_kb">Tastatur ausblenden</string>
     <string name="tp_show_kb">Tastatur einblenden</string>
     <string name="tp_full_screen">Vollbild</string>

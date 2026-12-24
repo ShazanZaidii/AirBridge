@@ -397,6 +397,9 @@
     <string name="tp_firm_desc">ஃபோர்ஸ் கிளிக்கிற்கு அழுத்துதல்</string>
     <string name="tp_natural">இயல்பான ஸ்க்ரோல்</string>
     <string name="tp_natural_desc">இயல்பான ஸ்க்ரோலிங்</string>
+    <string name="tp_resolution">தெளிவுத்திறன்</string>
+    <string name="tp_frame_rate">ஃப்ரேம் வீதம்</string>
+    <string name="tp_auto">தானியங்கு</string>
     <string name="tp_hide_kb">கீபோர்டை மறை</string>
     <string name="tp_show_kb">கீபோர்டைக் காட்டு</string>
     <string name="tp_full_screen">முழுத் திரை</string>

@@ -406,6 +406,9 @@
     <string name="tp_firm_desc">Appui ferme pour un clic forcé</string>
     <string name="tp_natural">Défilement naturel</string>
     <string name="tp_natural_desc">Défilement naturel</string>
+    <string name="tp_resolution">Résolution</string>
+    <string name="tp_frame_rate">Fréquence d’images</string>
+    <string name="tp_auto">Automatique</string>
     <string name="tp_hide_kb">Masquer le clavier</string>
     <string name="tp_show_kb">Afficher le clavier</string>
     <string name="tp_full_screen">Plein écran</string>

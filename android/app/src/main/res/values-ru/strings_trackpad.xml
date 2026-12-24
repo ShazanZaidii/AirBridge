@@ -19,6 +19,9 @@
     <string name="tp_dont_show">Больше не показывать</string>
     <string name="tp_used_by">Используется: %1$s</string>
     <string name="tp_firm">Сильное нажатие</string>
+    <string name="tp_resolution">Разрешение</string>
+    <string name="tp_frame_rate">Частота кадров</string>
+    <string name="tp_auto">Авто</string>
     <string name="tp_firm_desc">Сильное нажатие для Force Click</string>
     <string name="tp_natural">Естественная прокрутка</string>
     <string name="tp_natural_desc">Естественная прокрутка</string>

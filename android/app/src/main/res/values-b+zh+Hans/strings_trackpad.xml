@@ -18,6 +18,9 @@
     <string name="tp_dont_show">不再显示</string>
     <string name="tp_used_by">正被 %1$s 使用</string>
     <string name="tp_firm">用力按</string>
+    <string name="tp_resolution">分辨率</string>
+    <string name="tp_frame_rate">帧率</string>
+    <string name="tp_auto">自动</string>
     <string name="tp_firm_desc">用力按即用力点按</string>
     <string name="tp_natural">自然滚动</string>
     <string name="tp_natural_desc">自然滚动</string>

@@ -19,6 +19,9 @@
     <string name="tp_dont_show">عدم الإظهار مرة أخرى</string>
     <string name="tp_used_by">يستخدمه %1$s</string>
     <string name="tp_firm">ضغط قوي</string>
+    <string name="tp_resolution">الدقة</string>
+    <string name="tp_frame_rate">معدل الإطارات</string>
+    <string name="tp_auto">تلقائي</string>
     <string name="tp_firm_desc">ضغط قوي للنقر القوي</string>
     <string name="tp_natural">التمرير الطبيعي</string>
     <string name="tp_natural_desc">التمرير الطبيعي</string>
