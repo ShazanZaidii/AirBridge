@@ -57,6 +57,15 @@ internal class ScrollFinger(private val pad: Pad) {
     fun feed(dx: Float, dy: Float, cx: Float, cy: Float, phase: Phase, at: Long = pad.now()) {
         when (phase) {
             Phase.GLIDE -> return // Android glides by itself after a lift
+            else -> {}
+        }
+        if (sideSpent) {
+            // This swipe already flicked off the side; what is left of it moves nothing until the fingers lift.
+            if (phase == Phase.END) sideSpent = false
+            if (phase == Phase.MOVE || phase == Phase.END) return
+            sideSpent = false
+        }
+        when (phase) {
             Phase.END -> { endAt = at; if (state == State.DOWN) { liftSpeed(); lift(fling = true) } else { pendX = 0f; pendY = 0f }; return }
             else -> {}
         }
@@ -79,12 +88,14 @@ internal class ScrollFinger(private val pad: Pad) {
     /** Something else happens now (a click, the cursor leaves): lift without gliding on. */
     fun stop() {
         pendX = 0f; pendY = 0f
-        regrab = false
+        regrab = false; sideSpent = false
         if (state == State.DOWN) lift(fling = false)
     }
 
     /** The touch is gone (screen off, service stopped). */
-    fun forget() { state = State.UP; queued = 0; touchId++; ending = false; regrab = false; pendX = 0f; pendY = 0f; watch++ }
+    fun forget() { state = State.UP; queued = 0; touchId++; ending = false; regrab = false; sideSpent = false; pendX = 0f; pendY = 0f; watch++ }
+
+    private var sideSpent = false
 
     private fun lift(fling: Boolean) {
         ending = true
@@ -210,6 +221,19 @@ internal class ScrollFinger(private val pad: Pad) {
         val ty = (y + my).coerceIn(LOW, pad.height - EDGE)
         pendX -= mx; pendY -= my
         val stuckX = mx != 0f && tx != x + mx; val stuckY = my != 0f && ty != y + my
+        if (stuckX && axis == Axis.X && known && !notch) {
+            // A sideways finger that reaches the side of the screen flicks off it, as a thumb does: it lifts at the speed it
+            // was going, and the rest of this swipe is not played. A new finger (what a long scroll up or down takes) would
+            // catch the home screen page or the photo it had just set going, so the swipe snapped back instead of turning.
+            val v = abs(speedAt(t).first).coerceAtLeast(GLIDE_MIN)
+            pendX = 0f; pendY = 0f
+            sideSpent = true
+            state = State.LIFTING
+            val dist = abs(tx - x)
+            if (dist < 1f) piece(if (x > LOW + 1f) x - 0.1f else x + 0.1f, ty, 1L, first = false, last = true)
+            else piece(tx, ty, (dist / v).toLong().coerceIn(1L, 120L), first = false, last = true) // at speed, however short
+            return
+        }
         if (stuckX || stuckY) {
             // Out of screen: the rest goes to a new finger, as a hand would do it.
             if (stuckX) pendX += x + mx - tx

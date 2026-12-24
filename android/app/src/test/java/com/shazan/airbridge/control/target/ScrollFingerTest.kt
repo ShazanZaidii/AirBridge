@@ -177,4 +177,14 @@ class ScrollFingerTest {
         moves(10, 0f, dx = -12f, cx = 200f, cy = 2000f); f.feed(0f, 0f, 200f, 2000f, Phase.END); s.run(300)
         assertEquals(200f, s.strokes[0].p.first().x, 1f)
     }
+
+    @Test fun aSidewaysSwipeThatReachesTheSideFlicksOffIt() {
+        // A home screen page turned from the right part of the screen: the finger runs out of room, and lifts moving.
+        moves(30, 0f, dx = 20f, cx = 810f, cy = 1200f); f.feed(0f, 0f, 810f, 1200f, Phase.END); s.run(400)
+        assertEquals("one finger, no second one to catch the page", 1, s.strokes.size)
+        assertTrue(s.strokes[0].up)
+        val p = s.strokes[0].p.takeLast(2)
+        val v = hypot(p[1].x - p[0].x, p[1].y - p[0].y) / maxOf(1L, p[1].t - p[0].t)
+        assertTrue("left the side at $v px/ms: ${s.strokes[0].p.takeLast(5)}", v > 1f)
+    }
 }
