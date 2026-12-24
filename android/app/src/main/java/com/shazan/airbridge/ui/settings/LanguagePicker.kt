@@ -148,7 +148,8 @@ internal fun LanguagePickerScreen(current: String, onBack: () -> Unit, onPick: (
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBarRoom.current + Dimens.md)) {
                 items(shownTags, key = { it }) { tag ->
                     val own = if (tag.isEmpty()) systemLabel else AppLanguage.choices.first { it.first == tag }.second
-                    val inUi = if (tag.isEmpty()) null else LanguageSearch.nameIn(ctx, tag, ui)?.takeIf { LanguageSearch.fold(it) != LanguageSearch.fold(own) }
+                    // Every language has its second line, also the one whose name is the same in it (#69): the rows stay alike.
+                    val inUi = if (tag.isEmpty()) null else LanguageSearch.nameIn(ctx, tag, ui)
                     LanguageRow(own, inUi, tag == current, if (tag == current) Modifier.focusRequester(currentRow) else Modifier) { onPick(tag) }
                     if (tag.isEmpty() && query.isEmpty()) RowDivider()
                 }

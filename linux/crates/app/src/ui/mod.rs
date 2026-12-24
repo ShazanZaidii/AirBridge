@@ -1105,7 +1105,8 @@ fn fill_languages(w: &MainWindow) {
         .into_iter()
         .map(|c| {
             let own = if c.is_empty() { first.clone() } else { crate::words::CHOICES.iter().find(|(x, _)| *x == c).map_or(c.clone(), |x| x.1.to_string()) };
-            let sub = if c.is_empty() { None } else { crate::langsearch::name_in(&c, &ui) }.filter(|s| crate::langsearch::fold(s) != crate::langsearch::fold(&own));
+            // Every language has its second line, also the one whose name is the same in it (#69): the rows stay alike.
+            let sub = if c.is_empty() { None } else { crate::langsearch::name_in(&c, &ui) };
             LangRow { chosen: c == chosen, code: c.into(), name: own.into(), sub: sub.unwrap_or_default().into() }
         })
         .collect();

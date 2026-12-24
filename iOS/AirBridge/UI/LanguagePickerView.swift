@@ -41,7 +41,8 @@ private struct LanguagePickRow: View {
 
     var body: some View {
         let own = code.isEmpty ? Language.name("") : Language.choices.first { $0.code == code }?.name ?? code
-        let sub = code.isEmpty ? nil : LanguageSearch.nameIn(code, ui: Words.code).flatMap { LanguageSearch.fold($0) == LanguageSearch.fold(own) ? nil : $0 }
+        // Every language has its second line, also the one whose name is the same in it (#69): the rows stay alike.
+        let sub = code.isEmpty ? nil : LanguageSearch.nameIn(code, ui: Words.code)
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(own).font(.body.weight(chosen ? .semibold : .regular))

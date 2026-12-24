@@ -116,7 +116,7 @@ namespace AirBridge
             {
                 string own = c.Length == 0 ? system : Words.Choices.First(x => x.Code == c).Name;
                 string? sub = c.Length == 0 ? null : LanguageSearch.NameIn(c, ui);
-                if (sub != null && LanguageSearch.Fold(sub) == LanguageSearch.Fold(own)) sub = null;
+                // Every language has its second line, also the one whose name is the same in it (#69): the rows stay alike.
                 bool chosen = c == Words.Chosen;
                 return new LangItem { Code = c, Name = own, Sub = sub ?? "", Weight = chosen ? FontWeights.SemiBold : FontWeights.Normal,
                                       CheckVisibility = chosen ? Visibility.Visible : Visibility.Collapsed };
