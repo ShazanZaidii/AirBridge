@@ -468,6 +468,7 @@ namespace AirBridge.Net
                         _svc.Transfers.Finish(OutKey(id), res.Ok, res.Error);
                         return res;
                     }
+                    ct.ThrowIfCancellationRequested(); // a cancelled delay is over at once, every time around
                     if (Environment.TickCount64 - og.LastAckAt > 60_000) throw new TimeoutException("No completion from receiver");
                 }
             }
