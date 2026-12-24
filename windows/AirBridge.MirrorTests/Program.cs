@@ -236,6 +236,18 @@ Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += a
     p.OnStopped!("display lost");
     Check("capture ending stops the stream and tells the sink", core.CurrentSink == null && h.Types("phone").Last() == "mirror_stop");
 }
+{ // the display is turned or gets another resolution: the stream goes on with the new size
+    var (core, p, h) = Started();
+    var enc = p.Encoder!; var old = p.OnStopped!; int infos = h.Types("phone").Count(t => t == "mirror_info");
+    p.Display = new(0, 0, 1080, 1920, 1080, 1920);
+    old(MirrorSourceCore.DisplayChanged);
+    var info = h.Sent.Last(s => (string)s.Msg["t"]! == "mirror_info").Msg;
+    Check("display changed: a new stream with the new shape", core.CurrentSink == "phone" && enc.Disposed && p.Encoder != enc && h.Types("phone").Count(t => t == "mirror_info") == infos + 1
+        && (int)info["display"]!["w"]! == 1080 && (int)info["display"]!["h"]! == 1920 && (int)info["h"]! > (int)info["w"]!);
+    Check("display changed: the sink is not told to stop, and its pointer uses the new display", !h.Types("phone").Contains("mirror_stop") && core.MirroredDisplay("phone") == p.Display);
+    old(MirrorSourceCore.DisplayChanged);
+    Check("display changed: a late word from the old capture does nothing", h.Types("phone").Count(t => t == "mirror_info") == infos + 1);
+}
 { // reference counting: nothing leaks
     var (core, p, h) = Started();
     var a = Deliver(p, h); var b = Deliver(p, h); var c = Deliver(p, h);
@@ -358,6 +370,20 @@ byte[] Sps = { 0x67, 0x42, 0xC0, 0x1E }, Pps = { 0x68, 0xCE, 0x3C, 0x80 }, Idr =
     Check("a header missing the PPS is not used", H264Stream.EnsureParameterSets(bare, Cat(Sc4, Sps), out added).SequenceEqual(Cat(Sc4, Idr)) && !added);
     var onlySps = Cat(Sc4, Sps, Sc4, Idr);
     Check("a keyframe with only an SPS gets the full set", H264Stream.EnsureParameterSets(onlySps, header, out added).Length > onlySps.Length && added);
+}
+
+{ // a sink that acks every picture and is slower than the screen: no backlog, and the quality stays
+    var (core, p, h) = Make();
+    var each = Start(fps: 60, bitrate: 30_000_000); each["ackEvery"] = 1; core.Handle("phone", "mirror_start", each);
+    var waiting = new Queue<long>(); double shownAt = h.Clock; int had = 0;
+    for (int i = 0; i < 600; i++)
+    {
+        h.Clock += 1 / 60.0; p.OnFrame!(new Frame());
+        for (; had < p.Encoder!.Encoded.Count; had++) waiting.Enqueue(p.Encoder.Encoded[had]);
+        while (waiting.Count > 0 && h.Clock - shownAt >= 0.02) { shownAt += 0.02; core.Handle("phone", "mirror_ack", Ack(waiting.Dequeue())); } // 50 a second
+        if (i % 6 == 0) core.Tick();
+    }
+    Check("a sink that shows 50 a second gets about that, at full quality", waiting.Count <= 4 && p.Encoder!.Bitrates.Count == 0 && p.Encoder.Encoded.Count is > 470 and < 520);
 }
 
 Console.WriteLine($"{passed} passed, {failed} failed");
