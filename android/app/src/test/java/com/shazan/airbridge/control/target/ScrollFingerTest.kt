@@ -100,16 +100,35 @@ class ScrollFingerTest {
     }
 
     @Test fun startsClearOfAndroidsOwnGestures() {
-        moves(20, -12f, cx = 540f, cy = 2399f); f.feed(0f, 0f, 540f, 2399f, Phase.END); s.run(200)
+        // Near an edge but not against it: an ordinary scroll, nothing of Android's.
+        moves(20, -12f, cx = 540f, cy = 2400f - 40 * 3); f.feed(0f, 0f, 540f, 2280f, Phase.END); s.run(200)
         assertTrue("home gesture at ${s.strokes[0].p[0].y}", s.strokes[0].p[0].y <= 2400 - 56 * 3)
-        moves(20, 0f, dx = 12f, cx = 0f); f.feed(0f, 0f, 0f, 1200f, Phase.END); s.run(200)
+        moves(20, 0f, dx = 12f, cx = 30f * 3); f.feed(0f, 0f, 90f, 1200f, Phase.END); s.run(200)
         assertTrue("back gesture at ${s.strokes[1].p[0].x}", s.strokes[1].p[0].x >= 40 * 3)
+    }
+
+    @Test fun againstAnEdgeItIsAndroidsGestureFromThatEdge() {
+        // Pushed down onto the bottom and swiping up: from the very bottom (home, or recents with a pause).
+        moves(20, -12f, cx = 540f, cy = 2399f); f.feed(0f, 0f, 540f, 2399f, Phase.END); s.run(200)
+        assertTrue("home from ${s.strokes[0].p[0].y}", s.strokes[0].p[0].y >= 2400 - 3)
+        // Against the left side and swiping right: back, from the very edge.
+        moves(20, 0f, dx = 12f, cx = 0f); f.feed(0f, 0f, 0f, 1200f, Phase.END); s.run(200)
+        assertTrue("back from ${s.strokes[1].p[0].x}", s.strokes[1].p[0].x <= 2f)
+        // And from the right side, swiping left.
+        moves(20, 0f, dx = -12f, cx = 1079f); f.feed(0f, 0f, 1079f, 1200f, Phase.END); s.run(200)
+        assertTrue("back from ${s.strokes[2].p[0].x}", s.strokes[2].p[0].x >= 1080 - 3)
+    }
+
+    @Test fun aMouseWheelAgainstAnEdgeStillScrolls() {
+        f.feed(0f, -96f, 540f, 2399f, Phase.NOTCH); s.run(600)
+        assertTrue("wheel from ${s.strokes[0].p[0].y}", s.strokes[0].p[0].y <= 2400 - 56 * 3)
     }
 
     @Test fun aShakyHandStaysOnOneAxis() {
         repeat(40) { f.feed(if (it % 2 == 0) 1.5f else -1f, -12f, 540f, 1200f, Phase.MOVE); s.run(8) }
         f.feed(0f, 0f, 540f, 1200f, Phase.END); s.run(200)
-        assertTrue(s.strokes[0].p.all { abs(it.x - 540f) < 0.5f })
+        // Only the 1 px steps that keep the finger down (Android cancels on sub-pixel ones), never the hand's shake.
+        assertTrue(s.strokes[0].p.all { abs(it.x - 540f) <= 1.01f })
     }
 
     @Test fun windowsTextKeys() {

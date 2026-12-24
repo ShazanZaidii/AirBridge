@@ -109,9 +109,15 @@ internal class ScrollFinger(private val pad: Pad) {
     }
 
     /** Where the finger goes down: at the cursor, but clear of the strips where Android's own gestures begin (back, home, the
-     *  notification shade) and with room to move. */
+     *  notification shade) and with room to move. With the cursor pushed right against an edge and the fingers moving away
+     *  from it, it goes down on the edge instead, as a finger would: home or recents from the bottom, back from a side. */
     private fun start(at: Float, move: Float, size: Int, side: Boolean): Float {
         if (move == 0f) return at.coerceIn(LOW, size - EDGE)
+        if (!notch) {
+            val edge = (if (side) SIDE_EDGE_DP else BAR_EDGE_DP) * pad.density
+            if (move < 0 && at >= size - edge) return size - EDGE
+            if (move > 0 && at <= edge) return LOW
+        }
         val keep = (if (side) SIDE_DP else BAR_DP) * pad.density
         val room = size * ROOM
         val lo = if (move < 0) maxOf(keep, room) else keep
@@ -140,7 +146,7 @@ internal class ScrollFinger(private val pad: Pad) {
             return
         }
         var mx = pendX; var my = pendY
-        if (abs(mx) < 0.5f && abs(my) < 0.5f) return
+        if (abs(mx) < 0.5f && abs(my) < 0.5f) { holdLater(); return }
         if (notch) { mx = ease(mx); my = ease(my) } // a wheel's step is spread out, or it would look like a flick
         val tx = (x + mx).coerceIn(LOW, pad.width - EDGE)
         val ty = (y + my).coerceIn(LOW, pad.height - EDGE)
@@ -158,7 +164,21 @@ internal class ScrollFinger(private val pad: Pad) {
 
     private fun ease(v: Float) = if (abs(v) < 4f) v else v * 0.4f
 
-    private fun nudge(v: Float) = if (v > LOW + 1f) v - 0.1f else v + 0.1f
+    // Android ends an injected finger that isn't continued, so a hand resting on the trackpad (a swipe up that waits for
+    // Recents, a drag paused) lifted it here. Resting, it stays down with 1 px steps there and back. Sub-pixel steps don't
+    // do: Android cancels the touch after one.
+    private var holdFlip = false
+    private fun holdLater() {
+        if (!known || queued > 0) return
+        val mine = touchId
+        pad.later(HOLD_MS) {
+            if (mine != touchId || state != State.DOWN || ending || queued > 0 || abs(pendX) + abs(pendY) >= 0.5f) return@later
+            holdFlip = !holdFlip
+            piece(x + if (holdFlip) -1f else 1f, y, PIECE_MS, first = false, last = false)
+        }
+    }
+
+    private fun nudge(v: Float) = if (v > LOW + 1f) v - 1f else v + 1f
 
     private fun piece(toX: Float, toY: Float, ms: Long, first: Boolean, last: Boolean) {
         val fx = x; val fy = y
@@ -212,10 +232,15 @@ internal class ScrollFinger(private val pad: Pad) {
         private const val LOST_MS = 4_000L
         /** Android calls a finger that rested this long stopped: no glide. */
         private const val STOPPED_MS = 45L
+        /** How long a resting finger waits before its next keep-down step. */
+        private const val HOLD_MS = 20L
         private const val LOW = 1f
         private const val EDGE = 2f
         private const val SIDE_DP = 40f
         private const val BAR_DP = 56f
+        /** The cursor this close to the bottom or a side, pushed against it, means Android's own gesture from that edge. */
+        private const val BAR_EDGE_DP = 20f
+        private const val SIDE_EDGE_DP = 12f
         /** At least this much of the screen lies ahead of the finger when it goes down. */
         private const val ROOM = 0.3f
     }
