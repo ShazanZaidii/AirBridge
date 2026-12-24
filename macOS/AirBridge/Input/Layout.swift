@@ -248,8 +248,14 @@ nonisolated final class Layout: @unchecked Sendable {
             if let e = p.edge { d["edge"] = e.rawValue }
             raw[id] = d
         }
-        UserDefaults.standard.set(raw, forKey: Self.defaultsKey)
+        // Written on its own queue, never under `lock`: UserDefaults tells SwiftUI's @AppStorage at once, on this thread, and
+        // that waits for the main thread, which may be waiting for `lock` (Displays view reading the layout). A device
+        // paired while SwiftUI redrew froze the whole app. Queued in the order the changes were made, so the newest wins.
+        let key = Self.defaultsKey
+        Self.saves.async { UserDefaults.standard.set(raw, forKey: key) }
     }
+
+    private static let saves = DispatchQueue(label: "com.shazan.airbridge.layout.save")
 
     private func notify() {
         DispatchQueue.main.async { NotificationCenter.default.post(name: Layout.changed, object: nil) }

@@ -187,8 +187,9 @@ nonisolated final class Pairing: @unchecked Sendable {
     func setAllowPairing(_ on: Bool) {
         lock.lock()
         allow = on
-        UserDefaults.standard.set(on, forKey: "AirBridgeAllowPairing")
         lock.unlock()
+        // Not under `lock`: UserDefaults tells SwiftUI at once, which may wait for a main thread that waits for `lock`.
+        UserDefaults.standard.set(on, forKey: "AirBridgeAllowPairing")
         publish()
     }
 
