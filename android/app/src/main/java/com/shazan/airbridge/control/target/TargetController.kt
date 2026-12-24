@@ -138,7 +138,9 @@ class TargetController(internal val service: AccessibilityService) {
         releaseAll()
         cursor.detach()
         main.removeCallbacksAndMessages(null)
-        finger.forget()
+        fin { forget() }
+        fingerH.removeCallbacksAndMessages(null)
+        fingerThread.quitSafely() // a new controller comes with a new thread
         if (screenOffRegistered) {
             try { service.unregisterReceiver(screenOff) } catch (_: Throwable) {}
             screenOffRegistered = false
@@ -560,7 +562,7 @@ class TargetController(internal val service: AccessibilityService) {
         drag = null
         btnDown = false
         cursor.setPressed(false)
-        finger.stop()
+        fin { stop() }
         keys.releaseAll()
     }
 
@@ -635,7 +637,7 @@ class TargetController(internal val service: AccessibilityService) {
 
     private fun leftDown() {
         if (btnDown) return
-        finger.stop()
+        fin { stop() }
         btnDown = true
         downX = x; downY = y
         cursor.setPressed(true)
@@ -678,7 +680,7 @@ class TargetController(internal val service: AccessibilityService) {
 
     private fun click(peerId: String, b: Int, n: Int) {
         touch(peerId)
-        finger.stop()
+        fin { stop() }
         when (b) {
             0 -> if (n <= 1) tap(x, y)
             else {
@@ -704,7 +706,7 @@ class TargetController(internal val service: AccessibilityService) {
         val now = SystemClock.uptimeMillis()
         if (shadePull && now - shadeSeenAt > 300) shadePull = false // that swipe is over
         if (!shadePull) {
-            if (!px || finger.down || phase == "end" || phase == "glide" || y > SHADE_ZONE_DP * density || fingerDy <= 0f) return false
+            if (!px || fin { down } || phase == "end" || phase == "glide" || y > SHADE_ZONE_DP * density || fingerDy <= 0f) return false
             shadePull = true; shadePulled = 0f; shadeFired = false
         }
         shadeSeenAt = now
@@ -728,14 +730,24 @@ class TargetController(internal val service: AccessibilityService) {
         val mirrored = controllerId == null && com.shazan.airbridge.mirror.PhoneMirror.isStreamingTo(peerId)
         val k = if (!px) 32f * density else if (mirrored) GAIN else SCROLL_GAIN * density
         if (pullsShade(-dy * k, px, phase)) return
-        finger.feed(-dx * k, -dy * k, x, y, when {
+        val cx = x; val cy = y
+        fin { feed(-dx * k, -dy * k, cx, cy, when {
             !px -> ScrollFinger.Phase.NOTCH
             phase == "move" -> ScrollFinger.Phase.MOVE
             phase == "end" -> ScrollFinger.Phase.END
             phase == "glide" -> ScrollFinger.Phase.GLIDE
             else -> ScrollFinger.Phase.UNKNOWN
-        }, at)
+        }, at) }
     }
+
+    // The scroll finger keeps time on a thread of its own. On the main thread it waited for whatever else ran there, and
+    // when the screen being scrolled is AirBridge's own, that is the drawing of the very list it scrolls: the next step
+    // went out 20 to 50 ms late, and the list stopped and started. Everything it does is under [fingerLock], so a click
+    // on the main thread still lifts it before the click goes out.
+    private val fingerThread = android.os.HandlerThread("airbridge-scroll", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+    private val fingerH = android.os.Handler(fingerThread.looper)
+    private val fingerLock = Any()
+    private inline fun <T> fin(block: ScrollFinger.() -> T): T = synchronized(fingerLock) { finger.block() }
 
     /** Two fingers on the other device are one finger here: [ScrollFinger]. */
     private val finger = ScrollFinger(object : ScrollFinger.Pad {
@@ -745,7 +757,7 @@ class TargetController(internal val service: AccessibilityService) {
         override val density get() = this@TargetController.density
         override val slop = android.view.ViewConfiguration.get(service).scaledTouchSlop.toFloat()
         override fun now() = SystemClock.uptimeMillis()
-        override fun later(ms: Long, run: () -> Unit) { main.postDelayed(run, ms) }
+        override fun later(ms: Long, run: () -> Unit) { fingerH.postDelayed({ synchronized(fingerLock) { run() } }, ms) }
         override fun touch(x0: Float, y0: Float, x1: Float, y1: Float, ms: Long, first: Boolean, last: Boolean, done: (Boolean) -> Unit): Boolean {
             val path = Path().apply { moveTo(x0, y0); lineTo(x1, y1) }
             val s = try {
@@ -754,9 +766,9 @@ class TargetController(internal val service: AccessibilityService) {
             } catch (t: Throwable) { Log.w(TAG, "scroll", t); return false }
             stroke = s
             return dispatch(s, object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(g: GestureDescription?) = done(true)
-                override fun onCancelled(g: GestureDescription?) = done(false)
-            })
+                override fun onCompleted(g: GestureDescription?) { synchronized(fingerLock) { done(true) } }
+                override fun onCancelled(g: GestureDescription?) { synchronized(fingerLock) { done(false) } }
+            }, fingerH)
         }
     })
 
@@ -788,7 +800,7 @@ class TargetController(internal val service: AccessibilityService) {
     /** Directional swipe at the cursor; direction = finger movement. The finger goes down where it has room to move and clear of
      *  the edges, where Android would take it for Back, Home or the notification shade. */
     internal fun swipe(dir: String) {
-        finger.stop()
+        fin { stop() }
         val (sx, ex, sy, ey) = SwipePath.of(dir, clampX(x), clampY(y), screenW.toFloat(), screenH.toFloat(), service.resources.displayMetrics.density) ?: return
         dispatch(GestureDescription.StrokeDescription(Path().apply { moveTo(sx, sy); lineTo(ex, ey) }, 0, 150))
     }
@@ -796,7 +808,7 @@ class TargetController(internal val service: AccessibilityService) {
     /** All apps: the swipe a hand makes, from the home screen, and only once that is really in front: inside an app it would scroll
      *  the page. Not Android's own "all apps" action: called while an app is still closing it crashes Google's home screen. */
     internal fun appDrawerSwipe() {
-        finger.stop()
+        fin { stop() }
         if (TypingAccessibilityService.homeInFront() != true) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         val since = android.os.SystemClock.uptimeMillis()
         fun swipeWhenHome() {
@@ -812,11 +824,11 @@ class TargetController(internal val service: AccessibilityService) {
         swipeWhenHome()
     }
 
-    private fun dispatch(stroke: GestureDescription.StrokeDescription, cb: AccessibilityService.GestureResultCallback? = null): Boolean =
-        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), cb)
+    private fun dispatch(stroke: GestureDescription.StrokeDescription, cb: AccessibilityService.GestureResultCallback? = null, on: android.os.Handler = main): Boolean =
+        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), cb, on)
 
-    private fun dispatchGesture(g: GestureDescription, cb: AccessibilityService.GestureResultCallback?): Boolean = try {
-        service.dispatchGesture(g, cb, main)
+    private fun dispatchGesture(g: GestureDescription, cb: AccessibilityService.GestureResultCallback?, on: android.os.Handler = main): Boolean = try {
+        service.dispatchGesture(g, cb, on)
     } catch (t: Throwable) {
         Log.w(TAG, "dispatchGesture failed", t); false
     }

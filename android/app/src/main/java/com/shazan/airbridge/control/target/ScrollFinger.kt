@@ -103,15 +103,20 @@ internal class ScrollFinger(private val pad: Pad) {
     private var liftVx = 0f
     private var liftVy = 0f
 
-    private fun liftSpeed() {
-        liftVx = 0f; liftVy = 0f
-        val t = endAt
-        if (!known || notch || moves.isEmpty() || t - moves.last().first > STILL_MS) return // rested first: no glide
+    /** The fingers' speed (px/ms) at [t], from when the moves arrived. */
+    private fun speedAt(t: Long): Pair<Float, Float> {
+        if (!known || notch || moves.isEmpty() || t - moves.last().first > STILL_MS) return 0f to 0f // resting
         // Over a fixed stretch of time, not between arrivals: Wi-Fi hands moves over in clumps, and ten arriving at once
         // read as a burst of speed the fingers never had. Shorter only for a swipe that is younger than that.
-        val span = maxOf(t - moves.first().first, minOf(SPEED_MS, t - downAt)).coerceAtLeast(PIECE_MS).toFloat()
-        liftVx = moves.sumOf { it.second.toDouble() }.toFloat() / span
-        liftVy = moves.sumOf { it.third.toDouble() }.toFloat() / span
+        val recent = moves.filter { t - it.first < SPEED_MS }
+        if (recent.isEmpty()) return 0f to 0f
+        val span = maxOf(t - recent.first().first, minOf(SPEED_MS, t - downAt)).coerceAtLeast(PIECE_MS).toFloat()
+        return recent.sumOf { it.second.toDouble() }.toFloat() / span to recent.sumOf { it.third.toDouble() }.toFloat() / span
+    }
+
+    private fun liftSpeed() {
+        val (vx, vy) = speedAt(endAt)
+        liftVx = vx; liftVy = vy
         if (axis == Axis.Y) liftVx = 0f
         if (axis == Axis.X) liftVy = 0f
         if (hypot(liftVx, liftVy) < GLIDE_MIN) { liftVx = 0f; liftVy = 0f }
@@ -188,6 +193,17 @@ internal class ScrollFinger(private val pad: Pad) {
         var mx = pendX; var my = pendY
         if (abs(mx) < 0.5f && abs(my) < 0.5f) { holdLater(); return }
         if (notch) { mx = ease(mx); my = ease(my) } // a wheel's step is spread out, or it would look like a flick
+        // Each step lasts as long as the last one took to come round (Android confirms a step 3 to 50 ms after it ends,
+        // and the finger can't go on before that), so the finger keeps moving instead of 10 ms on and the rest still.
+        // And no faster than the fingers went in that time: what piled up while Android was slow catches up over the
+        // next steps, where it went in one jump of hundreds of px before.
+        val ms = (t - pieceAt).coerceIn(PIECE_MS, MAX_PIECE_MS)
+        if (!notch) {
+            val (vx, vy) = speedAt(t)
+            val cap = hypot(vx, vy) * ms * CATCH_UP + 2f
+            val len = hypot(mx, my)
+            if (cap > 2f && len > cap) { mx *= cap / len; my *= cap / len }
+        }
         val tx = (x + mx).coerceIn(LOW, pad.width - EDGE)
         val ty = (y + my).coerceIn(LOW, pad.height - EDGE)
         pendX -= mx; pendY -= my
@@ -199,7 +215,7 @@ internal class ScrollFinger(private val pad: Pad) {
             regrab = true; ending = true; fling = false
             if (tx == x && ty == y) { pump(); return }
         }
-        piece(tx, ty, PIECE_MS, first = false, last = false)
+        piece(tx, ty, ms, first = false, last = false)
     }
 
     private fun ease(v: Float) = if (abs(v) < 4f) v else v * 0.4f
@@ -274,6 +290,8 @@ internal class ScrollFinger(private val pad: Pad) {
         private const val STOPPED_MS = 45L
         /** The fingers' speed is read over this much of their last movement; older than [STILL_MS] they had stopped. */
         private const val SPEED_MS = 80L
+        private const val MAX_PIECE_MS = 32L
+        private const val CATCH_UP = 1.3f
         private const val STILL_MS = 40L
         /** The lifting step's length at the fingers' speed, and the slowest speed (px/ms) that glides at all. */
         private const val GLIDE_MS = 30f
@@ -288,6 +306,7 @@ internal class ScrollFinger(private val pad: Pad) {
         private const val BAR_EDGE_DP = 20f
         private const val SIDE_EDGE_DP = 12f
         /** At least this much of the screen lies ahead of the finger when it goes down. */
-        private const val ROOM = 0.3f
+        /** A scroll finger starts with at least this share of the screen ahead of it (half: from the middle). */
+        private const val ROOM = 0.5f
     }
 }
