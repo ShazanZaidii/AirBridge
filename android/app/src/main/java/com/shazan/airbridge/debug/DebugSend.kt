@@ -24,6 +24,9 @@ object DebugSend {
     const val ACTION = "com.shazan.airbridge.DEBUG_SEND"
     const val ACTION_TCP = "com.shazan.airbridge.DEBUG_TCP"
     const val ACTION_VOLUME = "com.shazan.airbridge.DEBUG_VOLUME"
+    /** Debug builds: plays pointer messages as if a connected device sent them. Extra "seq": lines "DELAY_MS JSON", the
+     *  delay counted from the line before ("0 {\"t\":\"ptr_abs\",\"x\":0.5,\"y\":0.5}"). For drag and hold tests. */
+    const val ACTION_PTR = "com.shazan.airbridge.DEBUG_PTR"
 
     fun register(ctx: Context) {
         val r = object : BroadcastReceiver() {
@@ -67,6 +70,21 @@ object DebugSend {
             }
         }
         ContextCompat.registerReceiver(ctx, vol, IntentFilter(ACTION_VOLUME), ContextCompat.RECEIVER_EXPORTED)
+        val ptr = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val peer = i.getStringExtra("from") ?: ConnectionHub.readySessions().firstOrNull()?.peerId ?: return
+                val h = android.os.Handler(android.os.Looper.getMainLooper())
+                var at = 0L
+                for (line in (i.getStringExtra("seq") ?: return).split("\n", ";").map { it.trim() }.filter { it.isNotEmpty() }) {
+                    val sp = line.indexOf(' ')
+                    at += line.substring(0, sp).toLong()
+                    val msg = org.json.JSONObject(line.substring(sp + 1))
+                    h.postDelayed({ com.shazan.airbridge.connection.PeerBus.controlHandler?.invoke(peer, msg) }, at)
+                }
+                Log.i(TAG, "playing pointer script for $peer over $at ms")
+            }
+        }
+        ContextCompat.registerReceiver(ctx, ptr, IntentFilter(ACTION_PTR), ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun tcpUpload(host: String, port: Int, conns: Int, mb: Int) {
