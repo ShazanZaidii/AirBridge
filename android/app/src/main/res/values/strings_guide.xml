@@ -50,6 +50,14 @@
     <string name="g5_title">Give AirBridge the permission</string>
     <string name="g5_body">Type this one line into Terminal or Command Prompt and press Enter. If nothing is printed, it worked.</string>
     <string name="g5_note">In Windows PowerShell, put .\\ in front of adb, like this:</string>
+    <string name="nopc_h">No computer? Do it on this phone</string>
+    <string name="nopc_body">With Termux and Wireless debugging, on Android 11 and newer. Be on any Wi-Fi first: Wireless debugging needs one.</string>
+    <string name="nopc_1">In Termux, install adb:</string>
+    <string name="nopc_2">In Developer options, turn on Wireless debugging and tap Pair device with pairing code. Keep Termux beside it in split screen, type this with the port shown there, then enter the six-digit code:</string>
+    <string name="nopc_3">Then connect, with the port shown under IP address &amp; Port:</string>
+    <string name="nopc_4">Give AirBridge the permission, and if you like, screen sharing without asking every time:</string>
+    <string name="nopc_shizuku">With Shizuku running: in Shizuku, tap Use Shizuku in terminal apps and export rish to Termux, then type:</string>
+    <string name="nopc_oem">On ColorOS, realme UI and OxygenOS, also turn on Disable permission monitoring in Developer options.</string>
     <string name="g6_title">Check that it worked</string>
     <string name="g6_body">Come back to AirBridge. This screen will say Done. You can switch USB debugging off again now; the permission stays.</string>
     <string name="guide_art_build">Build number</string>

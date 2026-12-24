@@ -49,6 +49,14 @@
     <string name="g5_title">Dale el permiso a AirBridge</string>
     <string name="g5_body">Escribe esta única línea en Terminal o en el símbolo del sistema y presiona Intro. Si no aparece nada, funcionó.</string>
     <string name="g5_note">En Windows PowerShell, escribe .\\ delante de adb, así:</string>
+    <string name="nopc_h">¿Sin computadora? Hazlo en este teléfono</string>
+    <string name="nopc_body">Con Termux y la depuración inalámbrica, en Android 11 y versiones posteriores. Conéctate primero a cualquier Wi-Fi: la depuración inalámbrica la necesita.</string>
+    <string name="nopc_1">En Termux, instala adb:</string>
+    <string name="nopc_2">En Opciones para desarrolladores, activa Depuración inalámbrica y toca Vincular dispositivo con código de vinculación. Con Termux al lado en pantalla dividida, escribe esto con el puerto que aparece allí y luego el código de seis dígitos:</string>
+    <string name="nopc_3">Después conéctate, con el puerto que aparece en Dirección IP y puerto:</string>
+    <string name="nopc_4">Dale el permiso a AirBridge y, si quieres, compartir la pantalla sin preguntar cada vez:</string>
+    <string name="nopc_shizuku">Con Shizuku en marcha: en Shizuku, toca Usar Shizuku en apps de terminal y exporta rish a Termux; luego escribe:</string>
+    <string name="nopc_oem">En ColorOS, realme UI y OxygenOS, activa también Desactivar la supervisión de permisos en Opciones para desarrolladores.</string>
     <string name="g6_title">Comprueba que funcionó</string>
     <string name="g6_body">Vuelve a AirBridge. Esta pantalla dirá Listo. Ya puedes desactivar la depuración por USB; el permiso se mantiene.</string>
     <string name="guide_art_build">Número de compilación</string>

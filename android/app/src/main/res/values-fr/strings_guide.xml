@@ -50,6 +50,14 @@
     <string name="g5_title">Donner l\'autorisation à AirBridge</string>
     <string name="g5_body">Tapez cette ligne dans Terminal ou l\'Invite de commandes et appuyez sur Entrée. Si rien ne s\'affiche, c\'est que ça a marché.</string>
     <string name="g5_note">Dans Windows PowerShell, ajoutez .\\ devant adb, comme ceci :</string>
+    <string name="nopc_h">Pas d’ordinateur ? Faites-le sur ce téléphone</string>
+    <string name="nopc_body">Avec Termux et le débogage sans fil, sous Android 11 ou plus récent. Connectez-vous d’abord à un Wi-Fi : le débogage sans fil en a besoin.</string>
+    <string name="nopc_1">Dans Termux, installez adb :</string>
+    <string name="nopc_2">Dans les Options pour les développeurs, activez Débogage sans fil et touchez Associer l’appareil avec un code d’association. Gardez Termux à côté en écran partagé, tapez ceci avec le port affiché, puis saisissez le code à six chiffres :</string>
+    <string name="nopc_3">Puis connectez-vous, avec le port affiché sous Adresse IP et port :</string>
+    <string name="nopc_4">Donnez l’autorisation à AirBridge et, si vous voulez, le partage d’écran sans demander à chaque fois :</string>
+    <string name="nopc_shizuku">Avec Shizuku lancé : dans Shizuku, touchez Utiliser Shizuku dans les applis de terminal et exportez rish vers Termux, puis tapez :</string>
+    <string name="nopc_oem">Sous ColorOS, realme UI et OxygenOS, activez aussi Désactiver la surveillance des autorisations dans les Options pour les développeurs.</string>
     <string name="g6_title">Vérifier que ça a marché</string>
     <string name="g6_body">Revenez dans AirBridge. Cet écran indiquera « C\'est fait ». Vous pouvez maintenant désactiver à nouveau le débogage USB ; l\'autorisation reste.</string>
     <string name="guide_art_build">Numéro de build</string>

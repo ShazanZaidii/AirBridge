@@ -50,6 +50,14 @@
     <string name="g5_title">ادّي AirBridge الإذن</string>
     <string name="g5_body">اكتب السطر ده في Terminal أو موجه الأوامر ودوس Enter. لو مفيش حاجة طلعت، يبقى نجح.</string>
     <string name="g5_note">في Windows PowerShell، حط .\\ قبل adb، كده:</string>
+    <string name="nopc_h">لا يوجد كمبيوتر؟ افعلها على هذا الهاتف</string>
+    <string name="nopc_body">باستخدام Termux وتصحيح الأخطاء اللاسلكي، على Android 11 والأحدث. اتصل بأي شبكة Wi-Fi أولًا: تصحيح الأخطاء اللاسلكي يحتاج إليها.</string>
+    <string name="nopc_1">في Termux، ثبّت adb:</string>
+    <string name="nopc_2">في خيارات المطوّرين، شغّل تصحيح الأخطاء اللاسلكي واضغط على إقران الجهاز باستخدام رمز الإقران. أبقِ Termux بجانبه في تقسيم الشاشة، واكتب هذا مع المنفذ الظاهر هناك، ثم أدخل الرمز المكوّن من ستة أرقام:</string>
+    <string name="nopc_3">ثم اتصل، مع المنفذ الظاهر تحت عنوان IP والمنفذ:</string>
+    <string name="nopc_4">امنح AirBridge الإذن، وإن أردت، مشاركة الشاشة دون السؤال كل مرة:</string>
+    <string name="nopc_shizuku">مع تشغيل Shizuku: في Shizuku، اضغط على استخدام Shizuku في تطبيقات الطرفية وصدّر rish إلى Termux، ثم اكتب:</string>
+    <string name="nopc_oem">على ColorOS وrealme UI وOxygenOS، شغّل أيضًا تعطيل مراقبة الأذونات في خيارات المطوّرين.</string>
     <string name="g6_title">اتأكد إنه نجح</string>
     <string name="g6_body">ارجع لـ AirBridge. الشاشة دي هتقول تم. تقدر تقفل تصحيح أخطاء USB دلوقتي؛ الإذن بيفضل.</string>
     <string name="guide_art_build">رقم الإصدار</string>

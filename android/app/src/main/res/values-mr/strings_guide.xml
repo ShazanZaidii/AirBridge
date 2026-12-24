@@ -50,6 +50,14 @@
     <string name="g5_title">AirBridge ला परवानगी द्या</string>
     <string name="g5_body">ही एक ओळ Terminal किंवा Command Prompt मध्ये लिहा आणि Enter दाबा. काहीही छापले गेले नाही तर काम झाले.</string>
     <string name="g5_note">Windows PowerShell मध्ये adb च्या आधी .\\ लावा, असे:</string>
+    <string name="nopc_h">कॉंप्युटर नाही? याच फोनवर करा</string>
+    <string name="nopc_body">Termux आणि वायरलेस डीबगिंगने, Android 11 आणि नवीन वर. आधी कोणत्याही Wi-Fi शी जोडा: वायरलेस डीबगिंगला ते लागते.</string>
+    <string name="nopc_1">Termux मध्ये adb इन्स्टॉल करा:</string>
+    <string name="nopc_2">डेव्हलपर पर्यायांमध्ये वायरलेस डीबगिंग सुरू करा आणि पेअरिंग कोडने डिव्हाइस पेअर करा वर टॅप करा. स्प्लिट स्क्रीनमध्ये Termux शेजारी ठेवा, तिथे दिसणाऱ्या पोर्टसह हे टाइप करा, मग सहा अंकी कोड टाका:</string>
+    <string name="nopc_3">मग IP पत्ता आणि पोर्ट खाली दिसणाऱ्या पोर्टने कनेक्ट करा:</string>
+    <string name="nopc_4">एअरब्रिजला परवानगी द्या, आणि हवे असल्यास प्रत्येक वेळी न विचारता स्क्रीन शेअर करण्याचीही:</string>
+    <string name="nopc_shizuku">Shizuku सुरू असताना: Shizuku मध्ये टर्मिनल ॲप्समध्ये Shizuku वापरा वर टॅप करून rish Termux मध्ये एक्सपोर्ट करा, मग टाइप करा:</string>
+    <string name="nopc_oem">ColorOS, realme UI आणि OxygenOS वर डेव्हलपर पर्यायांमध्ये परवानगी देखरेख बंद करा हेही सुरू करा.</string>
     <string name="g6_title">काम झाले का ते तपासा</string>
     <string name="g6_body">AirBridge मध्ये परत या. ही स्क्रीन “झाले” असे सांगेल. आता तुम्ही USB डीबगिंग पुन्हा बंद करू शकता; परवानगी राहील.</string>
     <string name="guide_art_build">बिल्ड नंबर</string>

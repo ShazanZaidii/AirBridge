@@ -49,6 +49,14 @@
     <string name="g5_title">向 AirBridge 授予权限</string>
     <string name="g5_body">在“终端”或“命令提示符”中输入这一行并按 Enter。如果没有任何输出，就说明成功了。</string>
     <string name="g5_note">在 Windows PowerShell 中，请在 adb 前面加上 .\\，像这样：</string>
+    <string name="nopc_h">没有电脑？在这部手机上完成</string>
+    <string name="nopc_body">使用 Termux 和无线调试，适用于 Android 11 及更高版本。请先连接任意 Wi-Fi：无线调试需要它。</string>
+    <string name="nopc_1">在 Termux 中安装 adb：</string>
+    <string name="nopc_2">在开发者选项中打开无线调试，然后点按“使用配对码配对设备”。用分屏把 Termux 放在旁边，输入下面这行并填上那里显示的端口，然后输入六位配对码：</string>
+    <string name="nopc_3">然后用“IP 地址和端口”下显示的端口连接：</string>
+    <string name="nopc_4">授予 AirBridge 权限，如果愿意，也可以让它共享屏幕时不必每次询问：</string>
+    <string name="nopc_shizuku">如果 Shizuku 正在运行：在 Shizuku 中点按“在终端应用中使用 Shizuku”，把 rish 导出到 Termux，然后输入：</string>
+    <string name="nopc_oem">在 ColorOS、realme UI 和 OxygenOS 上，还要在开发者选项中打开“停用权限监控”。</string>
     <string name="g6_title">检查是否成功</string>
     <string name="g6_body">回到 AirBridge。此屏幕会显示“完成”。现在你可以再次关闭 USB 调试；权限会保留。</string>
     <string name="guide_art_build">版本号</string>

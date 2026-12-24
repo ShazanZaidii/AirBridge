@@ -50,6 +50,14 @@
     <string name="g5_title">AirBridge-কে অনুমতি দিন</string>
     <string name="g5_body">এই একটি লাইন Terminal বা Command Prompt-এ লিখে Enter চাপুন। কিছু ছাপা না হলে কাজ হয়েছে।</string>
     <string name="g5_note">Windows PowerShell-এ adb-এর আগে .\\ বসান, এভাবে:</string>
+    <string name="nopc_h">কম্পিউটার নেই? এই ফোনেই করুন</string>
+    <string name="nopc_body">Termux আর ওয়্যারলেস ডিবাগিং দিয়ে, Android 11 বা নতুনে। আগে যেকোনো Wi-Fi-তে যুক্ত হন: ওয়্যারলেস ডিবাগিংয়ের জন্য এটা লাগে।</string>
+    <string name="nopc_1">Termux-এ adb ইনস্টল করুন:</string>
+    <string name="nopc_2">ডেভেলপার অপশনে ওয়্যারলেস ডিবাগিং চালু করে পেয়ারিং কোড দিয়ে ডিভাইস পেয়ার করুন-এ ট্যাপ করুন। স্প্লিট স্ক্রিনে Termux পাশে রেখে সেখানে দেখানো পোর্ট দিয়ে এটা লিখুন, তারপর ছয় অঙ্কের কোড দিন:</string>
+    <string name="nopc_3">তারপর IP ঠিকানা ও পোর্টের নিচে দেখানো পোর্ট দিয়ে যুক্ত করুন:</string>
+    <string name="nopc_4">AirBridge-কে অনুমতি দিন, আর চাইলে প্রতিবার না জিজ্ঞেস করেই স্ক্রিন শেয়ার করতে দিন:</string>
+    <string name="nopc_shizuku">Shizuku চালু থাকলে: Shizuku-তে টার্মিনাল অ্যাপে Shizuku ব্যবহার করুন-এ ট্যাপ করে rish Termux-এ এক্সপোর্ট করুন, তারপর লিখুন:</string>
+    <string name="nopc_oem">ColorOS, realme UI আর OxygenOS-এ ডেভেলপার অপশনে অনুমতি পর্যবেক্ষণ বন্ধ করুন-ও চালু করুন।</string>
     <string name="g6_title">দেখে নিন কাজ হয়েছে</string>
     <string name="g6_body">AirBridge-এ ফিরে আসুন। এই স্ক্রিন বলবে “হয়ে গেছে”। এখন USB ডিবাগিং আবার বন্ধ করতে পারেন; অনুমতি থেকে যাবে।</string>
     <string name="guide_art_build">বিল্ড নম্বর</string>

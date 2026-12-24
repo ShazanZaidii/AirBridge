@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shazan.airbridge.R
@@ -192,7 +193,15 @@ internal fun TerminalArt(command: String, output: String? = null) {
             repeat(3) { Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline)) }
         }
         Spacer(Modifier.height(10.dp))
-        Text("$ " + command.take(typed) + if (!entered && blink) "▌" else "", style = mono, color = MaterialTheme.colorScheme.onSurface)
+        // The whole line is always there (the rest faint until it is typed), so it never looks cut off (#79).
+        val ink = MaterialTheme.colorScheme.onSurface
+        val faint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        Text(androidx.compose.ui.text.buildAnnotatedString {
+            append("$ ")
+            append(command.take(typed))
+            if (!entered && blink) append("▌")
+            if (!entered) withStyle(androidx.compose.ui.text.SpanStyle(color = faint)) { append(command.drop(typed)) }
+        }, style = mono, color = ink)
         if (entered && output != null) Text(output, style = mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (entered) Text("$ " + if (blink) "▌" else "", style = mono, color = MaterialTheme.colorScheme.onSurface)
     }

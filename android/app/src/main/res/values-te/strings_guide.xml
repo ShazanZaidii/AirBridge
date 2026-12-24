@@ -50,6 +50,14 @@
     <string name="g5_title">AirBridge‌కు అనుమతి ఇవ్వండి</string>
     <string name="g5_body">ఈ ఒక్క లైన్‌ను Terminal లేదా Command Prompt లో టైప్ చేసి Enter నొక్కండి. ఏమీ ప్రింట్ కాకపోతే పని అయింది.</string>
     <string name="g5_note">Windows PowerShell లో adb ముందు .\\ పెట్టండి, ఇలా:</string>
+    <string name="nopc_h">కంప్యూటర్ లేదా? ఈ ఫోన్‌లోనే చేయండి</string>
+    <string name="nopc_body">Termux మరియు వైర్‌లెస్ డీబగ్గింగ్‌తో, Android 11 మరియు కొత్తవాటిలో. ముందుగా ఏదైనా Wi-Fiకి కనెక్ట్ అవ్వండి: వైర్‌లెస్ డీబగ్గింగ్‌కు అది అవసరం.</string>
+    <string name="nopc_1">Termuxలో adbని ఇన్‌స్టాల్ చేయండి:</string>
+    <string name="nopc_2">డెవలపర్ ఎంపికల్లో వైర్‌లెస్ డీబగ్గింగ్ ఆన్ చేసి, పెయిరింగ్ కోడ్‌తో పరికరాన్ని జత చేయండి నొక్కండి. స్ప్లిట్ స్క్రీన్‌లో Termuxని పక్కన ఉంచి, అక్కడ చూపిన పోర్ట్‌తో ఇది టైప్ చేసి, తర్వాత ఆరు అంకెల కోడ్ ఇవ్వండి:</string>
+    <string name="nopc_3">తర్వాత IP చిరునామా &amp; పోర్ట్ కింద చూపిన పోర్ట్‌తో కనెక్ట్ చేయండి:</string>
+    <string name="nopc_4">AirBridgeకి అనుమతి ఇవ్వండి, కావాలంటే ప్రతిసారీ అడగకుండా స్క్రీన్ షేర్ చేయడానికి కూడా:</string>
+    <string name="nopc_shizuku">Shizuku నడుస్తుంటే: Shizukuలో టెర్మినల్ యాప్‌లలో Shizukuని ఉపయోగించండి నొక్కి rishని Termuxకి ఎగుమతి చేసి, తర్వాత టైప్ చేయండి:</string>
+    <string name="nopc_oem">ColorOS, realme UI, OxygenOSలో డెవలపర్ ఎంపికల్లో అనుమతి పర్యవేక్షణను నిలిపివేయి కూడా ఆన్ చేయండి.</string>
     <string name="g6_title">పని అయిందో లేదో చూడండి</string>
     <string name="g6_body">AirBridge‌కు తిరిగి రండి. ఈ స్క్రీన్ “అయింది” అని చెబుతుంది. ఇప్పుడు USB డీబగ్గింగ్‌ను మళ్లీ ఆఫ్ చేయవచ్చు; అనుమతి అలాగే ఉంటుంది.</string>
     <string name="guide_art_build">బిల్డ్ నంబర్</string>

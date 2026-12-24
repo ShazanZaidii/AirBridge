@@ -50,6 +50,14 @@
     <string name="g5_title">AirBridgeಗೆ ಅನುಮತಿ ಕೊಡಿ</string>
     <string name="g5_body">ಈ ಒಂದು ಸಾಲನ್ನು Terminal ಅಥವಾ Command Promptನಲ್ಲಿ ಬರೆದು Enter ಒತ್ತಿ. ಏನೂ ಮುದ್ರಿತವಾಗದಿದ್ದರೆ ಕೆಲಸ ಆಗಿದೆ.</string>
     <string name="g5_note">Windows PowerShellನಲ್ಲಿ adb ಮುಂದೆ .\\ ಹಾಕಿ, ಹೀಗೆ:</string>
+    <string name="nopc_h">ಕಂಪ್ಯೂಟರ್ ಇಲ್ಲವೇ? ಈ ಫೋನ್‌ನಲ್ಲೇ ಮಾಡಿ</string>
+    <string name="nopc_body">Termux ಮತ್ತು ವೈರ್‌ಲೆಸ್ ಡೀಬಗಿಂಗ್ ಬಳಸಿ, Android 11 ಮತ್ತು ನಂತರದಲ್ಲಿ. ಮೊದಲು ಯಾವುದಾದರೂ Wi-Fi ಗೆ ಸಂಪರ್ಕಿಸಿ: ವೈರ್‌ಲೆಸ್ ಡೀಬಗಿಂಗ್‌ಗೆ ಅದು ಬೇಕು.</string>
+    <string name="nopc_1">Termux ನಲ್ಲಿ adb ಇನ್‌ಸ್ಟಾಲ್ ಮಾಡಿ:</string>
+    <string name="nopc_2">ಡೆವಲಪರ್ ಆಯ್ಕೆಗಳಲ್ಲಿ ವೈರ್‌ಲೆಸ್ ಡೀಬಗಿಂಗ್ ಆನ್ ಮಾಡಿ ಮತ್ತು ಪೇರಿಂಗ್ ಕೋಡ್ ಮೂಲಕ ಸಾಧನ ಜೋಡಿಸಿ ಟ್ಯಾಪ್ ಮಾಡಿ. ಸ್ಪ್ಲಿಟ್ ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ Termux ಪಕ್ಕದಲ್ಲಿರಲಿ, ಅಲ್ಲಿ ತೋರಿಸುವ ಪೋರ್ಟ್‌ನೊಂದಿಗೆ ಇದನ್ನು ಟೈಪ್ ಮಾಡಿ, ನಂತರ ಆರು ಅಂಕಿಯ ಕೋಡ್ ನಮೂದಿಸಿ:</string>
+    <string name="nopc_3">ನಂತರ IP ವಿಳಾಸ ಮತ್ತು ಪೋರ್ಟ್ ಅಡಿಯಲ್ಲಿ ತೋರಿಸುವ ಪೋರ್ಟ್‌ನೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಿ:</string>
+    <string name="nopc_4">AirBridge ಗೆ ಅನುಮತಿ ನೀಡಿ, ಮತ್ತು ಬೇಕಿದ್ದರೆ ಪ್ರತಿ ಬಾರಿ ಕೇಳದೆ ಸ್ಕ್ರೀನ್ ಹಂಚಿಕೊಳ್ಳಲು ಸಹ:</string>
+    <string name="nopc_shizuku">Shizuku ಚಾಲನೆಯಲ್ಲಿದ್ದರೆ: Shizuku ನಲ್ಲಿ ಟರ್ಮಿನಲ್ ಆ್ಯಪ್‌ಗಳಲ್ಲಿ Shizuku ಬಳಸಿ ಟ್ಯಾಪ್ ಮಾಡಿ rish ಅನ್ನು Termux ಗೆ ಎಕ್ಸ್‌ಪೋರ್ಟ್ ಮಾಡಿ, ನಂತರ ಟೈಪ್ ಮಾಡಿ:</string>
+    <string name="nopc_oem">ColorOS, realme UI ಮತ್ತು OxygenOS ನಲ್ಲಿ ಡೆವಲಪರ್ ಆಯ್ಕೆಗಳಲ್ಲಿ ಅನುಮತಿ ಮೇಲ್ವಿಚಾರಣೆ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ ಅನ್ನು ಸಹ ಆನ್ ಮಾಡಿ.</string>
     <string name="g6_title">ಕೆಲಸ ಆಯಿತೇ ಎಂದು ನೋಡಿ</string>
     <string name="g6_body">AirBridgeಗೆ ಹಿಂತಿರುಗಿ. ಈ ಪರದೆ “ಆಯಿತು” ಎಂದು ಹೇಳುತ್ತದೆ. ಈಗ USB ಡೀಬಗ್ಗಿಂಗ್ ಅನ್ನು ಮತ್ತೆ ಆಫ್ ಮಾಡಬಹುದು; ಅನುಮತಿ ಹಾಗೇ ಉಳಿಯುತ್ತದೆ.</string>
     <string name="guide_art_build">ಬಿಲ್ಡ್ ನಂಬರ್</string>

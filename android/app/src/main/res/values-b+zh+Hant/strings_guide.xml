@@ -49,6 +49,14 @@
     <string name="g5_title">向 AirBridge 授予權限</string>
     <string name="g5_body">在「終端機」或「命令提示字元」中輸入這一行並按 Enter。如果沒有任何輸出，就說明成功了。</string>
     <string name="g5_note">在 Windows PowerShell 中，請在 adb 前面加上 .\\，像這樣：</string>
+    <string name="nopc_h">沒有電腦？在這支手機上完成</string>
+    <string name="nopc_body">使用 Termux 和無線偵錯，適用於 Android 11 以上版本。請先連上任何 Wi-Fi：無線偵錯需要它。</string>
+    <string name="nopc_1">在 Termux 中安裝 adb：</string>
+    <string name="nopc_2">在開發人員選項中開啟無線偵錯，然後輕觸「使用配對碼配對裝置」。用分割畫面把 Termux 放在旁邊，輸入下面這行並填上那裡顯示的連接埠，然後輸入六位數配對碼：</string>
+    <string name="nopc_3">然後用「IP 位址和連接埠」下顯示的連接埠連線：</string>
+    <string name="nopc_4">授予 AirBridge 權限，如果願意，也可以讓它分享畫面時不必每次詢問：</string>
+    <string name="nopc_shizuku">如果 Shizuku 正在執行：在 Shizuku 中輕觸「在終端機應用程式中使用 Shizuku」，把 rish 匯出到 Termux，然後輸入：</string>
+    <string name="nopc_oem">在 ColorOS、realme UI 和 OxygenOS 上，也要在開發人員選項中開啟「停用權限監控」。</string>
     <string name="g6_title">檢查是否成功</string>
     <string name="g6_body">回到 AirBridge。此螢幕會顯示「完成」。現在你可以再次關閉 USB 偵錯；權限會保留。</string>
     <string name="guide_art_build">版本號碼</string>

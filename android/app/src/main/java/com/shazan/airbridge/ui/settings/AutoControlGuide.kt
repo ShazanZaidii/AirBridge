@@ -105,6 +105,23 @@ internal fun AutoControlGuideScreen(onBack: () -> Unit) {
             }
             Step(6, stringResource(R.string.g6_title), stringResource(R.string.g6_body), art = { DoneArt() })
 
+            // #79: without a computer, on this phone itself (Termux and Wireless debugging, or Shizuku).
+            Heading(stringResource(R.string.nopc_h))
+            Body(stringResource(R.string.nopc_body))
+            Bullet(stringResource(R.string.nopc_1))
+            CodeBlock("pkg install android-tools", Modifier.padding(top = Dimens.xs, bottom = Dimens.sm))
+            Bullet(stringResource(R.string.nopc_2))
+            CodeBlock("adb pair 127.0.0.1:PORT", Modifier.padding(top = Dimens.xs, bottom = Dimens.sm))
+            Bullet(stringResource(R.string.nopc_3))
+            CodeBlock("adb connect 127.0.0.1:PORT", Modifier.padding(top = Dimens.xs, bottom = Dimens.sm))
+            Bullet(stringResource(R.string.nopc_4))
+            CodeBlock(command, Modifier.padding(top = Dimens.xs))
+            CodeBlock("adb shell appops set ${ctx.packageName} PROJECT_MEDIA allow", Modifier.padding(top = Dimens.xs, bottom = Dimens.sm))
+            Bullet(stringResource(R.string.nopc_shizuku))
+            CodeBlock("rish -c \"pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS\"", Modifier.padding(top = Dimens.xs, bottom = Dimens.sm))
+            Body(stringResource(R.string.nopc_oem), muted = true)
+            Spacer(Modifier.height(Dimens.lg))
+
             Heading(stringResource(R.string.trouble_h))
             Bullet(stringResource(R.string.trouble_1))
             CodeBlock("adb devices", Modifier.padding(start = 18.dp, top = Dimens.xs, bottom = Dimens.sm))

@@ -50,6 +50,14 @@
     <string name="g5_title">AirBridge die Berechtigung geben</string>
     <string name="g5_body">Tippe diese eine Zeile in Terminal oder Eingabeaufforderung und drücke Enter. Wird nichts ausgegeben, hat es geklappt.</string>
     <string name="g5_note">In der Windows PowerShell setze .\\ vor adb, so:</string>
+    <string name="nopc_h">Kein Computer? Mach es auf diesem Handy</string>
+    <string name="nopc_body">Mit Termux und kabellosem Debugging, ab Android 11. Verbinde dich zuerst mit einem WLAN: Kabelloses Debugging braucht eins.</string>
+    <string name="nopc_1">Installiere adb in Termux:</string>
+    <string name="nopc_2">Schalte in den Entwickleroptionen Kabelloses Debugging ein und tippe auf Gerät über einen Kopplungscode koppeln. Lass Termux im geteilten Bildschirm daneben, tippe dies mit dem dort gezeigten Port ein und gib dann den sechsstelligen Code ein:</string>
+    <string name="nopc_3">Verbinde dann mit dem Port, der unter IP-Adresse und Port steht:</string>
+    <string name="nopc_4">Gib AirBridge die Berechtigung und, wenn du möchtest, die Bildschirmfreigabe ohne jedes Mal zu fragen:</string>
+    <string name="nopc_shizuku">Mit laufendem Shizuku: Tippe in Shizuku auf Shizuku in Terminal-Apps verwenden, exportiere rish nach Termux und tippe dann:</string>
+    <string name="nopc_oem">Unter ColorOS, realme UI und OxygenOS schalte in den Entwickleroptionen außerdem Berechtigungsüberwachung deaktivieren ein.</string>
     <string name="g6_title">Prüfen, ob es geklappt hat</string>
     <string name="g6_body">Komm zurück zu AirBridge. Dieser Bildschirm zeigt „Fertig“. Du kannst USB-Debugging jetzt wieder ausschalten; die Berechtigung bleibt.</string>
     <string name="guide_art_build">Build-Nummer</string>

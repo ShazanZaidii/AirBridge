@@ -50,6 +50,14 @@
     <string name="g5_title">Выдайте AirBridge разрешение</string>
     <string name="g5_body">Введите эту строку в Терминал или командную строку и нажмите Enter. Если ничего не выведется, всё получилось.</string>
     <string name="g5_note">В Windows PowerShell добавьте .\\ перед adb, вот так:</string>
+    <string name="nopc_h">Нет компьютера? Сделайте это на телефоне</string>
+    <string name="nopc_body">С помощью Termux и отладки по Wi-Fi, на Android 11 и новее. Сначала подключитесь к любой сети Wi-Fi: она нужна для отладки по Wi-Fi.</string>
+    <string name="nopc_1">В Termux установите adb:</string>
+    <string name="nopc_2">В параметрах разработчика включите отладку по Wi-Fi и нажмите «Подключить устройство с помощью кода». Откройте Termux рядом в режиме разделённого экрана, введите эту команду с показанным там портом, затем шестизначный код:</string>
+    <string name="nopc_3">Затем подключитесь, указав порт из раздела «IP-адрес и порт»:</string>
+    <string name="nopc_4">Дайте AirBridge разрешение и, если хотите, показ экрана без вопроса каждый раз:</string>
+    <string name="nopc_shizuku">Если запущен Shizuku: в Shizuku нажмите «Использование Shizuku в терминальных приложениях» и экспортируйте rish в Termux, затем введите:</string>
+    <string name="nopc_oem">В ColorOS, realme UI и OxygenOS также включите «Отключить мониторинг разрешений» в параметрах разработчика.</string>
     <string name="g6_title">Проверьте, что всё работает</string>
     <string name="g6_body">Вернитесь в AirBridge. На этом экране появится «Готово». Теперь отладку по USB можно отключить — разрешение сохранится.</string>
     <string name="guide_art_build">Номер сборки</string>

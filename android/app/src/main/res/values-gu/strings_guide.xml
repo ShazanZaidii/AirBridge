@@ -50,6 +50,14 @@
     <string name="g5_title">AirBridgeને પરવાનગી આપો</string>
     <string name="g5_body">આ એક લીટી Terminal કે Command Promptમાં લખો અને Enter દબાવો. કંઈ છપાય નહીં તો કામ થઈ ગયું.</string>
     <string name="g5_note">Windows PowerShellમાં adbની આગળ .\\ લગાવો, આ રીતે:</string>
+    <string name="nopc_h">કમ્પ્યુટર નથી? આ ફોન પર જ કરો</string>
+    <string name="nopc_body">Termux અને વાયરલેસ ડિબગિંગથી, Android 11 અને નવામાં. પહેલાં કોઈ પણ Wi-Fi સાથે જોડાઓ: વાયરલેસ ડિબગિંગને તેની જરૂર છે.</string>
+    <string name="nopc_1">Termuxમાં adb ઇન્સ્ટોલ કરો:</string>
+    <string name="nopc_2">ડેવલપર વિકલ્પોમાં વાયરલેસ ડિબગિંગ ચાલુ કરો અને પેરિંગ કોડથી ડિવાઇસ પેર કરો પર ટૅપ કરો. સ્પ્લિટ સ્ક્રીનમાં Termux બાજુમાં રાખો, ત્યાં દેખાતા પોર્ટ સાથે આ લખો, પછી છ અંકનો કોડ નાખો:</string>
+    <string name="nopc_3">પછી IP સરનામું અને પોર્ટ નીચે દેખાતા પોર્ટથી કનેક્ટ કરો:</string>
+    <string name="nopc_4">AirBridgeને પરવાનગી આપો, અને ઇચ્છો તો દર વખતે પૂછ્યા વિના સ્ક્રીન શેર કરવાની પણ:</string>
+    <string name="nopc_shizuku">Shizuku ચાલુ હોય ત્યારે: Shizukuમાં ટર્મિનલ ઍપમાં Shizuku વાપરો પર ટૅપ કરી rish Termuxમાં એક્સપોર્ટ કરો, પછી લખો:</string>
+    <string name="nopc_oem">ColorOS, realme UI અને OxygenOS પર ડેવલપર વિકલ્પોમાં પરવાનગી મોનિટરિંગ બંધ કરો પણ ચાલુ કરો.</string>
     <string name="g6_title">ચકાસો કે કામ થયું</string>
     <string name="g6_body">AirBridgeમાં પાછા આવો. આ સ્ક્રીન “થઈ ગયું” કહેશે. હવે તમે USB ડિબગિંગ ફરી બંધ કરી શકો; પરવાનગી રહેશે.</string>
     <string name="guide_art_build">બિલ્ડ નંબર</string>
