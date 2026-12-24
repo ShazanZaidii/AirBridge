@@ -350,7 +350,7 @@ nonisolated final class PeerManager: @unchecked Sendable {
         guard let hw = s.peerHw, PeerStore.shared.hasKey(s.peerId) else { return }
         PeerStore.shared.setHw(id: s.peerId, hw: hw)
         let connected = Set(ready.keys)
-        let gone = StaleDevices.superseded(current: s.peerId, hw: hw, among: entries(), connected: connected)
+        let gone = StaleDevices.superseded(current: s.peerId, hw: hw, among: entries(), connected: connected, also: s.peerHwAlso)
         for e in gone { removePeer(e.id) }
         if !gone.isEmpty {
             let name = s.peerName

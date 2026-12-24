@@ -69,6 +69,8 @@ nonisolated final class Session: @unchecked Sendable {
     private(set) var peerPlat = ""
     /// The peer's hardware fingerprint (`hello.hw`), if it sent one: the same physical device across reinstalls.
     private(set) var peerHw: String?
+    /// Older fingerprints of the same device (`hello.hw_also`): entries saved with them are earlier installs too.
+    private(set) var peerHwAlso: [String] = []
     private(set) var peerCaps: Set<String> = []
     private(set) var screenW = 0
     private(set) var screenH = 0
@@ -369,6 +371,7 @@ nonisolated final class Session: @unchecked Sendable {
         peerPlat = String((msg.str("plat") ?? "").prefix(20))
         DeviceForm.note(id, form: msg.str("form"))
         peerHw = msg.str("hw").map { String($0.prefix(64)) }.flatMap { $0.isEmpty ? nil : $0 }
+        peerHwAlso = ((msg["hw_also"] as? [Any]) ?? []).prefix(4).compactMap { ($0 as? String).map { String($0.prefix(64)) } }.filter { !$0.isEmpty }
         peerCaps = Set((msg["caps"] as? [Any])?.compactMap { $0 as? String } ?? [])
         if let screen = msg["screen"] as? [String: Any] {
             screenW = screen.int("w") ?? 0
