@@ -67,6 +67,8 @@ impl ClipSync {
             return Local::Nothing;
         }
         self.last = Some(h);
+        // Something else was copied: the same picture or files copied again later are a new copy (#65).
+        self.last_media = None;
         if text.trim().is_empty() {
             return Local::Nothing;
         }
@@ -109,6 +111,7 @@ impl ClipSync {
             return None;
         }
         self.last = Some(hash(text)); // the watcher will see it next: that's not a new copy
+        self.last_media = None; // newer than any picture or files: those copied again go out
         Some(text.to_string())
     }
 }
@@ -124,6 +127,21 @@ mod tests {
         assert_eq!(m.to_string(), r#"{"t":"clip","kind":"text","text":"hello","ts":5}"#);
         assert_eq!(c.local("hello", 6), Local::Nothing, "polling the same text again sends nothing");
         assert!(matches!(c.local("world", 7), Local::Send(_)));
+    }
+
+    #[test]
+    fn a_copy_from_another_device_goes_out_when_copied_again_later() {
+        let mut c = ClipSync::default();
+        c.received(&serde_json::json!({"t":"clip","kind":"text","text":"abc","ts":1}));
+        assert_eq!(c.local("abc", 2), Local::Nothing, "what came in doesn't go back");
+        assert!(matches!(c.local("xyz", 3), Local::Send(_)));
+        assert!(matches!(c.local("abc", 4), Local::Send(_)), "copied again after another text: a new copy (#65)");
+        let key = media_key(b"picture");
+        c.set_media(key);
+        assert!(!c.local_media(key), "a picture that came in doesn't go back");
+        assert!(matches!(c.local("between", 5), Local::Send(_)));
+        assert!(c.local_media(key), "the same picture after a text is a new copy");
+        assert!(!c.local_media(key), "but not twice in a row");
     }
 
     #[test]
