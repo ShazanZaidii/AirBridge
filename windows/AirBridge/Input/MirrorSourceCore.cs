@@ -10,6 +10,8 @@ namespace AirBridge.Input
     {
         /// <summary>What the system calls it (Windows: \\.\DISPLAY1), the same as long as it stays connected.</summary>
         public string Id { get; init; } = "";
+        /// <summary>How many pictures a second it shows (its refresh rate), 0 when unknown: more can't be captured from it.</summary>
+        public int Hz { get; init; }
     }
 
     /// <summary>One encoded video frame: Annex-B bytes (start-code prefixed NAL units), docs/protocol.md 8.7.</summary>
@@ -178,6 +180,7 @@ namespace AirBridge.Input
             int bitrate = Math.Clamp((int?)Num(m, "bitrate") ?? 8_000_000, MinBitrate, 80_000_000);
 
             var d = _platform.PickDisplay();
+            if (d.Hz >= 24) fps = Math.Min(fps, d.Hz); // a 60 Hz display has no more to give
             int nativeW = Math.Max(2, d.PixelW), nativeH = Math.Max(2, d.PixelH);
             var (w, h) = Fit(nativeW, nativeH, maxW, maxH);
 

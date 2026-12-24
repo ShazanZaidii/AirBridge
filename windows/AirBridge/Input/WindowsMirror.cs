@@ -41,6 +41,9 @@ namespace AirBridge.Input
         [StructLayout(LayoutKind.Sequential)] public struct ICONINFO { public bool fIcon; public int xHotspot, yHotspot; public IntPtr hbmMask, hbmColor; }
 
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateDC(string driver, string device, string? output, IntPtr devmode);
+        [DllImport("gdi32.dll")] public static extern int GetDeviceCaps(IntPtr hdc, int index);
+        public const int VREFRESH = 116;
         [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
         [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CURSORINFO ci);
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
@@ -217,19 +220,40 @@ namespace AirBridge.Input
                 long interval = Stopwatch.Frequency / _fps, next = 0, look = 0, opened = 0;
                 int gone = 0;
                 bool first = true, again = false;
+                Nv12Frame? held = null; // a fast-capture picture that came before its turn: sent at its turn unless a newer one comes
+                try
+                {
                 while (!_thread.Stopping)
                 {
+                    // The fast capture waits for the display's next picture itself, so it is paced by waiting there, never by
+                    // sleeping: a sleep lasts at least 15 ms on Windows, which would hold 120 a second down to about 60.
+                    bool paced = g is DxgiGrabber;
+                    long left = next - sw.ElapsedTicks;
+                    int waitMs = paced ? (int)Math.Clamp(left * 1000 / Stopwatch.Frequency, 1, Math.Max(1, 1000 / _fps)) : Math.Max(1, 1000 / _fps);
                     Nv12Frame? f;
-                    try { f = g.Grab(force: first, waitMs: Math.Max(1, 1000 / _fps)); }
+                    try { f = g.Grab(force: first, waitMs: waitMs); }
                     catch (Exception ex) when (g is DxgiGrabber)
                     {
                         // The fast capture broke after it had started (the card's video processor, reading the picture back):
                         // the slower one takes over for the rest of this mirror instead of ending it.
                         g = Slower(g, "failed: " + ex.Message);
                         first = true; opened = sw.ElapsedTicks;
+                        held?.Release(); held = null;
                         continue;
                     }
-                    if (f != null) { first = again = false; _onFrame(f); }
+                    if (paced && !first)
+                    {
+                        // Up to half a turn early still counts, so a 144 Hz display gives 120 a second, not every other one (72).
+                        if (f != null) { held?.Release(); held = f; f = null; }
+                        if (held != null && sw.ElapsedTicks >= next - interval / 2)
+                        {
+                            again = false;
+                            _onFrame(held); held = null;
+                            next = Math.Max(next + interval, sw.ElapsedTicks - interval / 2); // late: no burst to catch up
+                        }
+                        else if (held == null && sw.ElapsedTicks >= next + interval) next = sw.ElapsedTicks; // nothing new: no catching up later
+                    }
+                    else if (f != null) { first = again = false; _onFrame(f); if (paced) next = sw.ElapsedTicks + interval; }
                     else if (first && g is DxgiGrabber && gone == 0 && sw.ElapsedTicks - opened > Stopwatch.Frequency * 3 / 2)
                     {
                         // Opened, but no picture after 1.5 s: some drivers duplicate a screen without ever handing over a frame.
@@ -252,18 +276,22 @@ namespace AirBridge.Input
                         if (again)
                         {
                             // Opened again and still failing. The fast capture gives the slower one a turn before the mirror ends.
-                            if (g is DxgiGrabber) { g = Slower(g, "keeps failing"); first = true; again = false; opened = sw.ElapsedTicks; continue; }
+                            if (g is DxgiGrabber) { g = Slower(g, "keeps failing"); first = true; again = false; opened = sw.ElapsedTicks; held?.Release(); held = null; continue; }
                             why = "screen not available"; break;
                         }
                         again = first = true;
+                        held?.Release(); held = null;
                         g.Dispose(); g = null;
                         g = Open();
                         opened = sw.ElapsedTicks;
                     }
+                    if (g is DxgiGrabber) continue; // paced above
                     next += interval;
                     long wait = next - sw.ElapsedTicks;
                     if (wait > 0) Thread.Sleep((int)Math.Max(1, wait * 1000 / Stopwatch.Frequency)); else next = sw.ElapsedTicks;
                 }
+                }
+                finally { held?.Release(); }
             }
             catch (Exception ex) { why = "capture error: " + ex.Message; }
             finally { g?.Dispose(); }
@@ -487,7 +515,9 @@ namespace AirBridge.Input
     internal sealed class WindowsMirrorPlatform : IMirrorPlatform
     {
         public MirrorUnavailable? Unavailable => null;
-        public int MaxFps => 60; // capture and encoding take well under 16 ms together; the slower GDI capture gives what it can
+        /// <summary>The fast capture and the encoder take a few ms a picture, so up to 120 a second (no more than the display shows,
+        /// see <see cref="MirrorDisplay.Hz"/>). The slower GDI capture gives what it can, at most 60.</summary>
+        public int MaxFps => FastCapture.Allowed ? 120 : 60;
 
         public MirrorDisplay PickDisplay()
         {
@@ -497,13 +527,23 @@ namespace AirBridge.Input
             return Of(m);
         }
 
+        /// <summary>The refresh rate of the display named <paramref name="device"/> (\\.\DISPLAY1), 0 when Windows doesn't say.</summary>
+        internal static int RefreshRate(string device)
+        {
+            if (string.IsNullOrEmpty(device)) return 0;
+            IntPtr dc = Gdi.CreateDC("DISPLAY", device, null, IntPtr.Zero);
+            if (dc == IntPtr.Zero) return 0;
+            try { int hz = Gdi.GetDeviceCaps(dc, Gdi.VREFRESH); return hz > 1 ? hz : 0; } // 0 and 1 mean "the hardware's default"
+            finally { Gdi.DeleteDC(dc); }
+        }
+
         /// <summary>The display as it is now, or null when it isn't connected.</summary>
         public static MirrorDisplay? Find(string id) => Monitors.Enumerate().FirstOrDefault(x => x.Device == id) is { } m ? Of(m) : null;
 
         private static MirrorDisplay Of(MonitorInfo m)
         {
             var b = m.Bounds;
-            return new MirrorDisplay(b.Left, b.Top, b.Width, b.Height, b.Width, b.Height) { Id = m.Device };
+            return new MirrorDisplay(b.Left, b.Top, b.Width, b.Height, b.Width, b.Height) { Id = m.Device, Hz = RefreshRate(m.Device) };
         }
 
         public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output)

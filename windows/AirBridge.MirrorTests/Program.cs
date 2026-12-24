@@ -319,6 +319,13 @@ Frame Deliver(FakePlatform p, FakeHost h, double advance = 0.016) { h.Clock += a
     Check("a request above the platform's limit is cut down, and mirror_info says so", p.EncoderArgs is { Fps: 30 } && (int)info["fps"]! == 30);
     var (c2, p2, h2) = Make(); p2.MaxFps = 30; c2.Handle("phone", "mirror_start", Start(fps: 20));
     Check("a request below the limit is kept", p2.EncoderArgs is { Fps: 20 });
+    var (c3, p3, h3) = Make(); p3.Display = p3.Display with { Hz = 60 }; c3.Handle("phone", "mirror_start", Start(fps: 120));
+    var i3 = h3.Sent.First(s => (string)s.Msg["t"]! == "mirror_info").Msg;
+    Check("120 asked of a 60 Hz display gives 60, and mirror_info says so", p3.EncoderArgs is { Fps: 60 } && (int)i3["fps"]! == 60);
+    var (c4, p4, h4) = Make(); p4.Display = p4.Display with { Hz = 144 }; c4.Handle("phone", "mirror_start", Start(fps: 120));
+    Check("120 asked of a 144 Hz display gives 120", p4.EncoderArgs is { Fps: 120 });
+    var (c5, p5, h5) = Make(); c5.Handle("phone", "mirror_start", Start(fps: 120));
+    Check("a display that doesn't say its rate gives what was asked", p5.EncoderArgs is { Fps: 120 });
 }
 
 // ---------------------------------------------------------------- picture maths
