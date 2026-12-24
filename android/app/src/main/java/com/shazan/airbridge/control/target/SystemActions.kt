@@ -36,6 +36,8 @@ class SystemActions(private val host: TargetController) {
                 "app_drawer" -> host.appDrawerSwipe()
                 "notifications" -> global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
                 "quick_settings" -> global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+                // Three fingers down on the computer's trackpad, as many phones take a screenshot with three fingers.
+                "screenshot" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
                 "lock" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
                 "vol_up" -> volume(AudioManager.ADJUST_RAISE)
                 "vol_down" -> volume(AudioManager.ADJUST_LOWER)
