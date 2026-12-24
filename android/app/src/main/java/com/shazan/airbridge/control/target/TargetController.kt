@@ -44,6 +44,11 @@ class TargetController(internal val service: AccessibilityService) {
         private const val DOUBLE_TAP_WINDOW_MS = 500L
         /** dp of finger per point of two-finger scrolling. */
         private const val SCROLL_GAIN = 0.95f
+        /** Two fingers swiping down with the cursor this close to the top open the shade, as a finger from the top does. */
+        private const val SHADE_ZONE_DP = 32f
+        private const val SHADE_PULL_DP = 24f
+        /** A second pull this soon after the first opens Quick Settings, as a second swipe down does. */
+        private const val SHADE_AGAIN_MS = 8_000L
         private const val SILENCE_CHECK_MS = 2_000L
         /** After a hand-back the cursor keeps following in-flight moves while it fades. */
         private const val FADE_FOLLOW_MS = 160L
@@ -681,6 +686,35 @@ class TargetController(internal val service: AccessibilityService) {
             else -> ScrollFinger.Phase.UNKNOWN
         })
     }
+    // A two-finger swipe down that starts with the cursor at the very top: the notification shade (the scroll finger keeps
+    // clear of that strip, so it never opened it).
+    private var shadePull = false
+    private var shadePulled = 0f
+    private var shadeFired = false
+    private var shadeSeenAt = 0L
+    private var shadeOpenedAt = 0L
+
+    /** True when this scroll event belongs to a pull on the shade (and is used up by it). */
+    private fun pullsShade(fingerDy: Float, px: Boolean, phase: String): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (shadePull && now - shadeSeenAt > 300) shadePull = false // that swipe is over
+        if (!shadePull) {
+            if (!px || finger.down || phase == "end" || phase == "glide" || y > SHADE_ZONE_DP * density || fingerDy <= 0f) return false
+            shadePull = true; shadePulled = 0f; shadeFired = false
+        }
+        shadeSeenAt = now
+        if (phase == "end" || phase == "glide") { if (phase == "end") shadePull = false; return true }
+        shadePulled += fingerDy
+        if (shadePulled < -8f * density) { shadePull = false; return false } // went up after all: an ordinary scroll
+        if (!shadeFired && shadePulled > SHADE_PULL_DP * density) {
+            shadeFired = true
+            val again = now - shadeOpenedAt < SHADE_AGAIN_MS
+            service.performGlobalAction(if (again) AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS else AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            shadeOpenedAt = now
+        }
+        return true
+    }
+
 
     /** Two fingers on the other device are one finger here: [ScrollFinger]. */
     private val finger = ScrollFinger(object : ScrollFinger.Pad {
@@ -688,6 +722,7 @@ class TargetController(internal val service: AccessibilityService) {
         override val width get() = screenW
         override val height get() = screenH
         override val density get() = this@TargetController.density
+        if (pullsShade(-dy * k, px, phase)) return
         override val slop = android.view.ViewConfiguration.get(service).scaledTouchSlop.toFloat()
         override fun now() = SystemClock.uptimeMillis()
         override fun later(ms: Long, run: () -> Unit) { main.postDelayed(run, ms) }
