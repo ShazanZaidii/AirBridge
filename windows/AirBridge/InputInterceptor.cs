@@ -120,7 +120,7 @@ namespace AirBridge
                     }));
                     return;
                 }
-                if (t is "mirror_info" or "mirror_wait" or "mirror_state" or "error"
+                if (t is "mirror_info" or "mirror_wait" or "mirror_state" or "mirror_cursor" or "error"
                     || (t == "mirror_stop" && PhoneMirrorHub.IsMirroring(peerId)))
                 {
                     PhoneMirrorHub.Handle(peerId, msg);

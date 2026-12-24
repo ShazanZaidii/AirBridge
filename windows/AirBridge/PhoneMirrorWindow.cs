@@ -285,10 +285,17 @@ namespace AirBridge
         private void Apply(PhoneMirrorState s)
         {
             bool controlWas = CanControl;
+            string? shapeWas = _state.CursorShape;
             // A computer's screen: its own name where the messages say "the phone".
             if (PhoneMirrorHub.IsComputer(_peer) && s.StopText is string st) s = s with { StopText = PhoneMirrorReducer.Wording(st, _peer.Name) };
             _state = s;
             if (CanControl != controlWas && PhoneMirrorHub.IsComputer(_peer)) UpdateCapture();
+            if (CanControl && s.CursorShape is string shape && shape != shapeWas)
+            {
+                // The computer's cursor changed shape under a pointer that rests: show it now, not at the next move.
+                _picture.Cursor = CursorFor(shape);
+                _pointer.Visibility = Visibility.Collapsed;
+            }
             if (s.DisplayW > 0 && s.DisplayH > 0)
             {
                 double a = (double)s.DisplayW / s.DisplayH;
