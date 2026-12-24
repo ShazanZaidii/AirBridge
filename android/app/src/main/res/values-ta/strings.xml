@@ -275,6 +275,9 @@
     <string name="sc_connecting">%1$s-இன் திரையுடன் இணைக்கிறது…</string>
     <string name="sc_stopped">திரைப் பகிர்வு நின்றது</string>
     <string name="svc_waiting">சாதனங்களுக்காகக் காத்திருக்கிறது</string>
+    <string name="svc_quit">வெளியேறு</string>
+    <string name="set_quit">AirBridge-இலிருந்து வெளியேறு</string>
+    <string name="set_quit_sub">AirBridge-ஐ மீண்டும் திறக்கும் வரை இணைப்பதும் சாதனங்களைத் தேடுவதும் நிற்கும்</string>
     <string name="svc_open_to_pair">இணைக்க ஏர்பிரிட்ஜைத் திறக்கவும்</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s இணைப்பில் இல்லை</item>
@@ -394,12 +397,12 @@
     <string name="tp_dont_show">மீண்டும் காட்ட வேண்டாம்</string>
     <string name="tp_used_by">%1$s பயன்படுத்துகிறது</string>
     <string name="tp_firm">அழுத்தம்</string>
-    <string name="tp_firm_desc">ஃபோர்ஸ் கிளிக்கிற்கு அழுத்துதல்</string>
-    <string name="tp_natural">இயல்பான ஸ்க்ரோல்</string>
-    <string name="tp_natural_desc">இயல்பான ஸ்க்ரோலிங்</string>
     <string name="tp_resolution">தெளிவுத்திறன்</string>
     <string name="tp_frame_rate">ஃப்ரேம் வீதம்</string>
     <string name="tp_auto">தானியங்கு</string>
+    <string name="tp_firm_desc">ஃபோர்ஸ் கிளிக்கிற்கு அழுத்துதல்</string>
+    <string name="tp_natural">இயல்பான ஸ்க்ரோல்</string>
+    <string name="tp_natural_desc">இயல்பான ஸ்க்ரோலிங்</string>
     <string name="tp_hide_kb">கீபோர்டை மறை</string>
     <string name="tp_show_kb">கீபோர்டைக் காட்டு</string>
     <string name="tp_full_screen">முழுத் திரை</string>

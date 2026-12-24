@@ -231,6 +231,7 @@
         <!-- Puts the transfer notification back if it is swiped away while the transfer still runs. -->
         <receiver android:name=".transfer.TransferNotifs$Deleted" android:exported="false" />
         <receiver android:name=".app.AirBridgeService$Dismissed" android:exported="false" />
+        <receiver android:name=".app.AppQuit$Receiver" android:exported="false" />
 
         <service
             android:name=".app.AirBridgeService"

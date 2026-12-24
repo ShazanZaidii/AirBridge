@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="svc_waiting">기기를 기다리는 중</string>
+    <string name="svc_quit">종료</string>
+    <string name="set_quit">AirBridge 종료</string>
+    <string name="set_quit_sub">AirBridge를 다시 열 때까지 연결하거나 기기를 찾지 않습니다</string>
     <string name="svc_open_to_pair">페어링하려면 AirBridge를 여세요</string>
     <plurals name="svc_not_connected">
         <item quantity="other">%1$s 연결 안 됨</item>

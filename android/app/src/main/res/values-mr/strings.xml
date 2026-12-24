@@ -275,6 +275,9 @@
     <string name="sc_connecting">%1$s च्या स्क्रीनशी कनेक्ट करत आहे…</string>
     <string name="sc_stopped">स्क्रीन शेअरिंग थांबले</string>
     <string name="svc_waiting">डिव्हाइसची वाट पाहत आहे</string>
+    <string name="svc_quit">बंद करा</string>
+    <string name="set_quit">एअरब्रिज बंद करा</string>
+    <string name="set_quit_sub">तुम्ही एअरब्रिज पुन्हा उघडेपर्यंत कनेक्ट होणे आणि डिव्हाइस शोधणे थांबते</string>
     <string name="svc_open_to_pair">पेअर करण्यासाठी एअरब्रिज उघडा</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s कनेक्ट केलेले नाही</item>
@@ -394,12 +397,12 @@
     <string name="tp_dont_show">पुन्हा दाखवू नका</string>
     <string name="tp_used_by">%1$s वापरत आहे</string>
     <string name="tp_firm">जोरात दाबा</string>
-    <string name="tp_firm_desc">फोर्स क्लिकसाठी जोरात दाबा</string>
-    <string name="tp_natural">नैसर्गिक स्क्रोल</string>
-    <string name="tp_natural_desc">नैसर्गिक स्क्रोलिंग</string>
     <string name="tp_resolution">रिझोल्यूशन</string>
     <string name="tp_frame_rate">फ्रेम रेट</string>
     <string name="tp_auto">आपोआप</string>
+    <string name="tp_firm_desc">फोर्स क्लिकसाठी जोरात दाबा</string>
+    <string name="tp_natural">नैसर्गिक स्क्रोल</string>
+    <string name="tp_natural_desc">नैसर्गिक स्क्रोलिंग</string>
     <string name="tp_hide_kb">कीबोर्ड लपवा</string>
     <string name="tp_show_kb">कीबोर्ड दाखवा</string>
     <string name="tp_full_screen">पूर्ण स्क्रीन</string>

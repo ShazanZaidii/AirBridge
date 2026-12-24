@@ -275,6 +275,9 @@
     <string name="sc_connecting">%1$s స్క్రీన్‌కు కనెక్ట్ చేస్తోంది…</string>
     <string name="sc_stopped">స్క్రీన్ షేరింగ్ ఆగిపోయింది</string>
     <string name="svc_waiting">పరికరాల కోసం వేచి ఉంది</string>
+    <string name="svc_quit">నిష్క్రమించు</string>
+    <string name="set_quit">AirBridge నుండి నిష్క్రమించు</string>
+    <string name="set_quit_sub">మీరు AirBridgeను మళ్లీ తెరిచే వరకు కనెక్ట్ కావడం, పరికరాల కోసం వెతకడం ఆగిపోతుంది</string>
     <string name="svc_open_to_pair">పెయిర్ చేయడానికి ఎయిర్‌బ్రిడ్జ్‌ను తెరవండి</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s కనెక్ట్ కాలేదు</item>
@@ -394,12 +397,12 @@
     <string name="tp_dont_show">మళ్లీ చూపవద్దు</string>
     <string name="tp_used_by">%1$s ఉపయోగిస్తోంది</string>
     <string name="tp_firm">గట్టిగా నొక్కడం</string>
-    <string name="tp_firm_desc">ఫోర్స్ క్లిక్ కోసం గట్టిగా నొక్కడం</string>
-    <string name="tp_natural">నేచురల్ స్క్రోల్</string>
-    <string name="tp_natural_desc">నేచురల్ స్క్రోలింగ్</string>
     <string name="tp_resolution">రిజల్యూషన్</string>
     <string name="tp_frame_rate">ఫ్రేమ్ రేట్</string>
     <string name="tp_auto">ఆటోమేటిక్</string>
+    <string name="tp_firm_desc">ఫోర్స్ క్లిక్ కోసం గట్టిగా నొక్కడం</string>
+    <string name="tp_natural">నేచురల్ స్క్రోల్</string>
+    <string name="tp_natural_desc">నేచురల్ స్క్రోలింగ్</string>
     <string name="tp_hide_kb">కీబోర్డ్‌ను దాచండి</string>
     <string name="tp_show_kb">కీబోర్డ్‌ను చూపించండి</string>
     <string name="tp_full_screen">పూర్తి స్క్రీన్</string>

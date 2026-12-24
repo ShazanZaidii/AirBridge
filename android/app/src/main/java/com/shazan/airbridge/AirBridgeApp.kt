@@ -29,6 +29,8 @@ class AirBridgeApp : Application() {
         com.shazan.airbridge.phone.PhoneRelay.init(this)
         // Input half: routes control messages from PeerBus even before the accessibility service is on.
         InputRouter.install(this)
+        // #73: a Force stop means stopped until opened. Read before anything below could undo it.
+        com.shazan.airbridge.app.AppQuit.noteForceStop(this)
         // Accessibility services that an update dropped: put back, or one tap to turn on.
         com.shazan.airbridge.control.accessibility.A11yKeeper.onAppStart(this)
         if (BuildConfig.DEBUG) com.shazan.airbridge.debug.DebugSend.register(this)
@@ -53,7 +55,11 @@ class AirBridgeApp : Application() {
             val n = a.javaClass.simpleName
             return if (n == "TrackpadActivity" || n.contains("Mirror")) "ui:$n" else null
         }
-        override fun onActivityStarted(a: Activity) { reason(a)?.let { BubbleController.setSuppressed(it, true) } }
+        override fun onActivityStarted(a: Activity) {
+            reason(a)?.let { BubbleController.setSuppressed(it, true) }
+            // #73: an AirBridge screen opened after Quit or Force stop: running again, the Accessibility services checked.
+            if (com.shazan.airbridge.app.AppQuit.opened(a)) com.shazan.airbridge.control.accessibility.A11yKeeper.recheck(a)
+        }
         override fun onActivityStopped(a: Activity) { reason(a)?.let { BubbleController.setSuppressed(it, false) } }
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
         override fun onActivityResumed(a: Activity) {}

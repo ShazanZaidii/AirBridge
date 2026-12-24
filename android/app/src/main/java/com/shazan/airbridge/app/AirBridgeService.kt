@@ -77,6 +77,8 @@ class AirBridgeService : Service() {
                 ctx.getSharedPreferences("AirBridgePrefs", Context.MODE_PRIVATE).getBoolean(NearbyTransport.PREF_VISIBLE, false)
 
         fun start(ctx: Context, action: String? = null) {
+            // Quit (#73): nothing starts it until an AirBridge screen is opened (which ends the quit first).
+            if (AppQuit.isQuit(ctx)) { Log.i(TAG, "quit: not starting"); return }
             try {
                 val i = Intent(ctx, AirBridgeService::class.java).setAction(action)
                 if (isRunning) ctx.startService(i) else ContextCompat.startForegroundService(ctx, i)
@@ -239,6 +241,7 @@ class AirBridgeService : Service() {
             .setContentIntent(Notifs.openAppIntent(this))
             .setDeleteIntent(PendingIntent.getBroadcast(this, 3, Intent(this, Dismissed::class.java), PendingIntent.FLAG_IMMUTABLE))
             .apply { if (connected.isNotEmpty()) addAction(0, getString(R.string.bubble_send), push) }
+            .addAction(0, getString(R.string.svc_quit), PendingIntent.getBroadcast(this, 4, Intent(this, AppQuit.Receiver::class.java), PendingIntent.FLAG_IMMUTABLE))
             .build()
     }
 

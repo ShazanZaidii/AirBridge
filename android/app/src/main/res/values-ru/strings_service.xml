@@ -2,6 +2,9 @@
 <!-- English source text. Translations live in values-<lang>/strings_service.xml. -->
 <resources>
     <string name="svc_waiting">Ожидание устройств</string>
+    <string name="svc_quit">Выйти</string>
+    <string name="set_quit">Выйти из AirBridge</string>
+    <string name="set_quit_sub">Не подключается и не ищет устройства, пока вы снова не откроете AirBridge</string>
     <string name="svc_open_to_pair">Откройте AirBridge, чтобы создать пару</string>
     <plurals name="svc_not_connected">
         <item quantity="one">Не подключено: %1$s</item>

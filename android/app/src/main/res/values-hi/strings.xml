@@ -275,6 +275,9 @@
     <string name="sc_connecting">%1$s की स्क्रीन से कनेक्ट हो रहा है…</string>
     <string name="sc_stopped">स्क्रीन शेयर करना बंद हो गया</string>
     <string name="svc_waiting">डिवाइस का इंतज़ार है</string>
+    <string name="svc_quit">बंद करें</string>
+    <string name="set_quit">एयरब्रिज बंद करें</string>
+    <string name="set_quit_sub">जब तक आप एयरब्रिज फिर से न खोलें, कनेक्ट करना और डिवाइस ढूँढना बंद रहता है</string>
     <string name="svc_open_to_pair">पेयर करने के लिए एयरब्रिज खोलें</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s कनेक्ट नहीं है</item>
@@ -394,12 +397,12 @@
     <string name="tp_dont_show">फिर से न दिखाएं</string>
     <string name="tp_used_by">%1$s इस्तेमाल कर रहा है</string>
     <string name="tp_firm">ज़ोर से दबाएं</string>
-    <string name="tp_firm_desc">फ़ोर्स क्लिक के लिए ज़ोर से दबाएं</string>
-    <string name="tp_natural">नैचुरल स्क्रोल</string>
-    <string name="tp_natural_desc">नैचुरल स्क्रोलिंग</string>
     <string name="tp_resolution">रिज़ॉल्यूशन</string>
     <string name="tp_frame_rate">फ़्रेम रेट</string>
     <string name="tp_auto">स्वचालित</string>
+    <string name="tp_firm_desc">फ़ोर्स क्लिक के लिए ज़ोर से दबाएं</string>
+    <string name="tp_natural">नैचुरल स्क्रोल</string>
+    <string name="tp_natural_desc">नैचुरल स्क्रोलिंग</string>
     <string name="tp_hide_kb">कीबोर्ड छिपाएं</string>
     <string name="tp_show_kb">कीबोर्ड दिखाएं</string>
     <string name="tp_full_screen">पूरी स्क्रीन</string>

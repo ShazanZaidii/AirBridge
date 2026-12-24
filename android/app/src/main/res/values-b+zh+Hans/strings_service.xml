@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="svc_waiting">正在等待设备</string>
+    <string name="svc_quit">退出</string>
+    <string name="set_quit">退出 AirBridge</string>
+    <string name="set_quit_sub">停止连接和查找设备，直到你再次打开 AirBridge</string>
     <string name="svc_open_to_pair">打开 AirBridge 以配对</string>
     <plurals name="svc_not_connected">
         <item quantity="other">%1$s 未连接</item>

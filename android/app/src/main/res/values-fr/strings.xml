@@ -276,6 +276,9 @@
     <string name="sc_connecting">Connexion à l\'écran de %1$s…</string>
     <string name="sc_stopped">Partage d\'écran arrêté</string>
     <string name="svc_waiting">En attente d\'appareils</string>
+    <string name="svc_quit">Quitter</string>
+    <string name="set_quit">Quitter AirBridge</string>
+    <string name="set_quit_sub">Arrête de se connecter et de chercher des appareils jusqu’à ce que vous rouvriez AirBridge</string>
     <string name="svc_open_to_pair">Ouvrez AirBridge pour associer</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s n\'est pas connecté</item>
@@ -403,12 +406,12 @@
     <string name="tp_dont_show">Ne plus afficher</string>
     <string name="tp_used_by">Utilisé par %1$s</string>
     <string name="tp_firm">Appui ferme</string>
-    <string name="tp_firm_desc">Appui ferme pour un clic forcé</string>
-    <string name="tp_natural">Défilement naturel</string>
-    <string name="tp_natural_desc">Défilement naturel</string>
     <string name="tp_resolution">Résolution</string>
     <string name="tp_frame_rate">Fréquence d’images</string>
     <string name="tp_auto">Automatique</string>
+    <string name="tp_firm_desc">Appui ferme pour un clic forcé</string>
+    <string name="tp_natural">Défilement naturel</string>
+    <string name="tp_natural_desc">Défilement naturel</string>
     <string name="tp_hide_kb">Masquer le clavier</string>
     <string name="tp_show_kb">Afficher le clavier</string>
     <string name="tp_full_screen">Plein écran</string>

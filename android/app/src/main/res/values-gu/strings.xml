@@ -275,6 +275,9 @@
     <string name="sc_connecting">%1$sની સ્ક્રીન સાથે કનેક્ટ થઈ રહ્યાં છીએ…</string>
     <string name="sc_stopped">સ્ક્રીન શેરિંગ બંધ થયું</string>
     <string name="svc_waiting">ડિવાઇસની રાહ જોઈ રહ્યાં છીએ</string>
+    <string name="svc_quit">બંધ કરો</string>
+    <string name="set_quit">AirBridge બંધ કરો</string>
+    <string name="set_quit_sub">તમે AirBridge ફરી ખોલો ત્યાં સુધી કનેક્ટ થવાનું અને ડિવાઇસ શોધવાનું બંધ રહે છે</string>
     <string name="svc_open_to_pair">જોડી બનાવવા એરબ્રિજ ખોલો</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s કનેક્ટ થયેલું નથી</item>
@@ -394,12 +397,12 @@
     <string name="tp_dont_show">ફરી બતાવશો નહીં</string>
     <string name="tp_used_by">%1$s વાપરી રહ્યું છે</string>
     <string name="tp_firm">જોરથી દબાવો</string>
-    <string name="tp_firm_desc">ફોર્સ ક્લિક માટે જોરથી દબાવો</string>
-    <string name="tp_natural">નેચરલ સ્ક્રોલ</string>
-    <string name="tp_natural_desc">નેચરલ સ્ક્રોલિંગ</string>
     <string name="tp_resolution">રિઝોલ્યુશન</string>
     <string name="tp_frame_rate">ફ્રેમ રેટ</string>
     <string name="tp_auto">આપમેળે</string>
+    <string name="tp_firm_desc">ફોર્સ ક્લિક માટે જોરથી દબાવો</string>
+    <string name="tp_natural">નેચરલ સ્ક્રોલ</string>
+    <string name="tp_natural_desc">નેચરલ સ્ક્રોલિંગ</string>
     <string name="tp_hide_kb">કીબોર્ડ છુપાવો</string>
     <string name="tp_show_kb">કીબોર્ડ બતાવો</string>
     <string name="tp_full_screen">પૂર્ણ સ્ક્રીન</string>

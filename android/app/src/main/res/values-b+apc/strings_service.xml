@@ -2,6 +2,9 @@
 <!-- Made by tools/i18n/build.py from values-ar and i18n/android/apc.json: change those. -->
 <resources>
     <string name="svc_waiting">في انتظار الأجهزة</string>
+    <string name="svc_quit">إنهاء</string>
+    <string name="set_quit">إنهاء AirBridge</string>
+    <string name="set_quit_sub">يتوقف عن الاتصال والبحث عن الأجهزة حتى تفتح AirBridge مرة أخرى</string>
     <string name="svc_open_to_pair">افتح AirBridge للإقران</string>
     <plurals name="svc_not_connected">
         <item quantity="zero">%1$s غير متصل</item>

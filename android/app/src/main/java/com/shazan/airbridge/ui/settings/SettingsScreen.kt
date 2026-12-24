@@ -264,6 +264,14 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                 InfoRow(title = stringResource(R.string.about_version, BuildConfig.VERSION_NAME), subtitle = stringResource(R.string.about_sub),
                     modifier = Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenLinkDebug() }) })
                 com.shazan.airbridge.update.UpdateSwitch()
+                RowDivider()
+                // #73: closes AirBridge for real (Force stop alone doesn't: Android starts it again at once).
+                InfoRow(title = stringResource(R.string.set_quit), subtitle = stringResource(R.string.set_quit_sub), trailing = {
+                    TextButton(onClick = {
+                        com.shazan.airbridge.app.AppQuit.quit(ctx)
+                        (ctx as? android.app.Activity)?.finishAndRemoveTask()
+                    }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.svc_quit)) }
+                })
             }
 
             SectionHeader(stringResource(R.string.donate_header))

@@ -2,6 +2,9 @@
 <!-- English source text. Translations live in values-<lang>/strings_service.xml. -->
 <resources>
     <string name="svc_waiting">Waiting for devices</string>
+    <string name="svc_quit">Quit</string>
+    <string name="set_quit">Quit AirBridge</string>
+    <string name="set_quit_sub">Stops connecting and looking for devices until you open AirBridge again</string>
     <string name="svc_open_to_pair">Open AirBridge to pair</string>
     <plurals name="svc_not_connected">
         <item quantity="one">%1$s is not connected</item>

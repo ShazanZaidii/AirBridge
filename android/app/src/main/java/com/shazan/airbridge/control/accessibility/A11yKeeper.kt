@@ -51,9 +51,17 @@ object A11yKeeper {
         }
     }
 
+    /** AirBridge was opened after a quit (#73): the services a Force stop took out are put back now. */
+    fun recheck(ctx: Context) {
+        val app = ctx.applicationContext
+        worker.post { try { check(app) } catch (t: Throwable) { Log.w(TAG, "check", t) } }
+    }
+
     private fun check(ctx: Context) {
         val p = prefs(ctx)
         val wanted = EnabledServices.split(p.getString(PREF_WANTED, null))
+        // Quit or force stopped (#73): leave them off until AirBridge is opened, but keep wanting them.
+        if (com.shazan.airbridge.app.AppQuit.isQuit(ctx)) { Log.i(TAG, "stopped by the user: services left as they are"); return }
         // Every start, not only after an update: a force-stop (Android Studio's Run, Settings > Force stop) removes the
         // services without changing the install time. A service the user switches off is seen while AirBridge runs and
         // dropped from `wanted`, so it is never switched back on.
@@ -84,7 +92,10 @@ object A11yKeeper {
         if (observing) return
         observing = true
         val obs = object : ContentObserver(worker) {
-            override fun onChange(selfChange: Boolean) { try { record(ctx, keep = emptyList()) } catch (t: Throwable) { Log.w(TAG, "record", t) } }
+            override fun onChange(selfChange: Boolean) {
+                if (com.shazan.airbridge.app.AppQuit.isQuit(ctx)) return // what a Force stop took out is still wanted
+                try { record(ctx, keep = emptyList()) } catch (t: Throwable) { Log.w(TAG, "record", t) }
+            }
         }
         try {
             ctx.contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, obs)
