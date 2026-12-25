@@ -117,8 +117,16 @@ pub fn action(d: Desktop, name: &str, installed: &dyn Fn(&str) -> bool) -> Optio
             "spotlight" => keys(&[ALT, SPACE]),     // KRunner
             "notifications" => keys(&[SUPER, N]),
             "quick_settings" => run(&["systemsettings"], None),
-            "desktop_left" => keys(&[SUPER, CTRL, LEFT]),
-            "desktop_right" => keys(&[SUPER, CTRL, RIGHT]),
+            "desktop_left" => run(
+                &["gdbus", "call", "--session", "--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin",
+                  "--method", "org.kde.kglobalaccel.Component.invokeShortcut", "Switch One Desktop to the Left"],
+                keys(&[CTRL, ALT, LEFT]),
+            ),
+            "desktop_right" => run(
+                &["gdbus", "call", "--session", "--dest", "org.kde.kglobalaccel", "--object-path", "/component/kwin",
+                  "--method", "org.kde.kglobalaccel.Component.invokeShortcut", "Switch One Desktop to the Right"],
+                keys(&[CTRL, ALT, RIGHT]),
+            ),
             "show_desktop" => keys(&[SUPER, D]),
             "screenshot" => run(&["spectacle"], keys(&[PRINT])),
             "lock" => keys(&[SUPER, L]),
