@@ -200,6 +200,33 @@ namespace AirBridge.Input
             if (others.Count > 0) { size = Math.Min(size, End(p)); return (End(p) - size, size); }
             return (Math.Clamp(Mid(p) - size / 2, 0, 1 - size), size);
         }
+
+        public enum EdgeAlign { Start, Middle, End }
+
+        /// <summary>Offset and size to snap a device to the start, middle, or end of its edge.</summary>
+        public static (double Offset, double Size) Aligned(IDictionary<string, PeerPlacement> map, string id, EdgeAlign align)
+        {
+            var p = map[id];
+            double size = Math.Clamp(p.Size, Min, 1.0);
+            if (size >= 0.99) size = 0.5;
+            double offset = align switch
+            {
+                EdgeAlign.Start => 0.0,
+                EdgeAlign.Middle => (1.0 - size) / 2.0,
+                _ => 1.0 - size,
+            };
+            return (offset, size);
+        }
+
+        /// <summary>Which alignment preset matches this placement, or null when full-edge or at a custom offset.</summary>
+        public static EdgeAlign? ActiveAlign(PeerPlacement p)
+        {
+            if (p.Size >= 0.99) return null;
+            if (p.Offset <= 0.015) return EdgeAlign.Start;
+            if (p.Offset + p.Size >= 0.985) return EdgeAlign.End;
+            if (Math.Abs((p.Offset + p.Size / 2.0) - 0.5) <= 0.02) return EdgeAlign.Middle;
+            return null;
+        }
     }
 
     /// <summary>"At most once per interval per peer" limiter (ctl_busy every 2 s, §8.6). Not thread-safe.</summary>

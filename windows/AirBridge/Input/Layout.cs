@@ -255,6 +255,15 @@ namespace AirBridge.Input
             Place(peerId, name, edge, o, s);
         }
 
+        /// <summary>The user snapped a device to the start, middle, or end of its edge.</summary>
+        public static void Align(string peerId, string name, Arrange.EdgeAlign align)
+        {
+            var all = Snapshot();
+            if (!all.TryGetValue(peerId, out var p) || EdgeExt.Parse(p.Edge) is not Edge edge) return;
+            var (o, s) = Arrange.Aligned(all, peerId, align);
+            Place(peerId, name, edge, o, s);
+        }
+
         /// <summary>Assign a peer to an edge (null = unassign). Others already there share the edge with it (<see cref="Arrange"/>).</summary>
         public static List<string> Assign(string peerId, string name, Edge? edge, double offset, double size)
         {

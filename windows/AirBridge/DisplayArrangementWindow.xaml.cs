@@ -22,6 +22,12 @@ namespace AirBridge
 
         private static readonly Edge?[] EdgeChoices = { null, Edge.Left, Edge.Right, Edge.Top, Edge.Bottom };
         private static readonly Edge[] AllEdges = { Edge.Left, Edge.Right, Edge.Top, Edge.Bottom };
+        private static readonly (Input.Arrange.EdgeAlign Align, string Label)[] AlignChoices =
+        {
+            (Input.Arrange.EdgeAlign.Start, "Start"),
+            (Input.Arrange.EdgeAlign.Middle, "Middle"),
+            (Input.Arrange.EdgeAlign.End, "End"),
+        };
 
         private double _boxL, _boxT, _boxW, _boxH;
         private bool _building;
@@ -315,7 +321,7 @@ namespace AirBridge
             var now = new List<UIElement>();
             foreach (var r in rows)
             {
-                string what = $"{r.Name}|{r.Online}|{r.Placement?.Edge}|{Math.Round((r.Placement?.Size ?? 0) * 100)}";
+                string what = $"{r.Name}|{r.Online}|{r.Placement?.Edge}|{Math.Round((r.Placement?.Offset ?? 0) * 100)}|{Math.Round((r.Placement?.Size ?? 0) * 100)}";
                 if (!_peerRows.TryGetValue(r.Id, out var have) || have.What != what) _peerRows[r.Id] = have = (what, MakeRow(r));
                 now.Add(have.Row);
             }
@@ -376,7 +382,8 @@ namespace AirBridge
 
         private UIElement MakeRow(Row r)
         {
-            var grid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+            var outer = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -398,23 +405,6 @@ namespace AirBridge
 
             var seg = new StackPanel { Orientation = Orientation.Horizontal };
             var current = EdgeExt.Parse(r.Placement?.Edge);
-            if (current != null)
-            {
-                // How much of the edge leads there.
-                int pct = (int)Math.Round(r.Placement!.Size * 100);
-                Button Step(string glyph, string label, int to)
-                {
-                    var b = new Button { Style = (Style)Application.Current.FindResource("AB.Button.Icon"), Content = glyph, Width = 26, Height = 26, MinWidth = 26, FontSize = 10, IsEnabled = to is >= 10 and <= 100, ToolTip = label };
-                    AutomationProperties.SetName(b, $"{r.Name}: {label}");
-                    AutomationProperties.SetAutomationId(b, $"size:{r.Id}:{label}");
-                    b.Click += (_, _) => Layout.Resize(r.Id, r.Name, to / 100.0);
-                    return b;
-                }
-                seg.Children.Add(Step("\uE738", Words.T("Less of the edge"), Math.Max(10, (pct - 1) / 5 * 5)));
-                seg.Children.Add(new TextBlock { Text = pct + "%", Width = 38, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = Res("Foreground"), ToolTip = Words.T("How much of the edge leads there") });
-                seg.Children.Add(Step("\uE710", Words.T("More of the edge"), Math.Min(100, pct / 5 * 5 + 5)));
-                seg.Children.Add(new Border { Width = 14 });
-            }
             foreach (var c in EdgeChoices)
             {
                 var rb = new RadioButton
@@ -432,7 +422,59 @@ namespace AirBridge
             }
             Grid.SetColumn(seg, 1);
             grid.Children.Add(seg);
-            return grid;
+            outer.Children.Add(grid);
+
+            if (current != null)
+            {
+                var controls = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 6, 0, 2),
+                };
+                // How much of the edge leads there.
+                int pct = (int)Math.Round(r.Placement!.Size * 100);
+                Button Step(string glyph, string label, int to)
+                {
+                    var b = new Button { Style = (Style)Application.Current.FindResource("AB.Button.Icon"), Content = glyph, Width = 26, Height = 26, MinWidth = 26, MinHeight = 26, FontSize = 10, IsEnabled = to is >= 10 and <= 100, ToolTip = label };
+                    AutomationProperties.SetName(b, $"{r.Name}: {label}");
+                    AutomationProperties.SetAutomationId(b, $"size:{r.Id}:{label}");
+                    b.Click += (_, _) => Layout.Resize(r.Id, r.Name, to / 100.0);
+                    return b;
+                }
+                controls.Children.Add(Step("\uE738", Words.T("Less of the edge"), Math.Max(10, (pct - 1) / 5 * 5)));
+                controls.Children.Add(new TextBlock { Text = pct + "%", Width = 38, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Foreground = Res("Foreground"), ToolTip = Words.T("How much of the edge leads there") });
+                controls.Children.Add(Step("\uE710", Words.T("More of the edge"), Math.Min(100, pct / 5 * 5 + 5)));
+                controls.Children.Add(new Border { Width = 12 });
+
+                // Corner / middle alignment presets along the edge.
+                var activeAlign = Input.Arrange.ActiveAlign(r.Placement!);
+                foreach (var (align, rawLabel) in AlignChoices)
+                {
+                    string label = Words.T(rawLabel);
+                    bool on = activeAlign == align;
+                    var b = new Button
+                    {
+                        Style = (Style)Application.Current.FindResource("AB.Button"),
+                        Content = label,
+                        Height = 26,
+                        MinHeight = 26,
+                        Padding = new Thickness(10, 0, 10, 0),
+                        Margin = new Thickness(0, 0, 4, 0),
+                        FontSize = 11.5,
+                        FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
+                        Background = Res(on ? "Accent" : "Muted"),
+                        Foreground = Res(on ? "OnAccent" : "MutedForeground"),
+                    };
+                    AutomationProperties.SetName(b, $"{r.Name}: {label}");
+                    AutomationProperties.SetAutomationId(b, $"align:{r.Id}:{align}");
+                    var chosen = align;
+                    b.Click += (_, _) => Layout.Align(r.Id, r.Name, chosen);
+                    controls.Children.Add(b);
+                }
+                outer.Children.Add(controls);
+            }
+            return outer;
         }
 
         private void EdgeChoice_Checked(object sender, RoutedEventArgs e)

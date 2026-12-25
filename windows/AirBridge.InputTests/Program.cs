@@ -33,6 +33,7 @@ internal static class Program
         EdgePushes();
         PassingOn();
         Swapping();
+        AlignmentPresets();
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }
@@ -223,6 +224,54 @@ internal static class Program
         var both = new[] { "mac", "phone" };
         Check(d.At(Edge.Right, "mac", both).Way == Doors.Way.Home && d.At(Edge.Right, "phone", both) is { Way: Doors.Way.Pass, To: "phone" }, "a shared edge: each part leads to its own device");
         Check(d.At(Edge.Right, "phone", new[] { "phone" }).Way == Doors.Way.Home, "the edge it came in by still leads home when only the other one is placed there");
+    }
+
+    private static void AlignmentPresets()
+    {
+        static PeerPlacement At(string? e, double offset, double size) => new() { Edge = e, Offset = offset, Size = size };
+        static bool Is(PeerPlacement p, string? e, double offset, double size) => p.Edge == e && Near(p.Offset, offset) && Near(p.Size, size);
+
+        // Solo < 1: preserves size while snapping to Start, Middle, End.
+        var solo = new Dictionary<string, PeerPlacement> { ["phone"] = At("right", 0.2, 0.3) };
+        var (o1, s1) = Arrange.Aligned(solo, "phone", Arrange.EdgeAlign.Start);
+        Check(Near(o1, 0.0) && Near(s1, 0.3), "align solo < 1: Start");
+        var (o2, s2) = Arrange.Aligned(solo, "phone", Arrange.EdgeAlign.Middle);
+        Check(Near(o2, 0.35) && Near(s2, 0.3), "align solo < 1: Middle");
+        var (o3, s3) = Arrange.Aligned(solo, "phone", Arrange.EdgeAlign.End);
+        Check(Near(o3, 0.7) && Near(s3, 0.3), "align solo < 1: End");
+
+        // Solo == 1 (or >= 0.99): shrinks to 0.5 so presets are meaningful instead of a no-op.
+        var full = new Dictionary<string, PeerPlacement> { ["phone"] = At("right", 0.0, 1.0) };
+        var (fs, fss) = Arrange.Aligned(full, "phone", Arrange.EdgeAlign.Start);
+        var (fm, fms) = Arrange.Aligned(full, "phone", Arrange.EdgeAlign.Middle);
+        var (fe, fes) = Arrange.Aligned(full, "phone", Arrange.EdgeAlign.End);
+        Check(Near(fs, 0.0) && Near(fss, 0.5), "align solo == 1: Start shrinks to 0.5");
+        Check(Near(fm, 0.25) && Near(fms, 0.5), "align solo == 1: Middle shrinks to 0.5");
+        Check(Near(fe, 0.5) && Near(fes, 0.5), "align solo == 1: End shrinks to 0.5");
+
+        // Shared edge via Arrange.Place: aligning past a neighbor swaps without overlapping.
+        var shared = new Dictionary<string, PeerPlacement>
+        {
+            ["mac"] = At("right", 0.0, 0.4),
+            ["phone"] = At("right", 0.4, 0.6),
+        };
+        var (eo, es) = Arrange.Aligned(shared, "mac", Arrange.EdgeAlign.End);
+        Arrange.Place(shared, "mac", Edge.Right, eo, es);
+        Check(Is(shared["phone"], "right", 0.0, 0.6) && Is(shared["mac"], "right", 0.6, 0.4), "align shared edge: End swaps with neighbor");
+        var (so, ss) = Arrange.Aligned(shared, "mac", Arrange.EdgeAlign.Start);
+        Arrange.Place(shared, "mac", Edge.Right, so, ss);
+        Check(Is(shared["mac"], "right", 0.0, 0.4) && Is(shared["phone"], "right", 0.4, 0.6), "align shared edge: Start swaps back");
+
+        // ActiveAlign helper.
+        Check(Arrange.ActiveAlign(At("right", 0.0, 1.0)) == null, "active align: full edge is null");
+        Check(Arrange.ActiveAlign(At("right", 0.0, 0.99)) == null, "active align: 0.99 is null");
+        Check(Arrange.ActiveAlign(At("right", 0.0, 0.5)) == Arrange.EdgeAlign.Start, "active align: Start at 0");
+        Check(Arrange.ActiveAlign(At("right", 0.015, 0.5)) == Arrange.EdgeAlign.Start, "active align: Start within tolerance");
+        Check(Arrange.ActiveAlign(At("right", 0.25, 0.5)) == Arrange.EdgeAlign.Middle, "active align: Middle centered");
+        Check(Arrange.ActiveAlign(At("right", 0.265, 0.5)) == Arrange.EdgeAlign.Middle, "active align: Middle within tolerance");
+        Check(Arrange.ActiveAlign(At("right", 0.5, 0.5)) == Arrange.EdgeAlign.End, "active align: End at 1");
+        Check(Arrange.ActiveAlign(At("right", 0.485, 0.5)) == Arrange.EdgeAlign.End, "active align: End within tolerance");
+        Check(Arrange.ActiveAlign(At("right", 0.1, 0.3)) == null, "active align: custom offset is null");
     }
 
     private static void Placement()
