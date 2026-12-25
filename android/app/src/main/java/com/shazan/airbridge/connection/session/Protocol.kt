@@ -78,6 +78,8 @@ object Protocol {
             (if (canAdbWifi()) listOf(com.shazan.airbridge.mirror.pro.AdbWifi.CAP) else emptyList()) +
             // §13.4: we tell call-audio computers our Bluetooth name and which headset takes calls.
             listOf(com.shazan.airbridge.phone.calls.CallAudioInfo.CAP) +
+            // §14: receive battery levels from paired devices for the home-screen widget.
+            listOf(com.shazan.airbridge.phone.DeviceBattery.CAP_SINK) +
             // §15: answers `screen_time_request` with a fresh report.
             listOf(com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SOURCE) +
             // §16: a computer that checked its owner's fingerprint may open the lock. Only the sideloaded build

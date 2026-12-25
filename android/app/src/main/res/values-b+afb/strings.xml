@@ -134,4 +134,16 @@
     <string name="pp_pick_on">مفعّل لـ</string>
     <string name="pp_pick_all">كل التطبيقات</string>
     <string name="pp_pick_deselect_all">إلغاء تحديد الكل</string>
+    <string name="widget_battery_label">بطاريات AirBridge</string>
+    <string name="widget_battery_desc">مستويات بطارية هذا الهاتف والأجهزة المقترنة</string>
+    <string name="widget_battery_title">البطاريات</string>
+    <string name="widget_battery_this_phone">هذا الهاتف</string>
+    <string name="widget_battery_charging">جارٍ الشحن</string>
+    <string name="widget_battery_no_peers">تظهر الأجهزة المقترنة هنا عند الاتصال</string>
+    <string name="widget_screentime_label">وقت الشاشة في AirBridge</string>
+    <string name="widget_screentime_desc">وقت الشاشة اليوم وأكثر التطبيقات استخدامًا على هذا الهاتف</string>
+    <string name="widget_screentime_title">وقت الشاشة</string>
+    <string name="widget_screentime_today">اليوم</string>
+    <string name="widget_screentime_no_permission">اسمح بالوصول إلى بيانات الاستخدام في AirBridge</string>
+    <string name="widget_screentime_empty">لا يوجد نشاط للتطبيقات اليوم بعد</string>
 </resources>

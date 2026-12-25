@@ -569,4 +569,16 @@
     <string name="pp_pick_on">Activado para</string>
     <string name="pp_pick_all">Todas las apps</string>
     <string name="pp_pick_deselect_all">Quitar selección</string>
+    <string name="widget_battery_label">Baterías de AirBridge</string>
+    <string name="widget_battery_desc">Niveles de batería de este teléfono y los dispositivos emparejados</string>
+    <string name="widget_battery_title">Baterías</string>
+    <string name="widget_battery_this_phone">Este teléfono</string>
+    <string name="widget_battery_charging">Cargando</string>
+    <string name="widget_battery_no_peers">Los dispositivos emparejados aparecen aquí al conectarse</string>
+    <string name="widget_screentime_label">Tiempo de uso de AirBridge</string>
+    <string name="widget_screentime_desc">Tiempo de uso de hoy y apps más usadas en este teléfono</string>
+    <string name="widget_screentime_title">Tiempo de uso</string>
+    <string name="widget_screentime_today">Hoy</string>
+    <string name="widget_screentime_no_permission">Permite el acceso de uso en AirBridge</string>
+    <string name="widget_screentime_empty">Aún no hay actividad de apps hoy</string>
 </resources>

@@ -222,6 +222,7 @@ object ConnectionHub : PeerBus.Transport {
         com.shazan.airbridge.phone.PhoneRelay.onPeerReady(id) // §13: notification state, resync, current call
         com.shazan.airbridge.phone.calls.CallAudioInfo.onPeerReady(id) // §13.4: Bluetooth facts for call audio
         com.shazan.airbridge.phone.DeviceBattery.onPeerReady(id) // the battery level, for a computer that lists it
+        com.shazan.airbridge.widget.PeerBatteryStore.onPeerReady(app, id, s.peerName, s.peerPlat)
         com.shazan.airbridge.phone.screentime.ScreenTimeReporter.onPeerReady(id) // screen time, for a computer with the widget
         com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerReady(id) // §16: lock state, for a computer with Touch ID
     }
@@ -235,6 +236,7 @@ object ConnectionHub : PeerBus.Transport {
             is Outcome.Unpaired -> if (id != null && PairStore.get(id) != null) {
                 val name = PairStore.get(id)?.name ?: s.peerName
                 PairStore.remove(id)
+                com.shazan.airbridge.widget.PeerBatteryStore.remove(app, id)
                 _events.tryEmit(NetEvent.PairAgain(name))
             }
             is Outcome.PairFailed -> if (s.isPairing) _events.tryEmit(NetEvent.PairResult(false, s.peerName, outcome.reason))
@@ -252,6 +254,7 @@ object ConnectionHub : PeerBus.Transport {
         if (wasReady && id != null) com.shazan.airbridge.phone.PhoneRelay.onPeerGone(id)
         if (wasReady && id != null) com.shazan.airbridge.phone.calls.CallAudioInfo.onPeerGone(id)
         if (wasReady && id != null) com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerGone(id)
+        if (wasReady && id != null) com.shazan.airbridge.widget.PeerBatteryStore.onPeerGone(app, id)
         if (wasReady) peersChanged() else recomputeStatus()
     }
 
@@ -334,7 +337,10 @@ object ConnectionHub : PeerBus.Transport {
     }
 
     fun onPeerRenamed(s: Session) {
-        s.peerId?.let { PairStore.updateMeta(it, name = s.peerName) }
+        s.peerId?.let {
+            PairStore.updateMeta(it, name = s.peerName)
+            com.shazan.airbridge.widget.PeerBatteryStore.onPeerRenamed(app, it, s.peerName)
+        }
         peersChanged()
     }
 
@@ -342,6 +348,7 @@ object ConnectionHub : PeerBus.Transport {
         recomputeStatus()
         val list = peers()
         try { PeerBus.notifyPeers(list) } catch (e: Exception) { Log.w(TAG, "peersHandler", e) }
+        com.shazan.airbridge.widget.AirBridgeWidgets.refreshAll(app)
     }
 
     fun recomputeStatus() {
@@ -374,6 +381,8 @@ object ConnectionHub : PeerBus.Transport {
             t.startsWith("notif_") || t.startsWith("call_") -> com.shazan.airbridge.phone.PhoneRelay.onMessage(id, m)
             // §8.9 Pro mirroring helper: report / open Wireless debugging. Network half, no input lease.
             t == "adb_wifi" -> com.shazan.airbridge.mirror.pro.AdbWifi.onMessage(s, m)
+            t == com.shazan.airbridge.phone.DeviceBattery.TYPE ->
+                com.shazan.airbridge.widget.PeerBatteryStore.onBatteryMessage(app, id, s.peerName, s.peerPlat, m)
             t == "screen_time_request" -> com.shazan.airbridge.phone.screentime.ScreenTimeReporter.onRequest(id)
             // §16 unlock with the computer's fingerprint: network half, never an input lease.
             t == "unlock_request" -> com.shazan.airbridge.phone.unlock.PhoneUnlock.onMessage(id, m)
@@ -458,7 +467,9 @@ object ConnectionHub : PeerBus.Transport {
         WsClient.forget(peerId)
         NearbyTransport.forget(peerId)
         PairStore.remove(peerId)
+        com.shazan.airbridge.widget.PeerBatteryStore.remove(app, peerId)
         recomputeStatus()
+        com.shazan.airbridge.widget.AirBridgeWidgets.refreshAll(app)
     }
 
     fun renameSelf(name: String) {

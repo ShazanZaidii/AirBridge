@@ -331,6 +331,31 @@
             </intent-filter>
         </receiver>
 
+        <!-- Home-screen widgets (#21): Batteries and Screen Time. -->
+        <receiver
+            android:name=".widget.BatteryWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_battery_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_battery_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ScreenTimeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_screentime_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_screentime_info" />
+        </receiver>
+
         <!-- Exported only because System UI opens it from the tile (QS_TILE_PREFERENCES).
              Always landscape (either side, by the sensor, whatever auto-rotate says), and usable from
              the lock screen like v1: showWhenLocked + turnScreenOn. -->

@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
         // The phone may have been renamed in system settings while we were away.
         if (Identity.refreshDefault()) ConnectionHub.broadcastName()
         if (AirBridgeService.isRunning) WsClient.retryAllNow(unpause = true)
+        com.shazan.airbridge.widget.AirBridgeWidgets.refreshAll(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

@@ -559,4 +559,16 @@
     <string name="pp_pick_on">ಇವುಗಳಿಗೆ ಆನ್ ಆಗಿದೆ</string>
     <string name="pp_pick_all">ಎಲ್ಲಾ ಆ್ಯಪ್‌ಗಳು</string>
     <string name="pp_pick_deselect_all">ಎಲ್ಲವನ್ನೂ ತೆಗೆಯಿರಿ</string>
+    <string name="widget_battery_label">AirBridge ಬ್ಯಾಟರಿಗಳು</string>
+    <string name="widget_battery_desc">ಈ ಫೋನ್ ಮತ್ತು ಜೋಡಿಸಿದ ಸಾಧನಗಳ ಬ್ಯಾಟರಿ ಮಟ್ಟಗಳು</string>
+    <string name="widget_battery_title">ಬ್ಯಾಟರಿಗಳು</string>
+    <string name="widget_battery_this_phone">ಈ ಫೋನ್</string>
+    <string name="widget_battery_charging">ಚಾರ್ಜ್ ಆಗುತ್ತಿದೆ</string>
+    <string name="widget_battery_no_peers">ಜೋಡಿಸಿದ ಸಾಧನಗಳು ಸಂಪರ್ಕಗೊಂಡಾಗ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ</string>
+    <string name="widget_screentime_label">AirBridge ಸ್ಕ್ರೀನ್ ಸಮಯ</string>
+    <string name="widget_screentime_desc">ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಂದಿನ ಸ್ಕ್ರೀನ್ ಸಮಯ ಮತ್ತು ಪ್ರಮುಖ ಆ್ಯಪ್‌ಗಳು</string>
+    <string name="widget_screentime_title">ಸ್ಕ್ರೀನ್ ಸಮಯ</string>
+    <string name="widget_screentime_today">ಇಂದು</string>
+    <string name="widget_screentime_no_permission">AirBridge ನಲ್ಲಿ ಬಳಕೆ ಪ್ರವೇಶವನ್ನು ಅನುಮತಿಸಿ</string>
+    <string name="widget_screentime_empty">ಇಂದು ಇನ್ನೂ ಯಾವುದೇ ಆ್ಯಪ್ ಚಟುವಟಿಕೆ ಇಲ್ಲ</string>
 </resources>

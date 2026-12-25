@@ -559,4 +559,16 @@
     <string name="pp_pick_on">இயக்கப்பட்டுள்ளவை</string>
     <string name="pp_pick_all">எல்லா செயலிகளும்</string>
     <string name="pp_pick_deselect_all">அனைத்தையும் நீக்கு</string>
+    <string name="widget_battery_label">AirBridge பேட்டரிகள்</string>
+    <string name="widget_battery_desc">இந்தத் தொலைபேசி மற்றும் இணைக்கப்பட்ட சாதனங்களின் பேட்டரி அளவுகள்</string>
+    <string name="widget_battery_title">பேட்டரிகள்</string>
+    <string name="widget_battery_this_phone">இந்தத் தொலைபேசி</string>
+    <string name="widget_battery_charging">சார்ஜ் ஆகிறது</string>
+    <string name="widget_battery_no_peers">இணைக்கப்பட்ட சாதனங்கள் தொடர்பில் இருக்கும்போது இங்கே தோன்றும்</string>
+    <string name="widget_screentime_label">AirBridge திரை நேரம்</string>
+    <string name="widget_screentime_desc">இந்தத் தொலைபேசியில் இன்றைய திரை நேரம் மற்றும் முக்கிய செயலிகள்</string>
+    <string name="widget_screentime_title">திரை நேரம்</string>
+    <string name="widget_screentime_today">இன்று</string>
+    <string name="widget_screentime_no_permission">AirBridge-இல் பயன்பாட்டு அணுகலை அனுமதிக்கவும்</string>
+    <string name="widget_screentime_empty">இன்று இன்னும் செயலி செயல்பாடு இல்லை</string>
 </resources>

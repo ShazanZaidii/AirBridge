@@ -62,6 +62,7 @@ object DeviceBattery {
         if (now == null || now == last) return // the broadcast also fires for voltage and temperature
         last = now
         sinks().forEach { send(it.id, now) }
+        com.shazan.airbridge.widget.AirBridgeWidgets.refreshBattery(app)
     }
 
     /** A computer finished connecting: it gets the current level at once. */

@@ -559,4 +559,16 @@
     <string name="pp_pick_on">চালু করা আছে</string>
     <string name="pp_pick_all">সব অ্যাপ</string>
     <string name="pp_pick_deselect_all">সব বাদ দিন</string>
+    <string name="widget_battery_label">AirBridge ব্যাটারি</string>
+    <string name="widget_battery_desc">এই ফোন এবং পেয়ার করা ডিভাইসের ব্যাটারি স্তর</string>
+    <string name="widget_battery_title">ব্যাটারি</string>
+    <string name="widget_battery_this_phone">এই ফোন</string>
+    <string name="widget_battery_charging">চার্জ হচ্ছে</string>
+    <string name="widget_battery_no_peers">পেয়ার করা ডিভাইস সংযুক্ত হলে এখানে দেখাবে</string>
+    <string name="widget_screentime_label">AirBridge স্ক্রিন টাইম</string>
+    <string name="widget_screentime_desc">এই ফোনে আজকের স্ক্রিন টাইম এবং শীর্ষ অ্যাপ</string>
+    <string name="widget_screentime_title">স্ক্রিন টাইম</string>
+    <string name="widget_screentime_today">আজ</string>
+    <string name="widget_screentime_no_permission">AirBridge-এ ব্যবহারের অ্যাক্সেস অনুমোদন করুন</string>
+    <string name="widget_screentime_empty">আজ এখনো কোনো অ্যাপ ব্যবহার হয়নি</string>
 </resources>

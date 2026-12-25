@@ -133,4 +133,16 @@
     <string name="pp_pick_on">已開啟</string>
     <string name="pp_pick_all">所有應用程式</string>
     <string name="pp_pick_deselect_all">全部取消</string>
+    <string name="widget_battery_label">AirBridge 電池</string>
+    <string name="widget_battery_desc">此手機與已配對裝置的電量</string>
+    <string name="widget_battery_title">電池</string>
+    <string name="widget_battery_this_phone">此手機</string>
+    <string name="widget_battery_charging">充電中</string>
+    <string name="widget_battery_no_peers">已配對裝置連線後會顯示在這裡</string>
+    <string name="widget_screentime_label">AirBridge 螢幕使用時間</string>
+    <string name="widget_screentime_desc">此手機今日螢幕使用時間與常用應用程式</string>
+    <string name="widget_screentime_title">螢幕使用時間</string>
+    <string name="widget_screentime_today">今天</string>
+    <string name="widget_screentime_no_permission">請在 AirBridge 中允許使用情況存取權</string>
+    <string name="widget_screentime_empty">今天尚無應用程式活動</string>
 </resources>
