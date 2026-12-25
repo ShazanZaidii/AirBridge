@@ -28,6 +28,7 @@ import com.shazan.airbridge.R
 import com.shazan.airbridge.app.AirBridgeService
 import com.shazan.airbridge.connection.ConnectionHub
 import com.shazan.airbridge.connection.TransferUi
+import com.shazan.airbridge.connection.pairing.PairStore
 import com.shazan.airbridge.connection.session.Protocol
 import com.shazan.airbridge.connection.session.Session
 import com.shazan.airbridge.connection.session.str
@@ -149,6 +150,7 @@ class FileTransfer(private val s: Session) {
     /** [fast] = the user asked for "Send fast": upgrade to a Wi-Fi Direct link first if the peer can host one. */
     fun send(uris: List<Uri>, fast: Boolean = false, clip: Boolean = false) {
         if (uris.isEmpty()) return
+        if (clip && s.peerId?.let { PairStore.isClipboardOff(it) } == true) return
         senders.execute { prepareAndSend(uris, fast, clip) }
     }
 
@@ -364,6 +366,11 @@ class FileTransfer(private val s: Session) {
     private class Meta(val name: String, val size: Long, val mime: String?)
 
     private fun onOffer(id: Int, m: JSONObject) {
+        val isClip = m.optBoolean("clip", false)
+        if (isClip && s.peerId?.let { PairStore.isClipboardOff(it) } == true) {
+            s.send(Protocol.withReason("xfer_reject", "disabled").put("id", id))
+            return
+        }
         if (incoming.containsKey(id)) {
             s.send(Protocol.withReason("xfer_reject", "busy").put("id", id)); return
         }
@@ -385,7 +392,7 @@ class FileTransfer(private val s: Session) {
             ConnectionHub.toast(ConnectionHub.app.getString(com.shazan.airbridge.R.string.xf_no_space_in, peerName))
             return
         }
-        val inc = Incoming(id, metas, total, m.optBoolean("clip", false)) // 5.1: a clipboard transfer
+        val inc = Incoming(id, metas, total, isClip) // 5.1: a clipboard transfer
         incoming[id] = inc
         TransferLocks.acquire(ctx)
         inc.ackEvery = m.optLong("ack", Protocol.ACK_EVERY / 2).coerceIn(64L * 1024, Protocol.ACK_EVERY / 2)

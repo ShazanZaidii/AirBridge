@@ -571,4 +571,7 @@
     <string name="widget_screentime_today">ఈరోజు</string>
     <string name="widget_screentime_no_permission">AirBridge లో వినియోగ యాక్సెస్‌ను అనుమతించండి</string>
     <string name="widget_screentime_empty">ఈరోజు ఇంకా యాప్ కార్యకలాపం లేదు</string>
+    <string name="sync_clipboard">క్లిప్‌బోర్డ్ సింక్ చేయి</string>
+    <string name="forget_inactive_title">30 రోజుల తర్వాత నిష్క్రియ పరికరాలను మర్చిపో</string>
+    <string name="forget_inactive_sub">30 రోజులుగా కనెక్ట్ కాని జత చేసిన పరికరాలను ఆటోమేటిక్‌గా మర్చిపో</string>
 </resources>

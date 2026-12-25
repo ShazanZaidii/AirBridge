@@ -581,4 +581,7 @@
     <string name="widget_screentime_today">Aujourd’hui</string>
     <string name="widget_screentime_no_permission">Autorisez l’accès aux données d’utilisation dans AirBridge</string>
     <string name="widget_screentime_empty">Aucune activité d’appli aujourd’hui</string>
+    <string name="sync_clipboard">Synchroniser le presse-papiers</string>
+    <string name="forget_inactive_title">Oublier les appareils inactifs après 30 jours</string>
+    <string name="forget_inactive_sub">Oublier automatiquement les appareils associés qui ne se sont pas connectés depuis 30 jours</string>
 </resources>

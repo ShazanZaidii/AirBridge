@@ -16,4 +16,15 @@ object StaleDevices {
         if (mine.isEmpty()) return emptyList()
         return paired.filter { it.id != currentId && it.hw != null && it.hw in mine && it.id !in connected }.map { it.id }
     }
+
+    private const val DAY_MS = 86_400_000L
+
+    /**
+     * Ids of non-connected peers whose [PairedPeer.lastSeen] is known (> 0) and at least [days] old.
+     * Peers with `lastSeen == 0L` (unknown/pre-migration) or currently connected never expire.
+     */
+    fun expired(peers: Collection<PairedPeer>, connectedIds: Set<String>, nowMs: Long, days: Int = 30): List<String> {
+        val cutoff = days.toLong() * DAY_MS
+        return peers.filter { it.id !in connectedIds && it.lastSeen > 0L && nowMs - it.lastSeen >= cutoff }.map { it.id }
+    }
 }

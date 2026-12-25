@@ -571,4 +571,7 @@
     <string name="widget_screentime_today">आज</string>
     <string name="widget_screentime_no_permission">AirBridge में उपयोग एक्सेस की अनुमति दें</string>
     <string name="widget_screentime_empty">आज अभी तक कोई ऐप गतिविधि नहीं</string>
+    <string name="sync_clipboard">क्लिपबोर्ड सिंक करें</string>
+    <string name="forget_inactive_title">30 दिनों के बाद निष्क्रिय डिवाइस भूल जाएं</string>
+    <string name="forget_inactive_sub">30 दिनों से कनेक्ट न हुए पेयर किए गए डिवाइस अपने-आप भूल जाएं</string>
 </resources>

@@ -145,4 +145,7 @@
     <string name="widget_screentime_today">오늘</string>
     <string name="widget_screentime_no_permission">AirBridge에서 사용정보 접근 권한을 허용하세요</string>
     <string name="widget_screentime_empty">오늘 아직 앱 활동이 없습니다</string>
+    <string name="sync_clipboard">클립보드 동기화</string>
+    <string name="forget_inactive_title">30일간 비활성 기기 자동 삭제</string>
+    <string name="forget_inactive_sub">30일 동안 연결되지 않은 페어링된 기기를 자동으로 삭제해요</string>
 </resources>

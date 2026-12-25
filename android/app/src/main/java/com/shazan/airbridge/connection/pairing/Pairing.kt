@@ -67,6 +67,10 @@ data class PairedPeer(
     val hw: String? = null,
     /** `hello.form`: "tv" for an Android TV (#52), null for anything else. Only for how it is shown. */
     val form: String? = null,
+    /** True when clipboard sync (text and media) is turned off for this device. */
+    val clipboardOff: Boolean = false,
+    /** Epoch ms when this device was last connected/disconnected; 0L means unknown and never expires. */
+    val lastSeen: Long = 0L,
 )
 
 /**
@@ -110,9 +114,12 @@ object PairStore : PauseStore {
 
     @Synchronized
     fun put(id: String, key: ByteArray, name: String, plat: String, via: String, host: String?, port: Int, hw: String? = null) {
+        val prev = record(id)
+        val now = System.currentTimeMillis()
         val j = JSONObject().put("name", name).put("plat", plat).put("via", via)
-            .put("host", host ?: "").put("port", port).put("added", System.currentTimeMillis())
+            .put("host", host ?: "").put("port", port).put("added", now).put("lastSeen", now)
         if (!hw.isNullOrBlank()) j.put("hw", hw)
+        if (prev?.optBoolean("clipboardOff", false) == true) j.put("clipboardOff", true)
         val wrapped = wrap(key)
         if (wrapped != null) j.put("kw", wrapped) else j.put("k", Protocol.b64(key))
         keyCache[id] = key
@@ -137,6 +144,26 @@ object PairStore : PauseStore {
     }
 
     override fun userPause(peerId: String): DisconnectBy? = get(peerId)?.disconnectedBy
+
+    fun isClipboardOff(id: String): Boolean = get(id)?.clipboardOff == true
+
+    @Synchronized
+    fun setClipboardOff(id: String, off: Boolean) {
+        val j = record(id) ?: return
+        if (j.optBoolean("clipboardOff", false) == off) return
+        if (off) j.put("clipboardOff", true) else j.remove("clipboardOff")
+        prefs.edit().putString(id, j.toString()).apply()
+        publish()
+    }
+
+    @Synchronized
+    fun touchLastSeen(id: String, nowMs: Long = System.currentTimeMillis()) {
+        val j = record(id) ?: return
+        if (j.optLong("lastSeen", 0L) == nowMs) return
+        j.put("lastSeen", nowMs)
+        prefs.edit().putString(id, j.toString()).apply()
+        publish()
+    }
 
     /** Persisted in the peer's record as `pause` ("self" | "peer"); a new pairing ([put]) clears it. */
     @Synchronized
@@ -164,6 +191,8 @@ object PairStore : PauseStore {
                 disconnectedBy = when (j.optString("pause")) { "self" -> DisconnectBy.SELF; "peer" -> DisconnectBy.PEER; else -> null },
                 hw = j.optString("hw").takeIf { it.isNotBlank() },
                 form = j.optString("form").takeIf { it.isNotBlank() },
+                clipboardOff = j.optBoolean("clipboardOff", false),
+                lastSeen = j.optLong("lastSeen", 0L),
             ) to j.optLong("added")
         }.sortedBy { it.second }.map { it.first }
     }

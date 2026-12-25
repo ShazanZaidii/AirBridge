@@ -146,4 +146,7 @@
     <string name="widget_screentime_today">اليوم</string>
     <string name="widget_screentime_no_permission">اسمح بالوصول إلى بيانات الاستخدام في AirBridge</string>
     <string name="widget_screentime_empty">لا يوجد نشاط للتطبيقات اليوم بعد</string>
+    <string name="sync_clipboard">مزامنة الحافظة</string>
+    <string name="forget_inactive_title">نسيان الأجهزة غير النشطة بعد 30 يومًا</string>
+    <string name="forget_inactive_sub">نسيان الأجهزة المقترنة التي لم تتصل منذ 30 يومًا تلقائيًا</string>
 </resources>

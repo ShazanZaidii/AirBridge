@@ -87,6 +87,7 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
     var invertY by remember { mutableStateOf(prefs.getBoolean("INVERT_Y", false)) }
     var bubble by remember { mutableStateOf(prefs.getBoolean(FloatingBubble.PREF_ENABLED, true)) }
     var autoConnect by remember { mutableStateOf(prefs.getBoolean(WsClient.PREF_AUTO_CONNECT, true)) }
+    var forgetInactive by remember { mutableStateOf(prefs.getBoolean(ConnectionHub.PREF_FORGET_INACTIVE_30D, false)) }
     var visible by remember { mutableStateOf(prefs.getBoolean(NearbyTransport.PREF_VISIBLE, false)) }
     var renaming by remember { mutableStateOf(false) }
     var pickingLanguage by remember { mutableStateOf(false) }
@@ -185,6 +186,12 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                     autoConnect = it
                     prefs.edit().putBoolean(WsClient.PREF_AUTO_CONNECT, it).apply()
                     if (it) WsClient.retryAllNow(unpause = true)
+                })
+                RowDivider()
+                SwitchRow(stringResource(R.string.forget_inactive_title), stringResource(R.string.forget_inactive_sub), forgetInactive, {
+                    forgetInactive = it
+                    prefs.edit().putBoolean(ConnectionHub.PREF_FORGET_INACTIVE_30D, it).apply()
+                    if (it) ConnectionHub.sweepExpired(ctx)
                 })
             }
 

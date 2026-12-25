@@ -145,4 +145,7 @@
     <string name="widget_screentime_today">今天</string>
     <string name="widget_screentime_no_permission">請在 AirBridge 中允許使用情況存取權</string>
     <string name="widget_screentime_empty">今天尚無應用程式活動</string>
+    <string name="sync_clipboard">同步剪貼簿</string>
+    <string name="forget_inactive_title">30 天後忘記不活躍的裝置</string>
+    <string name="forget_inactive_sub">自動忘記 30 天內未連線的已配對裝置</string>
 </resources>

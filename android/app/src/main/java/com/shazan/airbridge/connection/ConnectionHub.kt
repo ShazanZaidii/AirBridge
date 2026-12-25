@@ -99,6 +99,7 @@ data class TransferUi(
  */
 object ConnectionHub : PeerBus.Transport {
     private const val TAG = "AirBridge.ConnectionHub"
+    const val PREF_FORGET_INACTIVE_30D = "FORGET_INACTIVE_30D"
 
     lateinit var app: Context
         private set
@@ -138,6 +139,7 @@ object ConnectionHub : PeerBus.Transport {
         }, 1, 1, TimeUnit.SECONDS)
         PeerBus.transport = this
         (app as? Application)?.let { WfdJoiner.Foreground.install(it) }
+        sweepExpired(app)
     }
 
     // ---- service lifetime ----
@@ -146,6 +148,7 @@ object ConnectionHub : PeerBus.Transport {
     fun start() {
         if (running) return
         running = true
+        sweepExpired(app)
         Discovery.acquire()
         LanHost.acquire() // other phones on this Wi-Fi can find and reach this one
         registerNetworkCallback()
@@ -208,6 +211,7 @@ object ConnectionHub : PeerBus.Transport {
         WsClient.setQuiet(false) // something connected: the phone looks for the rest again (#43)
         if (old != null && old !== s) old.close(Outcome.Ended("replaced"), "replaced") // §3.4
         PairStore.updateMeta(id, name = s.peerName, plat = s.peerPlat, hw = s.peerHw, form = s.peerForm)
+        PairStore.touchLastSeen(id)
         // The same physical device paired under an older install (a new id each time): that entry is dead, replace it.
         for (old in com.shazan.airbridge.connection.pairing.StaleDevices.superseded(id, s.peerHw, PairStore.all(), ready.keys, s.peerHwAlso)) {
             Log.i(TAG, "paired entry $old is an earlier install of ${s.peerName}: removed")
@@ -250,6 +254,7 @@ object ConnectionHub : PeerBus.Transport {
                 _events.tryEmit(NetEvent.PairResult(false, s.peerName, why))
             }
         }
+        if (wasReady && id != null) PairStore.touchLastSeen(id)
         if (wasReady && id != null) com.shazan.airbridge.mirror.PhoneMirror.onPeerGone(id)
         if (wasReady && id != null) com.shazan.airbridge.phone.PhoneRelay.onPeerGone(id)
         if (wasReady && id != null) com.shazan.airbridge.phone.calls.CallAudioInfo.onPeerGone(id)
@@ -372,7 +377,8 @@ object ConnectionHub : PeerBus.Transport {
     fun route(s: Session, t: String, m: JSONObject) {
         val id = s.peerId ?: return
         when {
-            t == "clip" -> ClipboardSync.onRemote(s, m)
+            t == "clip" -> if (!PairStore.isClipboardOff(id)) ClipboardSync.onRemote(s, m)
+            t == "clip_request" -> Unit
             t.startsWith("xfer_") -> s.xfer.onControl(t, m)
             // §10.1 link upgrades are network-half business, never routed to the input half.
             t.startsWith("link_") -> LinkManager.onMessage(s, t, m)
@@ -455,6 +461,22 @@ object ConnectionHub : PeerBus.Transport {
     /** The service stops when every device was disconnected on purpose; Connect brings it back to wait for this one. */
     private fun startServiceIfStopped() {
         if (!com.shazan.airbridge.app.AirBridgeService.isRunning) com.shazan.airbridge.app.AirBridgeService.start(app)
+    }
+
+    fun setClipboardOff(peerId: String, off: Boolean) {
+        PairStore.setClipboardOff(peerId, off)
+        peersChanged()
+    }
+
+    fun isClipboardOff(peerId: String): Boolean = PairStore.isClipboardOff(peerId)
+
+    /** Forget any non-connected peer inactive for 30+ days when the setting is enabled. */
+    fun sweepExpired(ctx: Context = app) {
+        if (!ctx.getSharedPreferences("AirBridgePrefs", Context.MODE_PRIVATE).getBoolean(PREF_FORGET_INACTIVE_30D, false)) return
+        for (id in com.shazan.airbridge.connection.pairing.StaleDevices.expired(PairStore.all(), ready.keys, System.currentTimeMillis())) {
+            Log.i(TAG, "paired entry $id inactive for 30+ days: forgotten")
+            forget(id)
+        }
     }
 
     /** Forget a device: send `unpair` if connected, then delete locally (§3.5). */

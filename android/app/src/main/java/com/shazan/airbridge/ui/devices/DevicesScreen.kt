@@ -147,6 +147,7 @@ internal fun DevicesScreen(
                         // A device that dials this phone can't be dialled back from here: say what to do.
                         if (!ConnectionHub.connect(peer.id)) toast(ctx, ctx.getString(R.string.connect_from_other, peer.name))
                     },
+                    onToggleClipboard = { ConnectionHub.setClipboardOff(peer.id, !peer.clipboardOff) },
                 )
             }
             item { Spacer(Modifier.height(Dimens.md)) }

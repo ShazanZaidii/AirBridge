@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +57,7 @@ internal fun DeviceCard(
     onTrackpad: (TrackpadActivity.Mode) -> Unit,
     onDisconnect: () -> Unit,
     onConnect: () -> Unit,
+    onToggleClipboard: () -> Unit,
     modifier: Modifier = Modifier,
     /** This phone's screen is showing on that device right now (§8.7). */
     showingScreen: Boolean = false,
@@ -103,6 +105,20 @@ internal fun DeviceCard(
                     if (!tv && (desktop || (peer.plat == "android" && com.shazan.airbridge.connection.session.Protocol.CAP_TARGET in caps)) && status == PeerStatus.CONNECTED) DropdownMenuItem(
                         text = { Text(stringResource(R.string.use_as_trackpad)) },
                         onClick = { menu = false; onTrackpad(TrackpadActivity.Mode.Trackpad) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.sync_clipboard)) },
+                        trailingIcon = {
+                            if (!peer.clipboardOff) {
+                                Icon(
+                                    Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(Dimens.iconSm),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        },
+                        onClick = { menu = false; onToggleClipboard() },
                     )
                     if (canDisconnect) DropdownMenuItem(
                         text = { Text(stringResource(R.string.disconnect)) },

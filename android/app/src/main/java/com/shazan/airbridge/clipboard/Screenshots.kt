@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
 import com.shazan.airbridge.connection.ConnectionHub
+import com.shazan.airbridge.connection.pairing.PairStore
 import java.util.concurrent.Executors
 
 /**
@@ -57,7 +58,7 @@ object Screenshots {
                 if (s == null || s.name == last || System.currentTimeMillis() - s.at > FRESH_MS) { Thread.sleep(250); return@repeat }
                 if (s.size > 0 && s.size == seen) {
                     last = s.name
-                    val to = ConnectionHub.readySessions().filter { "clip_media" in it.peerCaps }
+                    val to = ConnectionHub.readySessions().filter { "clip_media" in it.peerCaps && it.peerId?.let { id -> !PairStore.isClipboardOff(id) } != false }
                     to.forEach { it.xfer.send(listOf(s.uri), clip = true) }
                     Log.i(TAG, "new screenshot (${s.size / 1024} KB) to ${to.size} computer(s)")
                     return@execute

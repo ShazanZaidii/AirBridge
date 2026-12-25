@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.shazan.airbridge.BuildConfig
 import com.shazan.airbridge.connection.ConnectionHub
+import com.shazan.airbridge.connection.pairing.PairStore
 import com.shazan.airbridge.connection.session.Protocol
 import com.shazan.airbridge.connection.session.Session
 import com.shazan.airbridge.connection.session.str
@@ -372,7 +373,7 @@ object ClipboardSync {
             if (force || reason == "copy" || reason == "auto") ConnectionHub.toast(ConnectionHub.app.getString(com.shazan.airbridge.R.string.cs_too_large))
             return 0
         }
-        val targets = ConnectionHub.readySessions().filter { "clip" in it.peerCaps }
+        val targets = ConnectionHub.readySessions().filter { "clip" in it.peerCaps && !isClipboardOff(it) }
         if (targets.isEmpty()) {
             if (force) ConnectionHub.toast(ConnectionHub.app.getString(com.shazan.airbridge.R.string.sh_no_devices))
             return 0
@@ -400,7 +401,7 @@ object ClipboardSync {
             if (d != ClipAutoPolicy.Decision.Send) { lookAgain(d); return 0 }
             again = 0
         } else if (!force && policy.isDuplicate(hash)) return 0
-        val targets = ConnectionHub.readySessions().filter { "clip_media" in it.peerCaps }
+        val targets = ConnectionHub.readySessions().filter { "clip_media" in it.peerCaps && !isClipboardOff(it) }
         if (targets.isEmpty()) {
             if (force) ConnectionHub.toast(ConnectionHub.app.getString(com.shazan.airbridge.R.string.sh_no_devices))
             return 0
@@ -436,6 +437,7 @@ object ClipboardSync {
     }
 
     fun onRemote(s: Session, m: JSONObject) {
+        if (isClipboardOff(s)) return
         if (m.str("kind") != "text") return // "image" reserved
         val text = m.str("text") ?: return
         if (text.toByteArray(Charsets.UTF_8).size > Protocol.MAX_CLIP_BYTES) return
@@ -450,7 +452,8 @@ object ClipboardSync {
         }
     }
 
-    private fun hasClipPeers() = ConnectionHub.readySessions().any { "clip" in it.peerCaps }
+    private fun isClipboardOff(s: Session) = s.peerId?.let { PairStore.isClipboardOff(it) } == true
+    private fun hasClipPeers() = ConnectionHub.readySessions().any { "clip" in it.peerCaps && !isClipboardOff(it) }
     private fun syncPending() { _pending.value = policy.pending }
     private fun now() = SystemClock.elapsedRealtime()
 }
