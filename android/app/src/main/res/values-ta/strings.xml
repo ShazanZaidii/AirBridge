@@ -566,9 +566,11 @@
     <string name="widget_battery_charging">சார்ஜ் ஆகிறது</string>
     <string name="widget_battery_no_peers">இணைக்கப்பட்ட சாதனங்கள் தொடர்பில் இருக்கும்போது இங்கே தோன்றும்</string>
     <string name="widget_screentime_label">AirBridge திரை நேரம்</string>
-    <string name="widget_screentime_desc">இந்தத் தொலைபேசியில் இன்றைய திரை நேரம் மற்றும் முக்கிய செயலிகள்</string>
+    <string name="widget_screentime_desc">உங்கள் எல்லா சாதனங்களின் ஒருங்கிணைந்த திரை நேரமும் முக்கிய செயலிகளும்</string>
     <string name="widget_screentime_title">திரை நேரம்</string>
     <string name="widget_screentime_today">இன்று</string>
+    <string name="widget_screentime_all_devices">எல்லா சாதனங்களும்</string>
+    <string name="widget_screentime_vs_avg">சராசரியுடன்</string>
     <string name="widget_screentime_no_permission">AirBridge-இல் பயன்பாட்டு அணுகலை அனுமதிக்கவும்</string>
     <string name="widget_screentime_empty">இன்று இன்னும் செயலி செயல்பாடு இல்லை</string>
     <string name="sync_clipboard">கிளிப்போர்டை ஒத்திசை</string>

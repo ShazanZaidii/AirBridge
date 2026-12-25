@@ -82,15 +82,21 @@ object ScreenTimeReporter {
     } catch (_: Throwable) { false }
 
     /** Today's screen time total and top apps on this phone, for the home-screen widget. */
-    fun todaySummary(ctx: Context, maxApps: Int = 3): ScreenTimeCompute.DayOut? {
+    fun todaySummary(ctx: Context, maxApps: Int = 3): ScreenTimeCompute.DayOut? =
+        recentDays(ctx, maxDays = 1, maxApps = maxApps).firstOrNull {
+            it.day == LocalDate.now(ZoneId.systemDefault()).toString()
+        }
+
+    /** Last [maxDays] days of screen time on this phone (including today's 24-hour buckets and top apps). */
+    fun recentDays(ctx: Context, maxDays: Int = DAYS, maxApps: Int = 12): List<ScreenTimeCompute.DayOut> {
         val c = ctx.applicationContext
-        if (!hasPermission(c)) return null
-        val usm = c.getSystemService(UsageStatsManager::class.java) ?: return null
+        if (!hasPermission(c) || maxDays <= 0) return emptyList()
+        val usm = c.getSystemService(UsageStatsManager::class.java) ?: return emptyList()
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val today = LocalDate.now(zone)
-        val dayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val begin = dayStart - ScreenTimeCompute.MAX_SEGMENT_MS
+        val firstDayStart = today.minusDays((maxDays - 1).toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+        val begin = firstDayStart - ScreenTimeCompute.MAX_SEGMENT_MS
         val list = ArrayList<ScreenTimeCompute.Event>()
         val it = usm.queryEvents(begin, now)
         val e = UsageEvents.Event()
@@ -101,8 +107,7 @@ object ScreenTimeReporter {
         val days = ScreenTimeCompute.compute(list, now, zone, ignored(c), untilStopped = android.os.Build.VERSION.SDK_INT >= 29)
         val key = today.toString()
         val pm = c.packageManager
-        return ScreenTimeCompute.payload(days, key, { pkg -> label(pm, pkg) }, maxDays = 1, maxApps = maxApps)
-            .firstOrNull { it.day == key }
+        return ScreenTimeCompute.payload(days, key, { pkg -> label(pm, pkg) }, maxDays = maxDays, maxApps = maxApps)
     }
 
     private fun sinks(): List<PeerInfo> = ConnectionHub.peers().filter { CAP_SINK in it.caps }

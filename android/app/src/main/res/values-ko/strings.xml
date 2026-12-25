@@ -140,9 +140,11 @@
     <string name="widget_battery_charging">충전 중</string>
     <string name="widget_battery_no_peers">페어링된 기기가 연결되면 여기에 표시됩니다</string>
     <string name="widget_screentime_label">AirBridge 스크린 타임</string>
-    <string name="widget_screentime_desc">이 휴대전화의 오늘 스크린 타임과 주요 앱</string>
+    <string name="widget_screentime_desc">모든 기기의 합산 스크린 타임 및 주요 앱</string>
     <string name="widget_screentime_title">스크린 타임</string>
     <string name="widget_screentime_today">오늘</string>
+    <string name="widget_screentime_all_devices">모든 기기</string>
+    <string name="widget_screentime_vs_avg">평균 대비</string>
     <string name="widget_screentime_no_permission">AirBridge에서 사용정보 접근 권한을 허용하세요</string>
     <string name="widget_screentime_empty">오늘 아직 앱 활동이 없습니다</string>
     <string name="sync_clipboard">클립보드 동기화</string>

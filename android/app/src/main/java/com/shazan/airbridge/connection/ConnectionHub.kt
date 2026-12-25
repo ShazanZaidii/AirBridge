@@ -231,6 +231,7 @@ object ConnectionHub : PeerBus.Transport {
         com.shazan.airbridge.phone.DeviceBattery.onPeerReady(id) // the battery level, for a computer that lists it
         com.shazan.airbridge.widget.PeerBatteryStore.onPeerReady(app, id, s.peerName, s.peerPlat)
         com.shazan.airbridge.phone.screentime.ScreenTimeReporter.onPeerReady(id) // screen time, for a computer with the widget
+        com.shazan.airbridge.widget.PeerScreenTimeStore.onPeerReady(app, id, s.peerName, s.peerPlat, s.info().caps)
         com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerReady(id) // §16: lock state, for a computer with Touch ID
     }
 
@@ -245,6 +246,7 @@ object ConnectionHub : PeerBus.Transport {
                 PairStore.remove(id)
                 com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerForgotten(id)
                 com.shazan.airbridge.widget.PeerBatteryStore.remove(app, id)
+                com.shazan.airbridge.widget.PeerScreenTimeStore.remove(app, id)
                 _events.tryEmit(NetEvent.PairAgain(name))
             }
             is Outcome.PairFailed -> if (s.isPairing) _events.tryEmit(NetEvent.PairResult(false, s.peerName, outcome.reason))
@@ -349,6 +351,7 @@ object ConnectionHub : PeerBus.Transport {
         s.peerId?.let {
             PairStore.updateMeta(it, name = s.peerName)
             com.shazan.airbridge.widget.PeerBatteryStore.onPeerRenamed(app, it, s.peerName)
+            com.shazan.airbridge.widget.PeerScreenTimeStore.onPeerRenamed(app, it, s.peerName)
         }
         peersChanged()
     }
@@ -393,6 +396,9 @@ object ConnectionHub : PeerBus.Transport {
             t == "adb_wifi" -> com.shazan.airbridge.mirror.pro.AdbWifi.onMessage(s, m)
             t == com.shazan.airbridge.phone.DeviceBattery.TYPE ->
                 com.shazan.airbridge.widget.PeerBatteryStore.onBatteryMessage(app, id, s.peerName, s.peerPlat, m)
+            t == "screen_time" ->
+                com.shazan.airbridge.widget.PeerScreenTimeStore.onScreenTimeMessage(app, id, s.peerName, s.peerPlat, m)
+            t == "screen_time_icon" -> Unit
             t == "screen_time_request" -> com.shazan.airbridge.phone.screentime.ScreenTimeReporter.onRequest(id)
             // §16 unlock with the computer's fingerprint: network half, never an input lease.
             t == "unlock_request" -> com.shazan.airbridge.phone.unlock.PhoneUnlock.onMessage(id, m)
@@ -495,6 +501,7 @@ object ConnectionHub : PeerBus.Transport {
         PairStore.remove(peerId)
         com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerForgotten(peerId)
         com.shazan.airbridge.widget.PeerBatteryStore.remove(app, peerId)
+        com.shazan.airbridge.widget.PeerScreenTimeStore.remove(app, peerId)
         recomputeStatus()
         com.shazan.airbridge.widget.AirBridgeWidgets.refreshAll(app)
     }

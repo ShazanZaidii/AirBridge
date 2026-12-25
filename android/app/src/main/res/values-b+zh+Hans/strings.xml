@@ -140,9 +140,11 @@
     <string name="widget_battery_charging">充电中</string>
     <string name="widget_battery_no_peers">已配对设备连接后会显示在这里</string>
     <string name="widget_screentime_label">AirBridge 屏幕使用时间</string>
-    <string name="widget_screentime_desc">此手机今日屏幕使用时间和常用应用</string>
+    <string name="widget_screentime_desc">所有设备的汇总屏幕使用时间和常用应用</string>
     <string name="widget_screentime_title">屏幕使用时间</string>
     <string name="widget_screentime_today">今天</string>
+    <string name="widget_screentime_all_devices">所有设备</string>
+    <string name="widget_screentime_vs_avg">较平均</string>
     <string name="widget_screentime_no_permission">请在 AirBridge 中允许使用情况访问权限</string>
     <string name="widget_screentime_empty">今天尚无应用活动</string>
     <string name="sync_clipboard">同步剪贴板</string>

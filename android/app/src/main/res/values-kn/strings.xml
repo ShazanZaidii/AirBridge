@@ -566,9 +566,11 @@
     <string name="widget_battery_charging">ಚಾರ್ಜ್ ಆಗುತ್ತಿದೆ</string>
     <string name="widget_battery_no_peers">ಜೋಡಿಸಿದ ಸಾಧನಗಳು ಸಂಪರ್ಕಗೊಂಡಾಗ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ</string>
     <string name="widget_screentime_label">AirBridge ಸ್ಕ್ರೀನ್ ಸಮಯ</string>
-    <string name="widget_screentime_desc">ಈ ಫೋನ್‌ನಲ್ಲಿ ಇಂದಿನ ಸ್ಕ್ರೀನ್ ಸಮಯ ಮತ್ತು ಪ್ರಮುಖ ಆ್ಯಪ್‌ಗಳು</string>
+    <string name="widget_screentime_desc">ನಿಮ್ಮ ಎಲ್ಲಾ ಸಾಧನಗಳ ಸಂಯೋಜಿತ ಸ್ಕ್ರೀನ್ ಟೈಮ್ ಮತ್ತು ಪ್ರಮುಖ ಆ್ಯಪ್‌ಗಳು</string>
     <string name="widget_screentime_title">ಸ್ಕ್ರೀನ್ ಸಮಯ</string>
     <string name="widget_screentime_today">ಇಂದು</string>
+    <string name="widget_screentime_all_devices">ಎಲ್ಲಾ ಸಾಧನಗಳು</string>
+    <string name="widget_screentime_vs_avg">ಸರಾಸರಿಗೆ ಹೋಲಿಸಿದರೆ</string>
     <string name="widget_screentime_no_permission">AirBridge ನಲ್ಲಿ ಬಳಕೆ ಪ್ರವೇಶವನ್ನು ಅನುಮತಿಸಿ</string>
     <string name="widget_screentime_empty">ಇಂದು ಇನ್ನೂ ಯಾವುದೇ ಆ್ಯಪ್ ಚಟುವಟಿಕೆ ಇಲ್ಲ</string>
     <string name="sync_clipboard">ಕ್ಲಿಪ್‌ಬೋರ್ಡ್ ಸಿಂಕ್ ಮಾಡಿ</string>

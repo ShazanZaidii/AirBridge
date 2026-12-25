@@ -566,9 +566,11 @@
     <string name="widget_battery_charging">चार्ज होत आहे</string>
     <string name="widget_battery_no_peers">पेअर केलेली उपकरणे कनेक्ट झाल्यावर येथे दिसतात</string>
     <string name="widget_screentime_label">AirBridge स्क्रीन वेळ</string>
-    <string name="widget_screentime_desc">या फोनवरील आजचा स्क्रीन वेळ आणि प्रमुख अ‍ॅप्स</string>
+    <string name="widget_screentime_desc">तुमच्या सर्व डिव्हाइसेसचा एकत्रित स्क्रीन टाइम आणि प्रमुख ॲप्स</string>
     <string name="widget_screentime_title">स्क्रीन वेळ</string>
     <string name="widget_screentime_today">आज</string>
+    <string name="widget_screentime_all_devices">सर्व डिव्हाइसेस</string>
+    <string name="widget_screentime_vs_avg">सरासरीपेक्षा</string>
     <string name="widget_screentime_no_permission">AirBridge मध्ये वापर प्रवेशास अनुमती द्या</string>
     <string name="widget_screentime_empty">आज अजून कोणतीही अ‍ॅप क्रियाकलाप नाही</string>
     <string name="sync_clipboard">क्लिपबोर्ड सिंक करा</string>

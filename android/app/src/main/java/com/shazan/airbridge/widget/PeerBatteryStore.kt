@@ -8,12 +8,14 @@ import com.shazan.airbridge.R
 import com.shazan.airbridge.connection.ConnectionHub
 import com.shazan.airbridge.connection.Identity
 import com.shazan.airbridge.connection.pairing.PairStore
+import com.shazan.airbridge.phone.BluetoothBattery
 import com.shazan.airbridge.phone.DeviceBattery
 import org.json.JSONObject
 
 /**
- * Persisted cache of peer battery readings received via `dev_battery` (§14), plus live local
- * battery reading via [BatteryManager] for the Batteries home-screen widget.
+ * Persisted cache of peer battery readings (and their Bluetooth accessories) received via
+ * `dev_battery` (§14), plus live local battery & local Bluetooth accessory readings for the
+ * Batteries home-screen widget.
  */
 object PeerBatteryStore {
     private const val PREFS = "airbridge_widget_battery"
@@ -37,12 +39,15 @@ object PeerBatteryStore {
         prefs.edit().putString(KEY_PEERS, WidgetFormat.serializePeers(map.values)).apply()
     }
 
-    /** Handles an incoming `dev_battery` message from a connected peer (§14). */
+    /** Handles an incoming `dev_battery` message (including optional `accessories`) from a connected peer (§14). */
     fun onBatteryMessage(ctx: Context, peerId: String, peerName: String, peerPlat: String, msg: JSONObject) {
         val parsed = WidgetFormat.parseDevBattery(msg) ?: return
         val (pct, charging) = parsed
+        val now = System.currentTimeMillis()
         val resolvedName = peerName.ifBlank { PairStore.get(peerId)?.name ?: ctx.getString(R.string.plat_device) }
         val resolvedPlat = peerPlat.ifBlank { PairStore.get(peerId)?.plat ?: "macos" }
+        val accessories = WidgetFormat.parseDevBatteryAccessories(msg, peerId, now)
+
         synchronized(this) {
             val map = loadLocked(ctx)
             map[peerId] = BatteryEntry(
@@ -52,12 +57,18 @@ object PeerBatteryStore {
                 pct = pct,
                 charging = charging,
                 connected = true,
-                updatedAt = System.currentTimeMillis(),
+                updatedAt = now,
                 isLocal = false,
+                kind = WidgetFormat.defaultKindForPlatform(resolvedPlat),
+                hostPeerId = null,
             )
+            // Replace previous accessories belonging to this peer.
+            val oldAccKeys = map.values.filter { it.hostPeerId == peerId }.map { it.id }
+            for (k in oldAccKeys) map.remove(k)
+            for (acc in accessories) map[acc.id] = acc
             persistLocked(ctx, map)
         }
-        AirBridgeWidgets.refreshAll(ctx)
+        AirBridgeWidgets.refreshBattery(ctx)
     }
 
     /** Marks a cached peer connected when its session becomes ready. */
@@ -66,9 +77,11 @@ object PeerBatteryStore {
         synchronized(this) {
             val map = loadLocked(ctx)
             val existing = map[peerId] ?: return@synchronized
+            val nextPlat = peerPlat.ifBlank { existing.plat }
             val next = existing.copy(
                 name = peerName.ifBlank { existing.name },
-                plat = peerPlat.ifBlank { existing.plat },
+                plat = nextPlat,
+                kind = existing.kind.ifBlank { WidgetFormat.defaultKindForPlatform(nextPlat) },
                 connected = true,
             )
             if (next != existing) {
@@ -80,14 +93,21 @@ object PeerBatteryStore {
         if (changed) AirBridgeWidgets.refreshBattery(ctx)
     }
 
-    /** Marks a cached peer disconnected while keeping its last reading as recently-seen. */
+    /** Marks a cached peer disconnected while keeping its last reading as recently-seen, and clears its accessories. */
     fun onPeerGone(ctx: Context, peerId: String) {
         synchronized(this) {
             val map = loadLocked(ctx)
-            val existing = map[peerId] ?: return@synchronized
-            if (!existing.connected) return@synchronized
-            map[peerId] = existing.copy(connected = false)
-            persistLocked(ctx, map)
+            var changed = false
+            val existing = map[peerId]
+            if (existing != null && existing.connected) {
+                map[peerId] = existing.copy(connected = false)
+                changed = true
+            }
+            val accKeys = map.values.filter { it.hostPeerId == peerId }.map { it.id }
+            for (k in accKeys) {
+                if (map.remove(k) != null) changed = true
+            }
+            if (changed) persistLocked(ctx, map)
         }
     }
 
@@ -103,15 +123,20 @@ object PeerBatteryStore {
         }
     }
 
-    /** Drops a peer's battery cache when the device is forgotten or unpaired. */
+    /** Drops a peer's battery cache (and its accessories) when the device is forgotten or unpaired. */
     fun remove(ctx: Context, peerId: String) {
         synchronized(this) {
             val map = loadLocked(ctx)
-            if (map.remove(peerId) != null) persistLocked(ctx, map)
+            var changed = map.remove(peerId) != null
+            val accKeys = map.values.filter { it.hostPeerId == peerId }.map { it.id }
+            for (k in accKeys) {
+                if (map.remove(k) != null) changed = true
+            }
+            if (changed) persistLocked(ctx, map)
         }
     }
 
-    /** Returns cached peers reconciled with live connection state and paired device names. */
+    /** Returns cached peers and their connected accessories reconciled with live connection state. */
     fun readPeers(ctx: Context): List<BatteryEntry> {
         val snapshot = synchronized(this) { loadLocked(ctx).values.toList() }
         val pairedById = try { PairStore.all().associateBy { it.id } } catch (_: Throwable) { emptyMap() }
@@ -120,6 +145,15 @@ object PeerBatteryStore {
         val staleIds = mutableListOf<String>()
         val result = ArrayList<BatteryEntry>(snapshot.size)
         for (entry in snapshot) {
+            val hostId = entry.hostPeerId
+            if (hostId != null) {
+                if ((pairedById.isNotEmpty() && hostId !in pairedById) || hostId !in liveIds) {
+                    staleIds.add(entry.id)
+                    continue
+                }
+                result.add(entry.copy(connected = true))
+                continue
+            }
             val paired = pairedById[entry.id]
             if (pairedById.isNotEmpty() && paired == null) {
                 staleIds.add(entry.id)
@@ -129,10 +163,12 @@ object PeerBatteryStore {
                 staleIds.add(entry.id)
                 continue
             }
+            val resolvedPlat = paired?.plat?.takeIf { it.isNotBlank() } ?: entry.plat
             result.add(
                 entry.copy(
                     name = paired?.name?.takeIf { it.isNotBlank() } ?: entry.name,
-                    plat = paired?.plat?.takeIf { it.isNotBlank() } ?: entry.plat,
+                    plat = resolvedPlat,
+                    kind = entry.kind.ifBlank { WidgetFormat.defaultKindForPlatform(resolvedPlat) },
                     connected = entry.id in liveIds,
                 ),
             )
@@ -146,6 +182,25 @@ object PeerBatteryStore {
             }
         }
         return result
+    }
+
+    /** Reads connected Bluetooth accessories paired directly to this phone. */
+    fun readLocalAccessories(ctx: Context): List<BatteryEntry> {
+        val now = System.currentTimeMillis()
+        return BluetoothBattery.readConnected(ctx).map { acc ->
+            BatteryEntry(
+                id = acc.id,
+                name = acc.name,
+                plat = "accessory",
+                pct = acc.pct,
+                charging = acc.charging,
+                connected = true,
+                updatedAt = now,
+                isLocal = false,
+                kind = acc.kind,
+                hostPeerId = null,
+            )
+        }
     }
 
     /** Reads this phone's current battery level and charging state. */
@@ -167,6 +222,8 @@ object PeerBatteryStore {
             connected = true,
             updatedAt = System.currentTimeMillis(),
             isLocal = true,
+            kind = "phone",
+            hostPeerId = null,
         )
     }
 

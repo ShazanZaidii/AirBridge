@@ -4,215 +4,294 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="14dp">
+    android:orientation="vertical">
 
+    <!-- Upper section: total, subtitle, vs-average chip, smooth chart -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="4dp">
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="13dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:id="@+id/screentime_header_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/screentime_total"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="0m"
+                    android:textColor="#FFF2F2F7"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/screentime_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingTop="2dp"
+                    android:text="@string/widget_screentime_today"
+                    android:textColor="#FF98989F"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/screentime_delta_container"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/screentime_delta_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/widget_delta_chip"
+                    android:maxLines="1"
+                    android:paddingStart="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="#FF30D158"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/screentime_delta_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:paddingTop="2dp"
+                    android:text="@string/widget_screentime_vs_avg"
+                    android:textColor="#FF8E8E93"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/screentime_chart"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="6dp"
+            android:contentDescription="@string/widget_screentime_title"
+            android:scaleType="fitXY" />
 
         <TextView
-            android:layout_width="0dp"
+            android:id="@+id/screentime_no_permission"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_screentime_title"
-            android:textColor="#FFA1A1A8"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="@string/widget_screentime_today"
-            android:textColor="#FF6B6B73"
-            android:textSize="11sp" />
+            android:gravity="center_vertical"
+            android:maxLines="3"
+            android:paddingTop="18dp"
+            android:paddingBottom="18dp"
+            android:text="@string/widget_screentime_no_permission"
+            android:textColor="#FF98989F"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/screentime_total"
+    <!-- Subtle hairline divider -->
+    <ImageView
+        android:id="@+id/screentime_divider"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:paddingBottom="8dp"
-        android:text="0m"
-        android:textColor="#FFF4F4F6"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:layout_height="1dp"
+        android:layout_marginStart="1dp"
+        android:layout_marginEnd="1dp"
+        android:background="#FF2C2C2E"
+        android:contentDescription="@null" />
 
-    <TextView
-        android:id="@+id/screentime_no_permission"
+    <!-- Darker lower band: top 3 combined apps -->
+    <LinearLayout
+        android:id="@+id/screentime_lower_band"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginStart="1dp"
+        android:layout_marginEnd="1dp"
+        android:layout_marginBottom="1dp"
         android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:maxLines="3"
-        android:text="@string/widget_screentime_no_permission"
-        android:textColor="#FFA1A1A8"
-        android:textSize="13sp"
-        android:visibility="gone" />
+        android:background="@drawable/widget_lower_band_bg"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="11dp">
 
-    <TextView
-        android:id="@+id/screentime_empty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxLines="2"
-        android:text="@string/widget_screentime_empty"
-        android:textColor="#FFA1A1A8"
-        android:textSize="12sp"
-        android:visibility="gone" />
-
-    <LinearLayout
-        android:id="@+id/screentime_apps_container"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <!-- App 1 -->
-        <LinearLayout
-            android:id="@+id/screentime_app_row_1"
+        <TextView
+            android:id="@+id/screentime_empty"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingBottom="6dp"
-            android:visibility="gone">
+            android:maxLines="2"
+            android:text="@string/widget_screentime_empty"
+            android:textColor="#FF8E8E93"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingBottom="3dp">
-
-                <TextView
-                    android:id="@+id/screentime_app_name_1"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingEnd="8dp"
-                    android:textColor="#FFF4F4F6"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/screentime_app_dur_1"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="#FFA1A1A8"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <ProgressBar
-                android:id="@+id/screentime_app_bar_1"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:indeterminate="false"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/widget_bar_bg" />
-        </LinearLayout>
-
-        <!-- App 2 -->
         <LinearLayout
-            android:id="@+id/screentime_app_row_2"
+            android:id="@+id/screentime_apps_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingBottom="6dp"
-            android:visibility="gone">
+            android:orientation="vertical">
 
+            <!-- App 1 -->
             <LinearLayout
+                android:id="@+id/screentime_app_row_1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingBottom="3dp">
+                android:orientation="vertical"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/screentime_app_name_2"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingEnd="8dp"
-                    android:textColor="#FFF4F4F6"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
 
-                <TextView
-                    android:id="@+id/screentime_app_dur_2"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="#FFA1A1A8"
-                    android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/screentime_app_name_1"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingEnd="8dp"
+                        android:textColor="#FFF2F2F7"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/screentime_app_dur_1"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:textColor="#FF98989F"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/screentime_app_bar_1"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_st_bar_bg" />
             </LinearLayout>
 
-            <ProgressBar
-                android:id="@+id/screentime_app_bar_2"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:indeterminate="false"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/widget_bar_bg" />
-        </LinearLayout>
-
-        <!-- App 3 -->
-        <LinearLayout
-            android:id="@+id/screentime_app_row_3"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
+            <!-- App 2 -->
             <LinearLayout
+                android:id="@+id/screentime_app_row_2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingBottom="3dp">
+                android:orientation="vertical"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/screentime_app_name_3"
-                    android:layout_width="0dp"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:paddingEnd="8dp"
-                    android:textColor="#FFF4F4F6"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
 
-                <TextView
-                    android:id="@+id/screentime_app_dur_3"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="#FFA1A1A8"
-                    android:textSize="12sp" />
+                    <TextView
+                        android:id="@+id/screentime_app_name_2"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingEnd="8dp"
+                        android:textColor="#FFF2F2F7"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/screentime_app_dur_2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:textColor="#FF98989F"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/screentime_app_bar_2"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_st_bar_bg" />
             </LinearLayout>
 
-            <ProgressBar
-                android:id="@+id/screentime_app_bar_3"
-                style="?android:attr/progressBarStyleHorizontal"
+            <!-- App 3 -->
+            <LinearLayout
+                android:id="@+id/screentime_app_row_3"
                 android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:indeterminate="false"
-                android:max="100"
-                android:progress="0"
-                android:progressDrawable="@drawable/widget_bar_bg" />
-        </LinearLayout>
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
+
+                    <TextView
+                        android:id="@+id/screentime_app_name_3"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:paddingEnd="8dp"
+                        android:textColor="#FFF2F2F7"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/screentime_app_dur_3"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxLines="1"
+                        android:textColor="#FF98989F"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/screentime_app_bar_3"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_st_bar_bg" />
+            </LinearLayout>
+
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

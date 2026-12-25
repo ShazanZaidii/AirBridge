@@ -33,7 +33,10 @@ object AirBridgeWidgets {
         if (ids.isEmpty()) return
         executor.execute {
             try {
-                mgr.updateAppWidget(ids, BatteryWidgetProvider.buildViews(app))
+                for (id in ids) {
+                    val opts = try { mgr.getAppWidgetOptions(id) } catch (_: Throwable) { null }
+                    mgr.updateAppWidget(id, BatteryWidgetProvider.buildViews(app, opts))
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "battery widget refresh failed", t)
             }
@@ -47,7 +50,10 @@ object AirBridgeWidgets {
         if (ids.isEmpty()) return
         executor.execute {
             try {
-                mgr.updateAppWidget(ids, ScreenTimeWidgetProvider.buildViews(app))
+                for (id in ids) {
+                    val opts = try { mgr.getAppWidgetOptions(id) } catch (_: Throwable) { null }
+                    mgr.updateAppWidget(id, ScreenTimeWidgetProvider.buildViews(app, opts))
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "screen time widget refresh failed", t)
             }

@@ -566,9 +566,11 @@
     <string name="widget_battery_charging">Lädt</string>
     <string name="widget_battery_no_peers">Gekoppelte Geräte erscheinen hier bei Verbindung</string>
     <string name="widget_screentime_label">AirBridge Bildschirmzeit</string>
-    <string name="widget_screentime_desc">Heutige Bildschirmzeit und meistgenutzte Apps auf diesem Telefon</string>
+    <string name="widget_screentime_desc">Kombinierte Bildschirmzeit und Top-Apps auf allen deinen Geräten</string>
     <string name="widget_screentime_title">Bildschirmzeit</string>
     <string name="widget_screentime_today">Heute</string>
+    <string name="widget_screentime_all_devices">Alle Geräte</string>
+    <string name="widget_screentime_vs_avg">vs. Ø</string>
     <string name="widget_screentime_no_permission">Nutzungszugriff in AirBridge erlauben</string>
     <string name="widget_screentime_empty">Heute noch keine App-Aktivität</string>
     <string name="sync_clipboard">Zwischenablage synchronisieren</string>

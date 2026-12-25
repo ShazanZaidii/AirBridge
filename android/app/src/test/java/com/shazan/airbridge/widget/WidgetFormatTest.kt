@@ -1,5 +1,7 @@
 package com.shazan.airbridge.widget
 
+import com.shazan.airbridge.phone.BluetoothBattery
+import com.shazan.airbridge.phone.DeviceBattery
 import com.shazan.airbridge.phone.screentime.ScreenTimeCompute
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -29,6 +31,94 @@ class WidgetFormatTest {
         assertEquals("87%", WidgetFormat.formatBatteryStatus(87, false, "Charging"))
     }
 
+    @Test fun deltaAndSubtitleFormattingCoverCommonCases() {
+        assertEquals("↓ 12%", WidgetFormat.formatDelta(-12))
+        assertEquals("↑ 8%", WidgetFormat.formatDelta(8))
+        assertEquals("0%", WidgetFormat.formatDelta(0))
+
+        assertEquals("Today", WidgetFormat.formatDeviceSubtitle("Today", "All devices", emptyList()))
+        assertEquals("Today · Pixel 9", WidgetFormat.formatDeviceSubtitle("Today", "All devices", listOf("Pixel 9")))
+        assertEquals(
+            "Today · Pixel 9 · MacBook",
+            WidgetFormat.formatDeviceSubtitle("Today", "All devices", listOf("Pixel 9", "MacBook")),
+        )
+        assertEquals(
+            "Today · All devices",
+            WidgetFormat.formatDeviceSubtitle("Today", "All devices", listOf("Pixel 9", "MacBook", "ThinkPad")),
+        )
+    }
+
+    @Test fun bluetoothAccessoryClassificationCoversClassesAndNameHints() {
+        // Earbuds take priority over generic headset class and brand tokens like Sony/XM.
+        assertEquals(
+            "earbuds",
+            BluetoothBattery.classifyKind(
+                BluetoothBattery.MAJOR_AUDIO_VIDEO,
+                BluetoothBattery.DEVICE_AUDIO_VIDEO_WEARABLE_HEADSET,
+                "AirPods Pro",
+            ),
+        )
+        assertEquals(
+            "earbuds",
+            BluetoothBattery.classifyKind(
+                BluetoothBattery.MAJOR_AUDIO_VIDEO,
+                BluetoothBattery.DEVICE_AUDIO_VIDEO_HEADPHONES,
+                "Sony WF-1000XM5",
+            ),
+        )
+        assertEquals("earbuds", BluetoothBattery.classifyKind(0, 0, "Galaxy Buds2 Pro"))
+        assertEquals("earbuds", BluetoothBattery.classifyKind(0, 0, "Nothing Earbuds"))
+
+        // Headphones by name hints and Bluetooth class.
+        assertEquals("headphones", BluetoothBattery.classifyKind(0, 0, "WH-1000XM5"))
+        assertEquals("headphones", BluetoothBattery.classifyKind(0, 0, "Bose QC Ultra"))
+        assertEquals("headphones", BluetoothBattery.classifyKind(0, 0, "Beats Studio Pro"))
+        assertEquals(
+            "headphones",
+            BluetoothBattery.classifyKind(
+                BluetoothBattery.MAJOR_AUDIO_VIDEO,
+                BluetoothBattery.DEVICE_AUDIO_VIDEO_HEADPHONES,
+                "Studio Monitor",
+            ),
+        )
+        assertEquals(
+            "headphones",
+            BluetoothBattery.classifyKind(BluetoothBattery.MAJOR_AUDIO_VIDEO, 0, "Unknown Audio"),
+        )
+
+        // Watch, speaker, keyboard, mouse, generic fallback.
+        assertEquals("watch", BluetoothBattery.classifyKind(0, BluetoothBattery.DEVICE_WEARABLE_WRIST_WATCH, "Gear"))
+        assertEquals("watch", BluetoothBattery.classifyKind(0, 0, "Mi Band 9"))
+        assertEquals("speaker", BluetoothBattery.classifyKind(0, BluetoothBattery.DEVICE_AUDIO_VIDEO_LOUDSPEAKER, "JBL Flip"))
+        assertEquals("speaker", BluetoothBattery.classifyKind(0, 0, "Home Speaker"))
+        assertEquals("keyboard", BluetoothBattery.classifyKind(0, BluetoothBattery.DEVICE_PERIPHERAL_KEYBOARD, "K2"))
+        assertEquals("keyboard", BluetoothBattery.classifyKind(0, 0, "Magic Keyboard"))
+        assertEquals("mouse", BluetoothBattery.classifyKind(0, BluetoothBattery.DEVICE_PERIPHERAL_POINTING, "MX"))
+        assertEquals("mouse", BluetoothBattery.classifyKind(0, 0, "Logitech Mouse"))
+        assertEquals("accessory", BluetoothBattery.classifyKind(0, 0, "Tracker Tag"))
+    }
+
+    @Test fun deviceBatteryMessageIncludesOptionalAccessoriesOnlyWhenPresent() {
+        val plain = DeviceBattery.message(DeviceBattery.Level(73, true))
+        assertEquals("dev_battery", plain.getString("t"))
+        assertEquals(73, plain.getInt("pct"))
+        assertTrue(plain.getBoolean("charging"))
+        assertFalse(plain.has("accessories"))
+
+        val withAcc = DeviceBattery.message(
+            DeviceBattery.Level(73, false),
+            listOf(BluetoothBattery.Accessory("bt:aa:bb", "WH-1000XM5", "headphones", 60, false)),
+        )
+        val arr = withAcc.getJSONArray("accessories")
+        assertEquals(1, arr.length())
+        val item = arr.getJSONObject(0)
+        assertEquals("bt:aa:bb", item.getString("id"))
+        assertEquals("WH-1000XM5", item.getString("name"))
+        assertEquals("headphones", item.getString("kind"))
+        assertEquals(60, item.getInt("pct"))
+        assertFalse(item.getBoolean("charging"))
+    }
+
     @Test fun parseDevBatteryValidatesPayload() {
         assertEquals(87 to true, WidgetFormat.parseDevBattery(JSONObject("""{"t":"dev_battery","pct":87,"charging":true}""")))
         assertEquals(0 to false, WidgetFormat.parseDevBattery(JSONObject("""{"t":"dev_battery","pct":0}""")))
@@ -37,6 +127,38 @@ class WidgetFormatTest {
         assertNull(WidgetFormat.parseDevBattery(JSONObject("""{"t":"dev_battery","pct":-1}""")))
         assertNull(WidgetFormat.parseDevBattery(JSONObject("""{"t":"dev_battery","pct":101}""")))
         assertNull(WidgetFormat.parseDevBattery(JSONObject("""{"t":"dev_battery","pct":"87"}""")))
+    }
+
+    @Test fun parseDevBatteryAccessoriesValidatesAndNormalizesItems() {
+        val msg = JSONObject(
+            """
+            {
+              "t": "dev_battery",
+              "pct": 85,
+              "charging": false,
+              "accessories": [
+                {"id": "bt:1", "name": "AirPods Pro", "kind": "earbuds", "pct": 70, "charging": true},
+                {"id": "bt:2", "name": "Mystery", "kind": "spaceship", "pct": 42},
+                {"id": "bt:bad1", "name": "", "kind": "watch", "pct": 50},
+                {"id": "bt:bad2", "name": "Broken", "kind": "watch", "pct": 140}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val parsed = WidgetFormat.parseDevBatteryAccessories(msg, peerId = "mac-1", nowMs = 5000L)
+        assertEquals(2, parsed.size)
+        assertEquals("acc:mac-1:bt:1", parsed[0].id)
+        assertEquals("AirPods Pro", parsed[0].name)
+        assertEquals("earbuds", parsed[0].kind)
+        assertEquals(70, parsed[0].pct)
+        assertTrue(parsed[0].charging)
+        assertEquals("mac-1", parsed[0].hostPeerId)
+
+        assertEquals("accessory", parsed[1].kind)
+        assertEquals(42, parsed[1].pct)
+        assertFalse(parsed[1].charging)
+
+        assertTrue(WidgetFormat.parseDevBatteryAccessories(JSONObject("""{"t":"dev_battery","pct":50}"""), "mac-1", 5000L).isEmpty())
     }
 
     @Test fun selectBatteryRowsPutsLocalFirstThenConnectedThenRecentWithinTtl() {
@@ -54,6 +176,38 @@ class WidgetFormatTest {
         assertTrue(rows[0].isLocal)
         assertTrue(rows[1].connected)
         assertFalse(rows[3].connected)
+    }
+
+    @Test fun selectBatteryRowsDeduplicatesMultipointAccessoriesAndSupportsUpTo8() {
+        val now = 200_000_000L
+        val local = BatteryEntry("__local__", "Pixel 9", "android", 73, true, true, now, isLocal = true, kind = "phone")
+        val localAccessories = listOf(
+            BatteryEntry("bt:xm5", "WH-1000XM5", "accessory", 60, false, true, now, kind = "headphones"),
+            BatteryEntry("bt:watch", "Pixel Watch", "accessory", 84, false, true, now, kind = "watch"),
+        )
+        val peers = listOf(
+            BatteryEntry("mac", "MacBook Pro", "macos", 81, false, true, now - 1000L, kind = "laptop"),
+            BatteryEntry("win", "Surface", "windows", 55, false, true, now - 2000L, kind = "laptop"),
+            // Multipoint headphones also connected to the Mac (different case/spacing): must deduplicate!
+            BatteryEntry("acc:mac:1", "  wh-1000xm5 ", "accessory", 58, false, true, now - 500L, kind = "headphones", hostPeerId = "mac"),
+            BatteryEntry("acc:mac:2", "Magic Mouse", "accessory", 92, false, true, now - 500L, kind = "mouse", hostPeerId = "mac"),
+            BatteryEntry("acc:mac:3", "Magic Keyboard", "accessory", 44, false, true, now - 500L, kind = "keyboard", hostPeerId = "mac"),
+            // Disconnected peer's accessory must not appear.
+            BatteryEntry("acc:off:1", "Ghost Buds", "accessory", 30, false, false, now - 500L, kind = "earbuds", hostPeerId = "off"),
+            // Recently-seen offline peers fill remaining slots up to 8.
+            BatteryEntry("ipad", "iPad", "ios", 49, false, false, now - 30_000L, kind = "phone"),
+            BatteryEntry("linux", "ThinkPad", "linux", 20, false, false, now - 60_000L, kind = "laptop"),
+        )
+
+        val rows = WidgetFormat.selectBatteryRows(local, localAccessories, peers, nowMs = now, maxRows = 8)
+        assertEquals(8, rows.size)
+        assertEquals(
+            listOf("__local__", "mac", "win", "bt:xm5", "bt:watch", "acc:mac:3", "acc:mac:2", "ipad"),
+            rows.map { it.id },
+        )
+        // Multipoint headphone appeared only once and kept the live local reading (60%).
+        assertEquals(1, rows.count { it.name.trim().equals("WH-1000XM5", ignoreCase = true) })
+        assertEquals(60, rows.first { it.id == "bt:xm5" }.pct)
     }
 
     @Test fun screenTimeSummarySortsTopAppsAndComputesProportionalBars() {
@@ -81,16 +235,148 @@ class WidgetFormatTest {
         assertTrue(empty.topApps.isEmpty())
     }
 
+    @Test fun combineScreenTimeMergesDevicesAppsAndComputesSevenDayAverageDelta() {
+        val localDays = listOf(
+            ScreenTimeDay("2026-12-23", 7200L),
+            ScreenTimeDay("2026-12-24", 10800L),
+            ScreenTimeDay(
+                day = "2026-12-25",
+                seconds = 5400L,
+                hours = List(24) { if (it == 9) 1800L else if (it == 10) 3600L else 0L },
+                apps = listOf(
+                    ScreenTimeApp("com.android.chrome", "Chrome", 2400L),
+                    ScreenTimeApp("com.whatsapp", "WhatsApp", 2000L),
+                    ScreenTimeApp("com.spotify.music", "Spotify", 1000L),
+                ),
+            ),
+        )
+        val macSnapshot = PeerScreenTimeSnapshot(
+            peerId = "mac-1",
+            peerName = "MacBook Pro",
+            peerPlat = "macos",
+            updatedAt = 1000L,
+            days = listOf(
+                ScreenTimeDay("2026-12-23", 10800L), // combined 12-23 = 18000s (5h)
+                ScreenTimeDay("2026-12-24", 10800L), // combined 12-24 = 21600s (6h) -> prior avg = 19800s
+                ScreenTimeDay(
+                    day = "2026-12-25",
+                    seconds = 10800L, // combined today = 16200s -> vs 19800s avg = -18%
+                    hours = List(24) { if (it == 10) 3600L else if (it == 11) 7200L else 0L },
+                    apps = listOf(
+                        ScreenTimeApp("com.google.Chrome", "chrome", 5400L), // merges with Android Chrome -> 7800s
+                        ScreenTimeApp("com.microsoft.VSCode", "VS Code", 3600L),
+                        ScreenTimeApp("com.whatsapp", "WhatsApp Desktop", 1800L), // merges by id -> 3800s
+                    ),
+                ),
+            ),
+        )
+
+        val combined = WidgetFormat.combineScreenTime(
+            localName = "Pixel 9",
+            localDays = localDays,
+            peerSnapshots = listOf(macSnapshot),
+            todayKey = "2026-12-25",
+            maxApps = 3,
+        )
+
+        assertEquals(16200L, combined.todaySeconds)
+        assertEquals(19800L, combined.averageSeconds)
+        assertEquals(-18, combined.deltaPercent)
+        assertEquals(2, combined.deviceCount)
+        assertEquals(listOf("Pixel 9", "MacBook Pro"), combined.deviceNames)
+        assertEquals(
+            listOf("2026-12-23" to 18000L, "2026-12-24" to 21600L, "2026-12-25" to 16200L),
+            combined.dailySeconds,
+        )
+        // Hourly sums across devices for today.
+        assertEquals(1800L, combined.hourlySeconds[9])
+        assertEquals(7200L, combined.hourlySeconds[10])
+        assertEquals(7200L, combined.hourlySeconds[11])
+        // Top 3 merged apps: Chrome (7800), WhatsApp (3800), VS Code (3600).
+        assertEquals(listOf("Chrome", "WhatsApp", "VS Code"), combined.topApps.map { it.name })
+        assertEquals(listOf(7800L, 3800L, 3600L), combined.topApps.map { it.seconds })
+    }
+
+    @Test fun combineScreenTimeSupportsHourlyFallbackAndPeerOnlyWithoutLocalPermission() {
+        val peerOnly = PeerScreenTimeSnapshot(
+            peerId = "mac-1",
+            peerName = "MacBook Pro",
+            peerPlat = "macos",
+            updatedAt = 2000L,
+            days = listOf(
+                ScreenTimeDay(
+                    day = "2026-12-25",
+                    seconds = 3600L,
+                    hours = List(24) { if (it == 14) 3600L else 0L },
+                    apps = listOf(ScreenTimeApp("com.apple.Safari", "Safari", 3600L)),
+                ),
+            ),
+        )
+        val combined = WidgetFormat.combineScreenTime(
+            localName = "Pixel 9",
+            localDays = emptyList(),
+            peerSnapshots = listOf(peerOnly),
+            todayKey = "2026-12-25",
+            maxApps = 3,
+        )
+        assertEquals(3600L, combined.todaySeconds)
+        assertNull(combined.averageSeconds)
+        assertNull(combined.deltaPercent)
+        assertEquals(1, combined.dailySeconds.size)
+        assertEquals(3600L, combined.hourlySeconds[14])
+        assertEquals(listOf("MacBook Pro"), combined.deviceNames)
+        assertEquals(listOf("Safari"), combined.topApps.map { it.name })
+    }
+
+    @Test fun parseAndSerializePeerScreenTimeRoundTripsCleanly() {
+        val msg = JSONObject(
+            """
+            {
+              "t": "screen_time",
+              "days": [
+                {
+                  "day": "2026-12-24",
+                  "s": 4200
+                },
+                {
+                  "day": "2026-12-25",
+                  "s": 5400,
+                  "hours": [0,0,0,0,0,0,0,0,0,1800,3600,0,0,0,0,0,0,0,0,0,0,0,0,0],
+                  "apps": [
+                    {"id": "com.apple.Safari", "name": "Safari", "s": 3600},
+                    {"id": "com.apple.Notes", "name": "Notes", "s": 1800}
+                  ]
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        val days = WidgetFormat.parseScreenTimeDays(msg)
+        assertEquals(2, days.size)
+        assertEquals(5400L, days[1].seconds)
+        assertEquals(24, days[1].hours?.size)
+        assertEquals(2, days[1].apps.size)
+
+        val snap = PeerScreenTimeSnapshot("mac-1", "MacBook Pro", "macos", 12345L, days)
+        val json = WidgetFormat.serializePeerScreenTime(listOf(snap))
+        val restored = WidgetFormat.deserializePeerScreenTime(json)
+        assertEquals(1, restored.size)
+        assertEquals(snap, restored["mac-1"])
+        assertTrue(WidgetFormat.deserializePeerScreenTime("bad-json").isEmpty())
+    }
+
     @Test fun peerBatterySerializationRoundTripsAndIgnoresMalformedJson() {
         val entries = listOf(
-            BatteryEntry("p1", "MacBook", "macos", 82, true, true, 123456L),
-            BatteryEntry("p2", "ThinkPad", "windows", 41, false, false, 123000L),
+            BatteryEntry("p1", "MacBook", "macos", 82, true, true, 123456L, kind = "laptop"),
+            BatteryEntry("p2", "ThinkPad", "windows", 41, false, false, 123000L, kind = "laptop"),
+            BatteryEntry("acc:p1:bt1", "AirPods Pro", "accessory", 65, false, true, 123456L, kind = "earbuds", hostPeerId = "p1"),
         )
         val json = WidgetFormat.serializePeers(entries)
         val restored = WidgetFormat.deserializePeers(json)
-        assertEquals(2, restored.size)
+        assertEquals(3, restored.size)
         assertEquals(entries[0], restored["p1"])
         assertEquals(entries[1], restored["p2"])
+        assertEquals(entries[2], restored["acc:p1:bt1"])
         assertTrue(WidgetFormat.deserializePeers("not-json").isEmpty())
         assertTrue(WidgetFormat.deserializePeers("""[{"id":"","pct":50},{"id":"bad","pct":150}]""").isEmpty())
     }

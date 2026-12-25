@@ -144,9 +144,11 @@
     <string name="widget_battery_charging">Заряжается</string>
     <string name="widget_battery_no_peers">Сопряжённые устройства появятся здесь после подключения</string>
     <string name="widget_screentime_label">Экранное время AirBridge</string>
-    <string name="widget_screentime_desc">Экранное время за сегодня и главные приложения на этом телефоне</string>
+    <string name="widget_screentime_desc">Общее экранное время и главные приложения на всех ваших устройствах</string>
     <string name="widget_screentime_title">Экранное время</string>
     <string name="widget_screentime_today">Сегодня</string>
+    <string name="widget_screentime_all_devices">Все устройства</string>
+    <string name="widget_screentime_vs_avg">к среднему</string>
     <string name="widget_screentime_no_permission">Разрешите доступ к статистике использования в AirBridge</string>
     <string name="widget_screentime_empty">Сегодня ещё нет активности приложений</string>
     <string name="sync_clipboard">Синхронизация буфера обмена</string>

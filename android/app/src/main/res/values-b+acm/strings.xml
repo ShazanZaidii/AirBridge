@@ -141,9 +141,11 @@
     <string name="widget_battery_charging">جارٍ الشحن</string>
     <string name="widget_battery_no_peers">تظهر الأجهزة المقترنة هنا عند الاتصال</string>
     <string name="widget_screentime_label">وقت الشاشة في AirBridge</string>
-    <string name="widget_screentime_desc">وقت الشاشة اليوم وأكثر التطبيقات استخدامًا على هذا الهاتف</string>
+    <string name="widget_screentime_desc">مدة استخدام الشاشة المجمعة وأكثر التطبيقات استخدامًا عبر أجهزتك</string>
     <string name="widget_screentime_title">وقت الشاشة</string>
     <string name="widget_screentime_today">اليوم</string>
+    <string name="widget_screentime_all_devices">كل الأجهزة</string>
+    <string name="widget_screentime_vs_avg">مقابل المتوسط</string>
     <string name="widget_screentime_no_permission">اسمح بالوصول إلى بيانات الاستخدام في AirBridge</string>
     <string name="widget_screentime_empty">لا يوجد نشاط للتطبيقات اليوم بعد</string>
     <string name="sync_clipboard">مزامنة الحافظة</string>

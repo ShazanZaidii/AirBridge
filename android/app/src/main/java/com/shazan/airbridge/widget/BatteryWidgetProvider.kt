@@ -3,14 +3,17 @@ package com.shazan.airbridge.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Bundle
 import android.util.Log
-import android.view.View
 import android.widget.RemoteViews
 import com.shazan.airbridge.R
+import kotlin.math.roundToInt
 
 /**
- * Home-screen widget showing this phone's battery alongside connected and recently-seen
- * paired AirBridge devices in a monochrome charcoal card.
+ * Home-screen Batteries widget styled 1:1 after the native macOS Batteries widget:
+ * circular progress rings with centered vector device icons, 12-o'clock charging bolt,
+ * and percentage beneath each ring (1 row of 4 slots, expanding to 2 rows for 5–8 devices).
  */
 class BatteryWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -19,9 +22,31 @@ class BatteryWidgetProvider : AppWidgetProvider() {
         val pending = goAsync()
         AirBridgeWidgets.executor.execute {
             try {
-                appWidgetManager.updateAppWidget(appWidgetIds, buildViews(app))
+                for (id in appWidgetIds) {
+                    val opts = try { appWidgetManager.getAppWidgetOptions(id) } catch (_: Throwable) { null }
+                    appWidgetManager.updateAppWidget(id, buildViews(app, opts))
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "onUpdate failed", t)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        val app = context.applicationContext
+        val pending = goAsync()
+        AirBridgeWidgets.executor.execute {
+            try {
+                appWidgetManager.updateAppWidget(appWidgetId, buildViews(app, newOptions))
+            } catch (t: Throwable) {
+                Log.w(TAG, "onAppWidgetOptionsChanged failed", t)
             } finally {
                 pending.finish()
             }
@@ -31,72 +56,57 @@ class BatteryWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val TAG = "AirBridge.BatteryWidget"
         private const val REQ_OPEN = 4001
-        private const val COLOR_ACTIVE = 0xFFF4F4F6.toInt()
-        private const val COLOR_MUTED = 0xFFA1A1A8.toInt()
+        private const val DEFAULT_WIDTH_DP = 320
+        private const val DEFAULT_HEIGHT_DP = 130
 
-        private val ROW_IDS = intArrayOf(
-            R.id.battery_row_1,
-            R.id.battery_row_2,
-            R.id.battery_row_3,
-            R.id.battery_row_4,
-        )
-        private val NAME_IDS = intArrayOf(
-            R.id.battery_name_1,
-            R.id.battery_name_2,
-            R.id.battery_name_3,
-            R.id.battery_name_4,
-        )
-        private val PCT_IDS = intArrayOf(
-            R.id.battery_pct_1,
-            R.id.battery_pct_2,
-            R.id.battery_pct_3,
-            R.id.battery_pct_4,
-        )
-        private val BOLT_IDS = intArrayOf(
-            R.id.battery_bolt_1,
-            R.id.battery_bolt_2,
-            R.id.battery_bolt_3,
-            R.id.battery_bolt_4,
-        )
-        private val BAR_IDS = intArrayOf(
-            R.id.battery_bar_1,
-            R.id.battery_bar_2,
-            R.id.battery_bar_3,
-            R.id.battery_bar_4,
-        )
-
-        internal fun buildViews(ctx: Context): RemoteViews {
+        internal fun buildViews(ctx: Context, options: Bundle? = null): RemoteViews {
             val views = RemoteViews(ctx.packageName, R.layout.widget_battery)
             views.setOnClickPendingIntent(R.id.widget_battery_root, AirBridgeWidgets.openAppIntent(ctx, REQ_OPEN))
 
             val local = PeerBatteryStore.readLocalBattery(ctx)
+            val localAccessories = PeerBatteryStore.readLocalAccessories(ctx)
             val peers = PeerBatteryStore.readPeers(ctx)
-            val rows = WidgetFormat.selectBatteryRows(local, peers, System.currentTimeMillis())
+            val entries = WidgetFormat.selectBatteryRows(
+                local = local,
+                localAccessories = localAccessories,
+                peers = peers,
+                nowMs = System.currentTimeMillis(),
+                maxRows = WidgetFormat.MAX_BATTERY_ROWS,
+            )
+
+            val (wPx, hPx) = resolveSizePx(ctx, options, entries.size > 4)
+            val bitmap = WidgetRenderer.renderBatteryWidget(ctx, entries, wPx, hPx)
+            views.setImageViewBitmap(R.id.widget_battery_image, bitmap)
+
             val chargingWord = ctx.getString(R.string.widget_battery_charging)
-
-            for (i in ROW_IDS.indices) {
-                val entry = rows.getOrNull(i)
-                if (entry == null) {
-                    views.setViewVisibility(ROW_IDS[i], View.GONE)
-                    continue
+            val a11y = if (entries.isEmpty()) {
+                ctx.getString(R.string.widget_battery_desc)
+            } else {
+                entries.joinToString(", ") { e ->
+                    "${e.name} ${WidgetFormat.formatBatteryStatus(e.pct, e.charging, chargingWord)}"
                 }
-                views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
-                val textColor = if (entry.isLocal || entry.connected) COLOR_ACTIVE else COLOR_MUTED
-                views.setTextViewText(NAME_IDS[i], entry.name)
-                views.setTextColor(NAME_IDS[i], textColor)
-                views.setTextViewText(PCT_IDS[i], WidgetFormat.formatPercent(entry.pct))
-                views.setTextColor(PCT_IDS[i], textColor)
-                views.setContentDescription(
-                    PCT_IDS[i],
-                    WidgetFormat.formatBatteryStatus(entry.pct, entry.charging, chargingWord),
-                )
-                views.setViewVisibility(BOLT_IDS[i], if (entry.charging) View.VISIBLE else View.GONE)
-                views.setProgressBar(BAR_IDS[i], 100, entry.pct, false)
             }
-
-            val hasPeerRows = rows.any { !it.isLocal }
-            views.setViewVisibility(R.id.battery_empty_hint, if (hasPeerRows) View.GONE else View.VISIBLE)
+            views.setContentDescription(R.id.widget_battery_image, a11y)
             return views
+        }
+
+        private fun resolveSizePx(ctx: Context, options: Bundle?, twoRows: Boolean): Pair<Int, Int> {
+            val density = ctx.resources.displayMetrics.density
+            val isLand = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val defaultH = if (twoRows) 190 else DEFAULT_HEIGHT_DP
+            val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
+            val maxW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) ?: 0
+            val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
+            val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
+
+            val wDp = (if (isLand) maxW.takeIf { it > 0 } ?: minW else minW.takeIf { it > 0 } ?: maxW)
+                .takeIf { it > 0 } ?: DEFAULT_WIDTH_DP
+            val hDp = (if (isLand) minH.takeIf { it > 0 } ?: maxH else maxH.takeIf { it > 0 } ?: minH)
+                .takeIf { it > 0 } ?: defaultH
+
+            val wPx = (wDp * density).roundToInt().coerceAtLeast(180)
+            val hPx = (hDp * density).roundToInt().coerceAtLeast(90)
+            return wPx to hPx
         }
     }
 }

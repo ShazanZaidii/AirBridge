@@ -80,8 +80,11 @@ object Protocol {
             listOf(com.shazan.airbridge.phone.calls.CallAudioInfo.CAP) +
             // §14: receive battery levels from paired devices for the home-screen widget.
             listOf(com.shazan.airbridge.phone.DeviceBattery.CAP_SINK) +
-            // §15: answers `screen_time_request` with a fresh report.
-            listOf(com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SOURCE) +
+            // §15: receive peer screen time for the home-screen widget and answer `screen_time_request`.
+            listOf(
+                com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SINK,
+                com.shazan.airbridge.phone.screentime.ScreenTimeReporter.CAP_SOURCE,
+            ) +
             // §16: a computer that checked its owner's fingerprint may open the lock. Only the sideloaded build
             // advertises this; the Play build's PhoneUnlock reports no caps, so the feature is invisible there.
             com.shazan.airbridge.phone.unlock.PhoneUnlock.caps
