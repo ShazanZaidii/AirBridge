@@ -22,10 +22,13 @@ object IdleLogic {
 
     fun decide(
         enabled: Boolean, connected: Boolean, paused: Boolean, idleOff: Boolean, hasEntries: Boolean, noDeviceForMs: Long,
-        idleMs: Long = PaymentPause.IDLE_MS,
+        idleMs: Long = PaymentPause.IDLE_MS, idleAllowed: Boolean = true,
     ): Plan = when {
         !enabled -> Plan.Disabled
         connected -> Plan.Active
+        // The user chose to keep remote control on without a computer: put back what the minute took out, and stay.
+        idleOff && !idleAllowed -> Plan.Active
+        !idleAllowed -> Plan.Sleep
         idleOff -> if (hasEntries) Plan.AdoptManual else Plan.Sleep
         // A payment app is in front: its end (resume) decides, it keeps them off if there is still no device.
         paused -> Plan.Sleep

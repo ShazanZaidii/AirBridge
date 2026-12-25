@@ -527,4 +527,19 @@
     <string name="pp_dev_off_sub">কিছু ব্যাংক ডেভেলপার অপশন বা USB ডিবাগিং চালু থাকলে খোলে না। এমন অ্যাপ সামনে থাকলে AirBridge এগুলো বন্ধ করে, আর সরে গেলে আবার চালু করে। এর মধ্যে ওয়্যারলেস ডিবাগিং ও Pro মিররিং থেমে থাকে। ওপরের একবারের সেটআপ লাগে।</string>
     <string name="quit_confirm_title">AirBridge বন্ধ করবেন?</string>
     <string name="quit_confirm_body">আবার AirBridge না খোলা পর্যন্ত আপনার কম্পিউটার এই ফোনে পৌঁছাতে পারবে না, আর রিমোট কন্ট্রোল ও ক্লিপবোর্ডও থেমে যাবে।</string>
+    <string name="idle_title">কোনো কম্পিউটার যুক্ত না থাকলে</string>
+    <string name="idle_short">কম্পিউটার ছাড়া এক মিনিট পর রিমোট কন্ট্রোল বিশ্রাম নেয়, আর কম্পিউটার যুক্ত হলেই ফিরে আসে।</string>
+    <string name="idle_why">কোনো অ্যাক্সেসিবিলিটি পরিষেবা চালু থাকলে ব্যাংকিং ও পেমেন্ট অ্যাপ কাজ করে না। এক মিনিট আপনার কোনো কম্পিউটার যুক্ত না থাকলে AirBridge রিমোট কন্ট্রোল বন্ধ করে, যাতে ওই অ্যাপগুলো এটি কখনও না দেখে, আর কম্পিউটার যুক্ত হলেই নিজেই আবার চালু করে। তখন Android-এর অ্যাক্সেসিবিলিটি সেটিংসে এটি বন্ধ দেখায়: এটা AirBridge-এর বিশ্রাম, কিছু খারাপ হয়নি।</string>
+    <string name="idle_if_off_label">বন্ধ করলে</string>
+    <string name="idle_off_what">তখন রিমোট কন্ট্রোল সবসময় চালু থাকবে। যে ব্যাংকিং অ্যাপ খোলার সঙ্গে সঙ্গে দেখে, সেটি AirBridge থামার আগে একবার না করতে পারে; আবার খুললে চলবে। পেমেন্ট অ্যাপের জন্য থামা আগের মতোই কাজ করে।</string>
+    <string name="idle_keep">রাখুন</string>
+    <string name="idle_turn_off">বন্ধ করুন</string>
+    <string name="idle_confirm_title">রিমোট কন্ট্রোল সবসময় চালু রাখবেন?</string>
+    <string name="idle_confirm_back">সেটিংসে পেমেন্ট অ্যাপের নিচে বিশ্রাম আবার চালু করতে পারেন।</string>
+    <string name="idle_understand">বুঝেছি</string>
+    <string name="idle_switch">কোনো কম্পিউটার যুক্ত না থাকলে রিমোট কন্ট্রোলকে বিশ্রাম দিন</string>
+    <string name="idle_switch_sub">কম্পিউটার ছাড়া এক মিনিট পর বন্ধ, কম্পিউটার যুক্ত হলে নিজেই চালু। ব্যাংকিং অ্যাপ এটি দেখে না।</string>
+    <string name="nudge_title">AirBridge-এর সেটআপ শেষ করুন</string>
+    <string name="nudge_body">%2$d-এর মধ্যে %1$dটি ধাপ হয়েছে। বাকিগুলো নোটিফিকেশন, পেমেন্ট ও রিমোট কন্ট্রোল ঠিকমতো চালায়।</string>
+    <string name="not_now">এখন না</string>
 </resources>

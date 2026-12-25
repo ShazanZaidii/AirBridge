@@ -527,4 +527,19 @@
     <string name="pp_dev_off_sub">Manche Banken öffnen nicht, solange Entwickleroptionen oder USB-Debugging an sind. AirBridge schaltet sie aus, solange so eine App im Vordergrund ist, und danach wieder ein. Kabelloses Debugging und Pro-Spiegelung stoppen so lange. Braucht die einmalige Einrichtung oben.</string>
     <string name="quit_confirm_title">AirBridge beenden?</string>
     <string name="quit_confirm_body">Deine Computer erreichen dieses Smartphone erst wieder, wenn du AirBridge öffnest, und Fernsteuerung und Zwischenablage stoppen auch.</string>
+    <string name="idle_title">Wenn kein Computer verbunden ist</string>
+    <string name="idle_short">Die Fernsteuerung ruht nach einer Minute ohne Computer und kommt zurück, sobald einer sich verbindet.</string>
+    <string name="idle_why">Banking- und Bezahl-Apps verweigern den Dienst, solange irgendein Bedienungshilfe-Dienst an ist. Ist eine Minute lang keiner deiner Computer verbunden, schaltet AirBridge die Fernsteuerung aus, damit diese Apps sie nie sehen, und schaltet sie von selbst wieder ein, sobald sich ein Computer verbindet. In den Android-Bedienungshilfen steht sie dann auf aus: Das ist AirBridge in Ruhe, nichts Kaputtes.</string>
+    <string name="idle_if_off_label">Wenn du es ausschaltest</string>
+    <string name="idle_off_what">Die Fernsteuerung bleibt dann immer an. Eine Banking-App, die direkt beim Öffnen prüft, verweigert vielleicht einmal, bevor AirBridge für sie pausiert hat; beim nächsten Öffnen klappt es. Das Pausieren für Bezahl-Apps funktioniert weiter wie bisher.</string>
+    <string name="idle_keep">Beibehalten</string>
+    <string name="idle_turn_off">Ausschalten</string>
+    <string name="idle_confirm_title">Fernsteuerung immer an lassen?</string>
+    <string name="idle_confirm_back">Du kannst das Ruhen in den Einstellungen unter Bezahl-Apps wieder einschalten.</string>
+    <string name="idle_understand">Verstanden</string>
+    <string name="idle_switch">Fernsteuerung ruhen lassen, wenn kein Computer verbunden ist</string>
+    <string name="idle_switch_sub">Nach einer Minute ohne Computer aus, von selbst wieder an, sobald einer sich verbindet. So sehen Banking-Apps sie nicht.</string>
+    <string name="nudge_title">AirBridge fertig einrichten</string>
+    <string name="nudge_body">%1$d von %2$d Schritten erledigt. Der Rest sorgt dafür, dass Mitteilungen, Zahlungen und Fernsteuerung funktionieren.</string>
+    <string name="not_now">Nicht jetzt</string>
 </resources>

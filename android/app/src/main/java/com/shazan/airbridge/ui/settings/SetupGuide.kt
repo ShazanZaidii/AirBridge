@@ -166,11 +166,17 @@ internal object PermissionPlan {
     /** The computer step only serves pausing for UPI apps, which a TV doesn't have. */
     val hasAuto: Boolean get() = !tv
 
+    /** Resting remote control without a computer: explained once, kept or turned off. A TV has no payment apps. */
+    val hasIdle: Boolean get() = !tv
+    fun idleDone(ctx: Context): Boolean = PaymentPause.idleSeen(ctx)
+
     /** (ready, total): the quick pop-up permissions count as one step, each settings page as one, and the computer step as one. */
     fun progress(ctx: Context): Pair<Int, Int> {
         val auto = if (hasAuto) 1 else 0
-        val ready = (if (runtimeMissing(ctx).isEmpty()) 1 else 0) + pages.count { it.granted(ctx) } + (if (hasAuto && autoGranted(ctx)) 1 else 0)
-        return ready to (1 + auto + pages.size)
+        val idle = if (hasIdle) 1 else 0
+        val ready = (if (runtimeMissing(ctx).isEmpty()) 1 else 0) + pages.count { it.granted(ctx) } + (if (hasAuto && autoGranted(ctx)) 1 else 0) +
+            (if (hasIdle && idleDone(ctx)) 1 else 0)
+        return ready to (1 + auto + idle + pages.size)
     }
 }
 
@@ -221,6 +227,8 @@ private sealed interface SetupStep {
     data object Quick : SetupStep
     /** Needs a computer: opens its own guide instead of an Android page. */
     data object Auto : SetupStep
+    /** Remote control resting without a computer: kept, or turned off after "I understand". */
+    data object Idle : SetupStep
     class Settings(val page: PermissionPlan.Page) : SetupStep
 }
 
@@ -250,7 +258,10 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
         var i = index + 1
         while (i < steps.size) {
             val s = steps[i]
-            val already = when (s) { is SetupStep.Quick -> PermissionPlan.runtimeMissing(ctx).isEmpty(); is SetupStep.Settings -> s.page.granted(ctx); is SetupStep.Auto -> PermissionPlan.autoGranted(ctx) }
+            val already = when (s) {
+                is SetupStep.Quick -> PermissionPlan.runtimeMissing(ctx).isEmpty(); is SetupStep.Settings -> s.page.granted(ctx)
+                is SetupStep.Auto -> PermissionPlan.autoGranted(ctx); is SetupStep.Idle -> PermissionPlan.idleDone(ctx)
+            }
             if (already) i++ else break
         }
         if (i >= steps.size) finish() else index = i
@@ -267,7 +278,9 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
     val autoOk = rememberPolledCheck { PermissionPlan.autoGranted(ctx) }
     LaunchedEffect(step, autoOk) { if (step is SetupStep.Auto && autoOk) advance() }
 
-    val (ready, total) = remember(tick, index, autoOk) { PermissionPlan.progress(ctx) }
+    var confirmIdleOff by remember { mutableStateOf(false) }
+    if (confirmIdleOff) IdleOffConfirm(onDismiss = { confirmIdleOff = false }) { confirmIdleOff = false; advance() }
+    val (ready, total) = remember(tick, index, autoOk, confirmIdleOff) { PermissionPlan.progress(ctx) }
     val allDone = ready == total
 
     fun start() {
@@ -275,6 +288,7 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
             if (PermissionPlan.runtimeMissing(ctx).isNotEmpty()) add(SetupStep.Quick)
             PermissionPlan.pagesMissing(ctx).forEach { add(SetupStep.Settings(it)) }
             if (PermissionPlan.hasAuto && !PermissionPlan.autoGranted(ctx)) add(SetupStep.Auto)
+            if (PermissionPlan.hasIdle && !PermissionPlan.idleDone(ctx)) add(SetupStep.Idle)
         }
         if (list.isEmpty()) return
         steps = list; index = 0
@@ -287,6 +301,7 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
                 if (pop.isEmpty()) advance() else popups.launch(pop.toTypedArray())
             }
             is SetupStep.Auto -> onOpenGuide()
+            is SetupStep.Idle -> { PaymentPause.markIdleSeen(ctx); advance() }
             is SetupStep.Settings -> if (s.page.fix?.invoke(ctx) == true) advance() else try {
                 pageLauncher.launch(s.page.intent(ctx))
                 // A short reminder over Android's page, except for Accessibility: Android scrolls our row to the bottom edge
@@ -305,8 +320,12 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
                     if (allDone) PrimaryButton(stringResource(R.string.done), onClick = onBack)
                     else PrimaryButton(stringResource(if (ready > 0) R.string.setup_continue else R.string.setup_start), onClick = { start() })
                 } else {
-                    PrimaryButton(stringResource(when (step) { is SetupStep.Quick -> R.string.setup_continue; is SetupStep.Auto -> R.string.auto_show_how; else -> R.string.setup_open }), onClick = { act(step) })
-                    TextButton(onClick = { advance() }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.setup_skip)) }
+                    PrimaryButton(stringResource(when (step) {
+                        is SetupStep.Quick -> R.string.setup_continue; is SetupStep.Auto -> R.string.auto_show_how
+                        is SetupStep.Idle -> R.string.idle_keep; else -> R.string.setup_open
+                    }), onClick = { act(step) })
+                    if (step is SetupStep.Idle) TextButton(onClick = { confirmIdleOff = true }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.idle_turn_off)) }
+                    else TextButton(onClick = { advance() }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.setup_skip)) }
                 }
             }
         },
@@ -342,6 +361,12 @@ private fun Overview(tick: Int, autoOk: Boolean, onPick: (SetupStep) -> Unit) {
                 RowDivider()
                 ChecklistRow(PermissionPlan.pages.size + 2, stringResource(R.string.setup_auto_title), stringResource(R.string.setup_auto_short), autoOk,
                     onClick = if (autoOk) null else ({ onPick(SetupStep.Auto) }))
+            }
+            if (PermissionPlan.hasIdle) {
+                RowDivider()
+                val idleOk = remember(tick) { PermissionPlan.idleDone(ctx) }
+                ChecklistRow(PermissionPlan.pages.size + 3, stringResource(R.string.idle_title), stringResource(R.string.idle_short), idleOk,
+                    onClick = if (idleOk) null else ({ onPick(SetupStep.Idle) }))
             }
         }
         Spacer(Modifier.height(Dimens.lg))
@@ -401,6 +426,13 @@ private fun StepContent(step: SetupStep, index: Int, count: Int) {
                 CableArt()
                 Spacer(Modifier.height(Dimens.lg))
                 Labeled(stringResource(R.string.setup_what_to_do), stringResource(R.string.setup_auto_how))
+            }
+            is SetupStep.Idle -> {
+                Text(stringResource(R.string.idle_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(Dimens.lg))
+                Labeled(stringResource(R.string.setup_label_for), stringResource(R.string.idle_why))
+                Spacer(Modifier.height(Dimens.md))
+                Labeled(stringResource(R.string.idle_if_off_label), stringResource(R.string.idle_off_what))
             }
             is SetupStep.Settings -> {
                 val page = step.page
@@ -475,4 +507,17 @@ private fun StepBars(index: Int, count: Int) {
             )
         }
     }
+}
+
+/** Turning resting off asks first, with why it is there; only "I understand" turns it off. Shared with Settings. */
+@Composable
+internal fun IdleOffConfirm(onDismiss: () -> Unit, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.idle_confirm_title)) },
+        text = { Text(stringResource(R.string.idle_off_what) + "\n\n" + stringResource(R.string.idle_confirm_back)) },
+        confirmButton = { TextButton(onClick = { PaymentPause.setIdleAllowed(ctx, false); onDone() }) { Text(stringResource(R.string.idle_understand)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

@@ -527,4 +527,19 @@
     <string name="pp_dev_off_sub">कुछ बैंक डेवलपर विकल्प या USB डीबगिंग चालू होने पर नहीं खुलते। ऐसा ऐप सामने होने पर AirBridge इन्हें बंद करता है और हटने पर फिर चालू करता है। इस दौरान वायरलेस डीबगिंग और Pro मिररिंग रुकी रहती है। ऊपर वाला एक बार का सेटअप ज़रूरी है।</string>
     <string name="quit_confirm_title">AirBridge बंद करें?</string>
     <string name="quit_confirm_body">जब तक आप AirBridge फिर से नहीं खोलते, आपके कंप्यूटर इस फ़ोन तक नहीं पहुँच पाएँगे, और रिमोट कंट्रोल व क्लिपबोर्ड भी रुक जाएँगे।</string>
+    <string name="idle_title">जब कोई कंप्यूटर कनेक्ट न हो</string>
+    <string name="idle_short">बिना कंप्यूटर के एक मिनट बाद रिमोट कंट्रोल आराम करता है, और कंप्यूटर जुड़ते ही लौट आता है।</string>
+    <string name="idle_why">बैंकिंग और पेमेंट ऐप तब काम नहीं करते जब कोई भी ऐक्सेसिबिलिटी सेवा चालू हो। जब एक मिनट तक आपका कोई कंप्यूटर कनेक्ट न हो, AirBridge रिमोट कंट्रोल बंद कर देता है ताकि वे ऐप उसे कभी न देखें, और कंप्यूटर जुड़ते ही खुद फिर चालू कर देता है। तब Android की ऐक्सेसिबिलिटी सेटिंग्स में यह बंद दिखता है: यह AirBridge का आराम है, कुछ खराब नहीं।</string>
+    <string name="idle_if_off_label">अगर आप इसे बंद करें</string>
+    <string name="idle_off_what">तब रिमोट कंट्रोल हमेशा चालू रहेगा। जो बैंकिंग ऐप खुलते ही जाँच करता है, वह AirBridge के रुकने से पहले एक बार मना कर सकता है; दोबारा खोलने पर चलेगा। पेमेंट ऐप के लिए रुकना पहले की तरह काम करता है।</string>
+    <string name="idle_keep">रहने दें</string>
+    <string name="idle_turn_off">बंद करें</string>
+    <string name="idle_confirm_title">रिमोट कंट्रोल हमेशा चालू रखें?</string>
+    <string name="idle_confirm_back">आप आराम को सेटिंग्स में पेमेंट ऐप के नीचे फिर चालू कर सकते हैं।</string>
+    <string name="idle_understand">मैं समझता/समझती हूँ</string>
+    <string name="idle_switch">कोई कंप्यूटर कनेक्ट न हो तो रिमोट कंट्रोल को आराम दें</string>
+    <string name="idle_switch_sub">बिना कंप्यूटर के एक मिनट बाद बंद, कंप्यूटर जुड़ते ही खुद चालू। बैंकिंग ऐप इसे नहीं देखते।</string>
+    <string name="nudge_title">AirBridge का सेटअप पूरा करें</string>
+    <string name="nudge_body">%2$d में से %1$d चरण पूरे। बाकी से नोटिफ़िकेशन, पेमेंट और रिमोट कंट्रोल सब ठीक चलते हैं।</string>
+    <string name="not_now">अभी नहीं</string>
 </resources>

@@ -7,8 +7,8 @@ import org.junit.Test
 class IdleLogicTest {
     private fun d(
         enabled: Boolean = true, connected: Boolean = false, paused: Boolean = false, idleOff: Boolean = false,
-        hasEntries: Boolean = true, noDeviceForMs: Long = 0,
-    ) = IdleLogic.decide(enabled, connected, paused, idleOff, hasEntries, noDeviceForMs, idleMs = 60_000)
+        hasEntries: Boolean = true, noDeviceForMs: Long = 0, idleAllowed: Boolean = true,
+    ) = IdleLogic.decide(enabled, connected, paused, idleOff, hasEntries, noDeviceForMs, idleMs = 60_000, idleAllowed = idleAllowed)
 
     @Test fun aConnectedDeviceKeepsTheWatcherActive() {
         assertEquals(Plan.Active, d(connected = true))
@@ -42,5 +42,10 @@ class IdleLogicTest {
     @Test fun theSwitchBeingOffRestoresWhateverWasTakenOut() {
         assertEquals(Plan.Disabled, d(enabled = false))
         assertEquals(Plan.Disabled, d(enabled = false, connected = true, idleOff = true))
+    }
+
+    @Test fun turnedOffByTheUserItNeverRestsAndComesBackOn() {
+        assertEquals(Plan.Sleep, d(noDeviceForMs = 120_000, idleAllowed = false))
+        assertEquals(Plan.Active, d(idleOff = true, idleAllowed = false)) // what the minute took out goes back
     }
 }

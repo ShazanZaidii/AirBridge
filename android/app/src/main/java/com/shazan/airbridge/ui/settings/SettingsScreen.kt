@@ -140,6 +140,16 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = com.shazan.airbridge.ui.theme.LocalBarRoom.current)) {
             Spacer(Modifier.height(Dimens.sm))
             SetupEntryCard(onOpenSetup)
+            // Setup unfinished: say what is left each time Settings opens, as a game does; "Not now" until the next time.
+            var nudged by remember { mutableStateOf(false) }
+            val (setupReady, setupTotal) = remember(resumeTick) { PermissionPlan.progress(ctx) }
+            if (!nudged && setupReady < setupTotal) androidx.compose.material3.AlertDialog(
+                onDismissRequest = { nudged = true },
+                title = { Text(stringResource(R.string.nudge_title)) },
+                text = { Text(stringResource(R.string.nudge_body, setupReady, setupTotal)) },
+                confirmButton = { TextButton(onClick = { nudged = true; onOpenSetup() }) { Text(stringResource(R.string.setup_continue)) } },
+                dismissButton = { TextButton(onClick = { nudged = true }) { Text(stringResource(R.string.not_now)) } },
+            )
 
             SectionHeader(stringResource(R.string.this_phone))
             AbCard {
@@ -271,6 +281,13 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                     subtitle = if (addedNames.isEmpty()) stringResource(R.string.pp_more_apps_none) else addedNames.joinToString(", "),
                     onClick = { picking = true }, trailing = { TextButton(onClick = { picking = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.pp_choose)) } })
                 if (picking) com.shazan.airbridge.ui.settings.BankingAppsDialog { picking = false; added = com.shazan.airbridge.payment.PaymentApps.added(ctx) }
+                RowDivider()
+                var idleOn by remember { mutableStateOf(com.shazan.airbridge.payment.PaymentPause.idleAllowed(ctx)) }
+                var askIdleOff by remember { mutableStateOf(false) }
+                SwitchRow(stringResource(R.string.idle_switch), stringResource(R.string.idle_switch_sub), idleOn, { on ->
+                    if (on) { idleOn = true; com.shazan.airbridge.payment.PaymentPause.setIdleAllowed(ctx, true) } else askIdleOff = true
+                })
+                if (askIdleOff) IdleOffConfirm(onDismiss = { askIdleOff = false }) { askIdleOff = false; idleOn = false }
                 RowDivider()
                 var devOff by remember { mutableStateOf(com.shazan.airbridge.payment.DevOptions.isOn(ctx)) }
                 SwitchRow(stringResource(R.string.pp_dev_off), stringResource(R.string.pp_dev_off_sub), devOff && secureOk, {

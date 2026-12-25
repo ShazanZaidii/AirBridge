@@ -125,6 +125,22 @@ object PaymentPause {
         wake.trySend(Unit)
     }
 
+    private const val PREF_IDLE = "IDLE_OFF_ENABLED"
+    private const val PREF_IDLE_SEEN = "IDLE_OFF_SEEN"
+
+    /** Remote control rests (off) after a minute with no computer connected. On unless the user said otherwise. */
+    fun idleAllowed(ctx: Context): Boolean = prefs(ctx).getBoolean(PREF_IDLE, true)
+
+    fun setIdleAllowed(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(PREF_IDLE, on).putBoolean(PREF_IDLE_SEEN, true).apply()
+        ensureRunning(ctx)
+        wake.trySend(Unit)
+    }
+
+    /** The setup guide explained it once (keep or turn off): that step is done. */
+    fun idleSeen(ctx: Context): Boolean = prefs(ctx).getBoolean(PREF_IDLE_SEEN, false)
+    fun markIdleSeen(ctx: Context) { prefs(ctx).edit().putBoolean(PREF_IDLE_SEEN, true).apply() }
+
     fun hasUsageAccess(ctx: Context): Boolean = try {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
         @Suppress("DEPRECATION")
@@ -185,6 +201,7 @@ object PaymentPause {
                 val plan = IdleLogic.decide(
                     enabled = isEnabled(ctx), connected = connected(), paused = st.paused, idleOff = st.idleOff,
                     hasEntries = ourEntries(ctx).isNotEmpty(), noDeviceForMs = if (noDeviceSince == 0L) 0L else now - noDeviceSince,
+                    idleAllowed = idleAllowed(ctx),
                 )
                 when (plan) {
                     IdleLogic.Plan.Disabled -> { noDeviceSince = 0; stopPoll(); if (st.ownOff) restoreEntries(ctx); wake.receive() }

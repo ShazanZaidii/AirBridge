@@ -106,4 +106,19 @@
     <string name="pp_dev_off_sub">Some banks won’t open while developer options or USB debugging are on. AirBridge switches them off while such an app is in front and back on when you leave it. Wireless debugging and Pro mirroring stop meanwhile. Needs the one-time setup above.</string>
     <string name="quit_confirm_title">Quit AirBridge?</string>
     <string name="quit_confirm_body">Your computers can’t reach this phone until you open AirBridge again, and remote control and the clipboard stop too.</string>
+    <string name="idle_title">When no computer is connected</string>
+    <string name="idle_short">Remote control rests after a minute without a computer, and comes back when one connects.</string>
+    <string name="idle_why">Banking and payment apps refuse to work while any accessibility service is on. When none of your computers has been connected for a minute, AirBridge switches remote control off, so those apps never see it, and switches it back on by itself the moment a computer connects. Android’s accessibility settings then show it as off: that is AirBridge resting, not something broken.</string>
+    <string name="idle_if_off_label">If you turn it off</string>
+    <string name="idle_off_what">Remote control then stays on all the time. A banking app that checks the moment it opens may refuse once, before AirBridge has paused for it; opening it again works. Pausing for payment apps still works as before.</string>
+    <string name="idle_keep">Keep it</string>
+    <string name="idle_turn_off">Turn it off</string>
+    <string name="idle_confirm_title">Keep remote control on all the time?</string>
+    <string name="idle_confirm_back">You can turn resting back on in Settings, under Payment apps.</string>
+    <string name="idle_understand">I understand</string>
+    <string name="idle_switch">Rest remote control when no computer is connected</string>
+    <string name="idle_switch_sub">Off after a minute without a computer, back on by itself when one connects. Keeps banking apps from seeing it.</string>
+    <string name="nudge_title">Finish setting up AirBridge</string>
+    <string name="nudge_body">%1$d of %2$d steps done. The rest makes sure notifications, payments and remote control all work.</string>
+    <string name="not_now">Not now</string>
 </resources>

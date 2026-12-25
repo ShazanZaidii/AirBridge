@@ -101,4 +101,19 @@
     <string name="pp_dev_off_sub">بعض البنوك لا تفتح ما دامت خيارات المطوّرين أو تصحيح USB مفعّلة. يوقفها AirBridge ما دام تطبيق كهذا في المقدمة ويعيدها عند مغادرته. يتوقف التصحيح اللاسلكي وعرض Pro خلال ذلك. يتطلب الإعداد لمرة واحدة أعلاه.</string>
     <string name="quit_confirm_title">إنهاء AirBridge؟</string>
     <string name="quit_confirm_body">لن تصل أجهزة الكمبيوتر إلى هذا الهاتف حتى تفتح AirBridge مرة أخرى، ويتوقف التحكم عن بُعد والحافظة أيضًا.</string>
+    <string name="idle_title">عندما لا يكون أي كمبيوتر متصلًا</string>
+    <string name="idle_short">يستريح التحكم عن بُعد بعد دقيقة بلا كمبيوتر، ويعود عند اتصال كمبيوتر.</string>
+    <string name="idle_why">ترفض تطبيقات البنوك والدفع العمل ما دامت أي خدمة إمكانية وصول مفعّلة. عندما لا يتصل أي من أجهزة الكمبيوتر لديك لمدة دقيقة، يوقف AirBridge التحكم عن بُعد حتى لا تراه تلك التطبيقات أبدًا، ويعيد تشغيله بنفسه لحظة اتصال كمبيوتر. تظهر عندها إعدادات إمكانية الوصول في Android أنه متوقف: هذا AirBridge يستريح، وليس عطلًا.</string>
+    <string name="idle_if_off_label">إذا أوقفته</string>
+    <string name="idle_off_what">سيبقى التحكم عن بُعد مفعّلًا دائمًا. قد يرفض تطبيق بنكي يفحص لحظة فتحه مرة واحدة قبل أن يتوقف AirBridge مؤقتًا؛ وفتحه مجددًا يعمل. يستمر الإيقاف المؤقت لتطبيقات الدفع كما كان.</string>
+    <string name="idle_keep">إبقاؤه</string>
+    <string name="idle_turn_off">إيقافه</string>
+    <string name="idle_confirm_title">إبقاء التحكم عن بُعد مفعّلًا دائمًا؟</string>
+    <string name="idle_confirm_back">يمكنك إعادة تشغيل الاستراحة في الإعدادات ضمن تطبيقات الدفع.</string>
+    <string name="idle_understand">فهمت</string>
+    <string name="idle_switch">إراحة التحكم عن بُعد عند عدم اتصال أي كمبيوتر</string>
+    <string name="idle_switch_sub">يتوقف بعد دقيقة بلا كمبيوتر، ويعود بنفسه عند الاتصال. لا تراه تطبيقات البنوك.</string>
+    <string name="nudge_title">أكمل إعداد AirBridge</string>
+    <string name="nudge_body">اكتملت %1$d من %2$d خطوات. البقية تضمن عمل الإشعارات والمدفوعات والتحكم عن بُعد.</string>
+    <string name="not_now">ليس الآن</string>
 </resources>

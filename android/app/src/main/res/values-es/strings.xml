@@ -537,4 +537,19 @@
     <string name="pp_dev_off_sub">Algunos bancos no abren con las opciones de desarrollador o la depuración USB activadas. AirBridge las desactiva mientras una de esas apps está al frente y las vuelve a activar al salir. La depuración inalámbrica y la duplicación Pro se detienen mientras tanto. Requiere la configuración única de arriba.</string>
     <string name="quit_confirm_title">¿Salir de AirBridge?</string>
     <string name="quit_confirm_body">Tus computadoras no podrán llegar a este teléfono hasta que vuelvas a abrir AirBridge, y el control remoto y el portapapeles también se detienen.</string>
+    <string name="idle_title">Cuando no hay ninguna computadora conectada</string>
+    <string name="idle_short">El control remoto descansa tras un minuto sin computadora y vuelve cuando se conecta una.</string>
+    <string name="idle_why">Las apps de banco y de pagos no funcionan mientras haya un servicio de accesibilidad activo. Si ninguna de tus computadoras lleva un minuto conectada, AirBridge apaga el control remoto para que esas apps nunca lo vean, y lo vuelve a encender solo en cuanto se conecta una computadora. En la configuración de accesibilidad de Android aparece entonces apagado: es AirBridge descansando, no algo roto.</string>
+    <string name="idle_if_off_label">Si lo desactivas</string>
+    <string name="idle_off_what">El control remoto queda encendido siempre. Una app de banco que revise justo al abrirse puede negarse una vez, antes de que AirBridge se haya pausado; al abrirla de nuevo funciona. La pausa para apps de pago sigue funcionando igual.</string>
+    <string name="idle_keep">Mantenerlo</string>
+    <string name="idle_turn_off">Desactivarlo</string>
+    <string name="idle_confirm_title">¿Dejar el control remoto siempre encendido?</string>
+    <string name="idle_confirm_back">Puedes volver a activar el descanso en Configuración, en Apps de pago.</string>
+    <string name="idle_understand">Entiendo</string>
+    <string name="idle_switch">Dejar descansar el control remoto sin computadora conectada</string>
+    <string name="idle_switch_sub">Se apaga tras un minuto sin computadora y se enciende solo cuando se conecta una. Así las apps de banco no lo ven.</string>
+    <string name="nudge_title">Termina de configurar AirBridge</string>
+    <string name="nudge_body">%1$d de %2$d pasos listos. El resto asegura que las notificaciones, los pagos y el control remoto funcionen.</string>
+    <string name="not_now">Ahora no</string>
 </resources>

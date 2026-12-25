@@ -537,4 +537,19 @@
     <string name="pp_dev_off_sub">Certaines banques refusent de s’ouvrir si les options pour les développeurs ou le débogage USB sont actifs. AirBridge les désactive tant qu’une telle appli est au premier plan et les réactive ensuite. Le débogage sans fil et la recopie Pro s’arrêtent pendant ce temps. Nécessite la configuration unique ci-dessus.</string>
     <string name="quit_confirm_title">Quitter AirBridge ?</string>
     <string name="quit_confirm_body">Vos ordinateurs ne joindront plus ce téléphone tant que vous n’aurez pas rouvert AirBridge, et le contrôle à distance et le presse-papiers s’arrêtent aussi.</string>
+    <string name="idle_title">Quand aucun ordinateur n’est connecté</string>
+    <string name="idle_short">Le contrôle à distance se met en veille après une minute sans ordinateur et revient dès qu’un ordinateur se connecte.</string>
+    <string name="idle_why">Les applis bancaires et de paiement refusent de fonctionner tant qu’un service d’accessibilité est actif. Si aucun de vos ordinateurs n’est connecté depuis une minute, AirBridge désactive le contrôle à distance pour que ces applis ne le voient jamais, et le réactive tout seul dès qu’un ordinateur se connecte. Les réglages d’accessibilité d’Android l’affichent alors désactivé : c’est AirBridge en veille, rien n’est cassé.</string>
+    <string name="idle_if_off_label">Si vous le désactivez</string>
+    <string name="idle_off_what">Le contrôle à distance reste alors toujours actif. Une appli bancaire qui vérifie dès son ouverture peut refuser une fois, avant qu’AirBridge ne se soit mis en pause ; en la rouvrant, ça marche. La pause pour les applis de paiement fonctionne comme avant.</string>
+    <string name="idle_keep">Le garder</string>
+    <string name="idle_turn_off">Le désactiver</string>
+    <string name="idle_confirm_title">Garder le contrôle à distance toujours actif ?</string>
+    <string name="idle_confirm_back">Vous pouvez réactiver la veille dans les Réglages, sous Applis de paiement.</string>
+    <string name="idle_understand">J’ai compris</string>
+    <string name="idle_switch">Mettre le contrôle à distance en veille sans ordinateur connecté</string>
+    <string name="idle_switch_sub">Désactivé après une minute sans ordinateur, réactivé tout seul dès qu’un ordinateur se connecte. Les applis bancaires ne le voient pas.</string>
+    <string name="nudge_title">Terminez la configuration d’AirBridge</string>
+    <string name="nudge_body">%1$d étapes sur %2$d faites. Le reste garantit que les notifications, les paiements et le contrôle à distance fonctionnent.</string>
+    <string name="not_now">Pas maintenant</string>
 </resources>

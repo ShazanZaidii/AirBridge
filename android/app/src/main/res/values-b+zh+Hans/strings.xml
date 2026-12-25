@@ -101,4 +101,19 @@
     <string name="pp_dev_off_sub">有些银行应用在开发者选项或 USB 调试开启时无法打开。这类应用在前台时，AirBridge 会关闭它们，离开后再打开。在此期间无线调试和 Pro 镜像会停止。需要上面的一次性设置。</string>
     <string name="quit_confirm_title">退出 AirBridge？</string>
     <string name="quit_confirm_body">在你再次打开 AirBridge 之前，你的电脑无法连接这部手机，远程控制和剪贴板也会停止。</string>
+    <string name="idle_title">没有电脑连接时</string>
+    <string name="idle_short">没有电脑一分钟后，远程控制会休息，电脑连上后自动回来。</string>
+    <string name="idle_why">只要有任何无障碍服务开启，银行和支付应用就不肯工作。当你的电脑一分钟都没有连接时，AirBridge 会关闭远程控制，让这些应用永远看不到它，并在电脑连上的那一刻自动重新打开。这时 Android 的无障碍设置会显示它已关闭：那是 AirBridge 在休息，不是坏了。</string>
+    <string name="idle_if_off_label">如果关闭它</string>
+    <string name="idle_off_what">远程控制会一直开着。打开就立即检查的银行应用，可能会在 AirBridge 暂停之前拒绝一次；再打开一次就好。为支付应用暂停的功能照旧。</string>
+    <string name="idle_keep">保留</string>
+    <string name="idle_turn_off">关闭</string>
+    <string name="idle_confirm_title">让远程控制一直开着？</string>
+    <string name="idle_confirm_back">你可以在“设置”的“支付应用”下重新开启休息。</string>
+    <string name="idle_understand">我明白了</string>
+    <string name="idle_switch">没有电脑连接时让远程控制休息</string>
+    <string name="idle_switch_sub">没有电脑一分钟后关闭，连上后自动打开。银行应用看不到它。</string>
+    <string name="nudge_title">完成 AirBridge 设置</string>
+    <string name="nudge_body">已完成 %2$d 步中的 %1$d 步。其余步骤确保通知、支付和远程控制都能正常工作。</string>
+    <string name="not_now">以后再说</string>
 </resources>
