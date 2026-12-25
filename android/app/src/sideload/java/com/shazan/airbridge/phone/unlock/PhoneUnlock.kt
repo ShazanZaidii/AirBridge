@@ -31,10 +31,12 @@ object PhoneUnlock {
     /** A computer that sends `unlock_request` only after its owner's fingerprint was checked. */
     const val CAP_SOURCE = "unlock_source"
     const val PREF = "UNLOCK_FROM_COMPUTER"
+    private const val PIN_PREFS = "AirBridgeUnlockPins"
 
     private val worker: Handler by lazy { Handler(HandlerThread("phone-unlock").apply { start() }.looper) }
     private lateinit var app: Context
     private val lastSent = HashMap<String, String>()
+    private var activeNonce: String? = null
 
     /** What the lock screen looks like right now. */
     data class Lock(val screenOn: Boolean, val keyguard: Boolean, val needsCredential: Boolean)
@@ -60,7 +62,15 @@ object PhoneUnlock {
      * front), and is the phone set up to open it. The computer uses `locked` to offer Touch ID (incl. on an
      * edge-cross) and `ready` to know a credential is enrolled for whatever is locked right now.
      */
-    fun stateMessage(allowed: Boolean, hasScreen: Boolean, hasApps: Boolean, appLock: Boolean, l: Lock, btName: String? = null): JSONObject {
+    fun stateMessage(
+        allowed: Boolean,
+        hasScreen: Boolean,
+        hasApps: Boolean,
+        appLock: Boolean,
+        l: Lock,
+        btName: String? = null,
+        nonce: String? = null,
+    ): JSONObject {
         val deviceLocked = l.keyguard || !l.screenOn
         val locked = deviceLocked || appLock
         val enrolled = if (deviceLocked) hasScreen else if (appLock) hasApps else (hasScreen || hasApps)
@@ -76,6 +86,7 @@ object PhoneUnlock {
         return JSONObject().put("t", "unlock_state")
             .put("locked", locked).put("allowed", allowed).put("enrolled", enrolled).put("ready", ready)
             .apply { if (what != null) put("what", what) }
+            .apply { if (locked && !nonce.isNullOrEmpty()) put("nonce", nonce) }
             .apply { if (allowed && !btName.isNullOrBlank()) put("bt_name", btName.take(100)) }
     }
 
@@ -129,18 +140,61 @@ object PhoneUnlock {
 
     fun onPeerReady(peerId: String) = worker.post {
         lastSent.remove(peerId)
-        if (ConnectionHub.readySession(peerId)?.info()?.caps?.contains(CAP_SOURCE) == true) push(peerId)
+        if (ConnectionHub.readySession(peerId)?.info()?.caps?.contains(CAP_SOURCE) == true) {
+            val l = read()
+            val appLock = AppLockWatch.inFront()
+            syncNonce(l.keyguard || !l.screenOn || appLock)
+            push(peerId, l, appLock)
+        }
     }
 
     fun onPeerGone(peerId: String) = worker.post { lastSent.remove(peerId) }
 
+    /** Forget any pinned Secure Enclave key when a peer is unpaired or forgotten (§16). */
+    fun onPeerForgotten(peerId: String) {
+        if (!::app.isInitialized) return
+        worker.post {
+            lastSent.remove(peerId)
+            pinPrefs().edit().remove(peerId).apply()
+        }
+    }
+
     /** Call when the user enrols or clears a lock, so a listening computer learns it can open the phone now. */
-    fun onEnrollmentChanged() { if (::app.isInitialized) worker.post { lastSent.clear(); pushAll() } }
+    fun onEnrollmentChanged() {
+        if (!::app.isInitialized) return
+        worker.post {
+            pinPrefs().edit().clear().apply()
+            lastSent.clear()
+            pushAll()
+        }
+    }
 
-    private fun pushAll() = sources().forEach { push(it.id) }
+    private fun pinPrefs() = app.getSharedPreferences(PIN_PREFS, Context.MODE_PRIVATE)
+    private fun pinnedKey(peerId: String): String? = pinPrefs().getString(peerId, null)
+    private fun setPinnedKey(peerId: String, pkB64: String) { pinPrefs().edit().putString(peerId, pkB64).apply() }
 
-    private fun push(peerId: String) {
-        val m = stateMessage(allowed(), hasScreen(), hasApps(), AppLockWatch.inFront(), read(), btName())
+    private fun syncNonce(locked: Boolean) {
+        if (locked) {
+            if (activeNonce == null) activeNonce = UnlockProof.generateNonce()
+        } else {
+            activeNonce = null
+        }
+    }
+
+    private fun rotateNonce(l: Lock, appLock: Boolean) {
+        val locked = l.keyguard || !l.screenOn || appLock
+        activeNonce = if (locked) UnlockProof.generateNonce() else null
+    }
+
+    private fun pushAll() {
+        val l = read()
+        val appLock = AppLockWatch.inFront()
+        syncNonce(l.keyguard || !l.screenOn || appLock)
+        sources().forEach { push(it.id, l, appLock) }
+    }
+
+    private fun push(peerId: String, l: Lock, appLock: Boolean) {
+        val m = stateMessage(allowed(), hasScreen(), hasApps(), appLock, l, btName(), activeNonce)
         val key = m.toString()
         if (lastSent[peerId] == key) return
         lastSent[peerId] = key
@@ -151,32 +205,84 @@ object PhoneUnlock {
     fun onMessage(peerId: String, m: JSONObject) {
         if (m.optString("t") != "unlock_request") return
         val id = m.optString("id").take(64)
-        worker.post { handle(peerId, id) }
+        val pk = if (m.isNull("pk")) null else m.optString("pk", "").trim().ifEmpty { null }
+        val sig = if (m.isNull("sig")) null else m.optString("sig", "").trim().ifEmpty { null }
+        worker.post { handle(peerId, id, pk, sig) }
     }
 
     /**
      * The phone decides what to open from what's on screen - the computer never says which. The phone's own lock
      * screen takes priority (if it's up); otherwise an app lock in front; otherwise there's nothing to do.
      */
-    private fun handle(peerId: String, id: String) {
-        val cb: (UnlockDriver.Result) -> Unit = { r -> worker.post { result(peerId, id, r.ok, r.reason); schedulePush() } }
-        val p = plan(allowed(), hasScreen(), read())
-        Log.i(TAG, "unlock_request from $peerId: $p appLock=${AppLockWatch.inFront()}")
+    private fun handle(peerId: String, id: String, pk: String?, sig: String?) {
+        val l = read()
+        val appLock = AppLockWatch.inFront()
+        val p = plan(allowed(), hasScreen(), l)
+        val nonce = activeNonce
+        // Rotate nonce immediately after every unlock_request so a proof can never be replayed.
+        rotateNonce(l, appLock)
+
+        Log.i(TAG, "unlock_request from $peerId: $p appLock=$appLock signed=${pk != null || sig != null}")
+        if (p == Plan.NOT_ALLOWED) {
+            pushAll()
+            result(peerId, id, false, "not_allowed")
+            return
+        }
+        if (p == Plan.ALREADY_OPEN && !appLock) {
+            pushAll()
+            result(peerId, id, true, "already_open")
+            return
+        }
+
+        when (val check = UnlockProof.checkRequest(pk, sig, id, nonce, pinnedKey(peerId))) {
+            is UnlockProof.Check.Reject -> {
+                Log.w(TAG, "unlock_request from $peerId rejected: ${check.detail}")
+                pushAll()
+                result(peerId, id, false, "bad_proof")
+                return
+            }
+            is UnlockProof.Check.Allow -> {
+                if (check.newPin != null) {
+                    setPinnedKey(peerId, check.newPin)
+                    Log.i(TAG, "pinned Secure Enclave unlock key for $peerId")
+                }
+            }
+        }
+
+        val cb: (UnlockDriver.Result) -> Unit = { r ->
+            worker.post {
+                if (!r.ok) pushAll()
+                result(peerId, id, r.ok, r.reason)
+                schedulePush()
+            }
+        }
         when (p) {
             Plan.NOT_ALLOWED -> result(peerId, id, false, "not_allowed")
-            Plan.NEEDS_ENROLL -> result(peerId, id, false, "needs_enroll")
+            Plan.NEEDS_ENROLL -> {
+                pushAll()
+                result(peerId, id, false, "needs_enroll")
+            }
             Plan.OPEN -> {
                 val cred = UnlockVault.get(app, UnlockVault.Slot.SCREEN)
                 if (cred == null) UnlockDriver.swipeDismiss(app, cb)  // non-secure, swipe-only keyguard
                 else UnlockDriver.openLockScreen(app, cred, cb)
             }
             Plan.ALREADY_OPEN -> {
-                // device is open: an app lock may still be in front.
-                if (AppLockWatch.inFront()) {
-                    val cred = UnlockVault.get(app, UnlockVault.Slot.APPS)
-                    if (cred == null) result(peerId, id, false, "needs_enroll_app")
-                    else UnlockDriver.openAppLock(app, cred) { r -> worker.post { result(peerId, id, r.ok, r.reason); AppLockWatch.clear(); schedulePush() } }
-                } else result(peerId, id, true, "already_open")
+                // device is open: an app lock is in front.
+                val cred = UnlockVault.get(app, UnlockVault.Slot.APPS)
+                if (cred == null) {
+                    pushAll()
+                    result(peerId, id, false, "needs_enroll_app")
+                } else {
+                    UnlockDriver.openAppLock(app, cred) { r ->
+                        worker.post {
+                            if (!r.ok) pushAll()
+                            result(peerId, id, r.ok, r.reason)
+                            AppLockWatch.clear()
+                            schedulePush()
+                        }
+                    }
+                }
             }
         }
     }

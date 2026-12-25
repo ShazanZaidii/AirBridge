@@ -16,4 +16,5 @@ object PhoneUnlock {
     fun onMessage(peerId: String, m: JSONObject) {}
     fun onPeerReady(peerId: String) {}
     fun onPeerGone(peerId: String) {}
+    fun onPeerForgotten(peerId: String) {}
 }

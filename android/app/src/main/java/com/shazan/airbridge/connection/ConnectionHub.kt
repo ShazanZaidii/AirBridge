@@ -218,7 +218,10 @@ object ConnectionHub : PeerBus.Transport {
             forget(old)
         }
         if (pairingSession === s) { pairingSession = null; _pairing.value = null; Notifs.cancel(NOTIF_INCOMING_PAIR) }
-        if (s.isPairing) _events.tryEmit(NetEvent.PairResult(true, s.peerName))
+        if (s.isPairing) {
+            com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerForgotten(id)
+            _events.tryEmit(NetEvent.PairResult(true, s.peerName))
+        }
         peersChanged()
         // ctl_target / type_target flipped during this handshake: its hello is already stale.
         if (s.advertisedDynamic.let { it != null && it != Protocol.dynamicCaps() }) CapsRefresh.poke()
@@ -240,6 +243,7 @@ object ConnectionHub : PeerBus.Transport {
             is Outcome.Unpaired -> if (id != null && PairStore.get(id) != null) {
                 val name = PairStore.get(id)?.name ?: s.peerName
                 PairStore.remove(id)
+                com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerForgotten(id)
                 com.shazan.airbridge.widget.PeerBatteryStore.remove(app, id)
                 _events.tryEmit(NetEvent.PairAgain(name))
             }
@@ -489,6 +493,7 @@ object ConnectionHub : PeerBus.Transport {
         WsClient.forget(peerId)
         NearbyTransport.forget(peerId)
         PairStore.remove(peerId)
+        com.shazan.airbridge.phone.unlock.PhoneUnlock.onPeerForgotten(peerId)
         com.shazan.airbridge.widget.PeerBatteryStore.remove(app, peerId)
         recomputeStatus()
         com.shazan.airbridge.widget.AirBridgeWidgets.refreshAll(app)
