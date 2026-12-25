@@ -601,6 +601,12 @@ namespace AirBridge.Net
                     FinishHostPairing(key, "qr");
                     break;
                 }
+                case "bye":
+                {
+                    // The client cancelled its pairing prompt: close right away so our prompt closes.
+                    Fail("cancelled");
+                    break;
+                }
             }
         }
 
@@ -715,7 +721,7 @@ namespace AirBridge.Net
             lock (_hs)
             {
                 if (_state != State.AwaitUserConfirm) return;
-                if (!ok) { Fail("cancelled"); return; }
+                if (!ok) { CancelPairing(); return; }
                 _pendingKey = HandshakeCrypto.ConfirmPairKey(_z!, CNonce, HNonce, ClientId, HostId);
                 var pair = Protocol.Msg("pair");
                 pair["mode"] = "confirm";
@@ -762,7 +768,17 @@ namespace AirBridge.Net
                 case "pair_fail":
                     Fail(Protocol.Str(o, "reason") ?? t);
                     break;
+                case "bye":
+                    Fail("cancelled");
+                    break;
             }
+        }
+
+        private void CancelPairing()
+        {
+            FailReason = "cancelled";
+            Log.Info($"Handshake cancelled by user {this}");
+            Close("user");
         }
 
         private void Reject(string type, string reason)
