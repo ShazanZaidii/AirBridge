@@ -27,7 +27,7 @@ nonisolated struct PairPrompt: Identifiable, Equatable, Sendable {
     let peerPlat: String
     let digits: String
     let expires: Date
-    /// Outgoing only: our user confirmed; waiting for the host's user.
+    /// Our user accepted/confirmed; waiting for the other device's user.
     var waiting = false
 }
 
@@ -167,14 +167,20 @@ nonisolated final class Session: @unchecked Sendable {
         case (.host, .confirming):
             if accept {
                 userAccepted = true
-                finishConfirmIfPossible()
+                if verifiedKey != nil {
+                    finishConfirmIfPossible()
+                } else if var p = prompt, !p.waiting {
+                    p.waiting = true
+                    prompt = p
+                    manager?.pairPromptChanged(p)
+                }
             } else {
                 fail("pair_fail", "rejected")
             }
         case (.client, .awaitingUserConfirm):
-            if accept { sendConfirmProof() } else { finishClient(.pairFailed("cancelled")) }
+            if accept { sendConfirmProof() } else { send(["t": "bye", "reason": "user"]); finishClient(.pairFailed("cancelled")) }
         case (.client, .awaitingPairResult):
-            if !accept { finishClient(.pairFailed("cancelled")) }
+            if !accept { send(["t": "bye", "reason": "user"]); finishClient(.pairFailed("cancelled")) }
         default:
             break
         }
@@ -521,6 +527,11 @@ nonisolated final class Session: @unchecked Sendable {
 
         case (.client, _, "pair_fail"):
             finishClient(.pairFailed(msg.str("reason") ?? "bad_proof"))
+
+        case (.host, .confirming, "bye"), (.client, .awaitingUserConfirm, "bye"), (.client, .awaitingPairResult, "bye"):
+            // The other device cancelled the pairing prompt: close right away so our prompt disappears at once.
+            closing = true
+            ws.close()
 
         default:
             break // Rule 5: nothing else before ready.

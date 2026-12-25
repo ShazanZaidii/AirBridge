@@ -1373,13 +1373,15 @@ struct PairPromptCard: View {
     }
 
     private var title: String {
+        if prompt.waiting { return tr("Waiting for {0} to accept…", prompt.peerName) }
         if prompt.incoming { return tr("{0} ({1}) wants to pair", prompt.peerName, platformName(prompt.peerPlat)) }
-        return prompt.waiting ? tr("Waiting for {0} to accept…", prompt.peerName) : tr("Pair with {0}?", prompt.peerName)
+        return tr("Pair with {0}?", prompt.peerName)
     }
 
     private var subtitle: String {
+        if prompt.waiting { return tr("Accept the pairing on {0}.", prompt.peerName) }
         if prompt.incoming { return tr("Accept only if {0} shows the same code.", prompt.peerName) }
-        return prompt.waiting ? tr("Accept the pairing on {0}.", prompt.peerName) : tr("Confirm only if {0} shows the same code.", prompt.peerName)
+        return tr("Confirm only if {0} shows the same code.", prompt.peerName)
     }
 }
 
