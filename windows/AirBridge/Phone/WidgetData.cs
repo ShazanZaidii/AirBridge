@@ -9,8 +9,28 @@ namespace AirBridge.Phone
     /// <summary>What AirBridge's Windows 11 widgets show (widgets.json, read by AirBridge.Widgets.exe). Pure, so it is tested.</summary>
     public static class WidgetData
     {
+        private static string NormalizeName(string name) =>
+            string.Join(" ", name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
+        private static string AccessoryKindLabel(string? kind) =>
+            DeviceBatteryWire.NormalizeAccessoryKind(kind) switch
+            {
+                "headphones" => "Headphones",
+                "earbuds" => "Earbuds",
+                "watch" => "Watch",
+                "speaker" => "Speaker",
+                "keyboard" => "Keyboard",
+                "mouse" => "Mouse",
+                _ => "Accessory",
+            };
+
         /// <summary>What the widgets show now, as widgets.json.</summary>
-        public static JsonObject Build(IEnumerable<(string Name, string Platform, BatteryLevel? Battery)> devices, BatteryLevel? thisPc, ScreenTimeBoard board, DateTime today)
+        public static JsonObject Build(
+            IEnumerable<(string Name, string Platform, BatteryLevel? Battery)> devices,
+            BatteryLevel? thisPc,
+            ScreenTimeBoard board,
+            DateTime today,
+            IEnumerable<BatteryAccessory>? accessories = null)
         {
             var batteries = new JsonArray();
             foreach (var d in devices)
@@ -18,6 +38,24 @@ namespace AirBridge.Phone
                     batteries.Add(new JsonObject { ["name"] = d.Name, ["pct"] = b.Pct, ["charging"] = b.Charging, ["kind"] = d.Platform == "android" || d.Platform == "ios" ? "Phone" : "Computer" });
             if (thisPc is BatteryLevel own)
                 batteries.Add(new JsonObject { ["name"] = "This PC", ["pct"] = own.Pct, ["charging"] = own.Charging, ["kind"] = "Computer" });
+
+            if (accessories != null)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var a in accessories)
+                {
+                    string name = (a.Name ?? "").Trim();
+                    string norm = NormalizeName(name);
+                    if (norm.Length == 0 || !seen.Add(norm)) continue;
+                    batteries.Add(new JsonObject
+                    {
+                        ["name"] = name,
+                        ["pct"] = Math.Clamp(a.Pct, 0, 100),
+                        ["charging"] = a.Charging,
+                        ["kind"] = AccessoryKindLabel(a.Kind),
+                    });
+                }
+            }
 
             string key = ScreenTimeAccumulator.DayKey(today);
             var day = board.Day(key);

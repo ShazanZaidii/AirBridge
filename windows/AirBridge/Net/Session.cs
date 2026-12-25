@@ -867,8 +867,8 @@ namespace AirBridge.Net
                     _svc.Clipboard.Answer(this);
                     break;
                 case DeviceBatteryWire.Type:
-                    // A phone's battery level (§14): shown in the device list, gone when it disconnects.
-                    if (DeviceBatteryWire.Parse(o) is { } level && PeerId != null) DeviceBatteryStore.Set(PeerId, level);
+                    // A peer's battery level and connected Bluetooth accessories (§14): cleared on disconnect/unpair.
+                    _svc.OnDeviceBattery(this, o);
                     break;
                 case "bye":
                     ByeReason = Protocol.Str(o, "reason") ?? "";

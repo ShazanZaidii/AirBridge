@@ -53,6 +53,25 @@ internal static class Program
         Check("a negative level is refused", DeviceBatteryWire.Parse(new JsonObject { ["pct"] = -1 }) is null);
         Check("a message without a level is refused", DeviceBatteryWire.Parse(new JsonObject { ["charging"] = true }) is null);
 
+        // optional Bluetooth accessories inside dev_battery (§14)
+        var withAcc = (JsonObject)JsonNode.Parse("""
+            {"t":"dev_battery","pct":82,"charging":false,"accessories":[
+                {"id":"bt-1","name":"Sony WH-1000XM5","kind":"headphones","pct":80,"charging":false},
+                {"id":"","name":"AirPods Pro","kind":"EARBUDS","pct":65,"charging":true},
+                {"id":"bad-pct","name":"Broken","kind":"watch","pct":120},
+                {"id":"empty-name","name":"  ","kind":"mouse","pct":50},
+                {"id":"other","name":"Stylus","kind":"pen","pct":90}
+            ]}
+            """)!;
+        Check("dev_battery with accessories still parses main level", DeviceBatteryWire.Parse(withAcc) == new BatteryLevel(82, false));
+        var parsedAcc = DeviceBatteryWire.ParseAccessories(withAcc);
+        Check("valid accessories parsed and invalid entries skipped", parsedAcc.Count == 3);
+        Check("accessory fields and normalized kind",
+            parsedAcc[0] == new BatteryAccessory("bt-1", "Sony WH-1000XM5", "headphones", 80, false)
+            && parsedAcc[1] == new BatteryAccessory("AirPods Pro", "AirPods Pro", "earbuds", 65, true)
+            && parsedAcc[2] == new BatteryAccessory("other", "Stylus", "accessory", 90, false));
+        Check("missing accessories yields empty list", DeviceBatteryWire.ParseAccessories(msg).Count == 0);
+
         // Windows' power status → a level (null on a desktop)
         Check("a desktop (flag 128) sends nothing", PcBatteryStatus.From(128, 100) is null);
         Check("an unknown percentage sends nothing", PcBatteryStatus.From(0, 255) is null);

@@ -397,12 +397,26 @@ namespace AirBridge.Net
             catch (Exception ex) { Log.Error("SessionEndedHandler threw", ex); }
         }
 
-        /// <summary>A pairing goes: its record, and the numbers this PC showed for it (§15: forgotten with the device).</summary>
+        /// <summary>A pairing goes: its record, battery/accessories, and the numbers this PC showed for it (§15: forgotten with the device).</summary>
         private void RemovePairing(string id)
         {
+            DeviceBatteryStore.Clear(id);
             Store.Remove(id);
             ScreenTimeShown.Forget(id);
         }
+
+        /// <summary>Session: a <c>dev_battery</c> message from a ready peer (§14), including optional Bluetooth accessories.</summary>
+        internal void OnDeviceBattery(Session s, System.Text.Json.Nodes.JsonObject o)
+        {
+            if (s.PeerId == null) return;
+            var accessories = DeviceBatteryWire.ParseAccessories(o);
+            if (DeviceBatteryWire.Parse(o) is { } level)
+                DeviceBatteryStore.Set(s.PeerId, level, accessories);
+            else if (o["accessories"] is System.Text.Json.Nodes.JsonArray)
+                DeviceBatteryStore.SetAccessories(s.PeerId, accessories);
+        }
+
+        public static IReadOnlyList<BatteryAccessory> PeerAccessories(string peerId) => DeviceBatteryStore.GetAccessories(peerId);
 
         /// <summary>Session: an <c>unlock_state</c> or <c>unlock_result</c> message from a ready peer (§16).</summary>
         internal void OnUnlockMessage(Session s, string t, System.Text.Json.Nodes.JsonObject o)

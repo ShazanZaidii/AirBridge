@@ -66,8 +66,10 @@ namespace AirBridge.Phone
         {
             try
             {
-                var peers = PeerBus.Peers().Select(p => (p.Name, p.Platform, DeviceBatteryStore.Get(p.Id)));
-                var json = WidgetData.Build(peers, PcBatterySharer.Read(), ScreenTimeShown.Snapshot(), DateTime.Now).ToJsonString();
+                var peerList = PeerBus.Peers();
+                var peers = peerList.Select(p => (p.Name, p.Platform, DeviceBatteryStore.Get(p.Id)));
+                var accessories = DeviceBatteryStore.AllAccessories(peerList.Select(p => p.Id));
+                var json = WidgetData.Build(peers, PcBatterySharer.Read(), ScreenTimeShown.Snapshot(), DateTime.Now, accessories).ToJsonString();
                 if (json == _last) return;
                 _last = json;
                 Directory.CreateDirectory(Path.GetDirectoryName(DataPath)!);

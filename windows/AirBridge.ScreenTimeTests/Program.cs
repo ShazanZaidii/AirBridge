@@ -115,6 +115,29 @@ Check("durations", ScreenTimeText.Duration(0) == "0 min" && ScreenTimeText.Durat
     var wnone = AirBridge.Widgets.Templates.ScreenTimeData(new System.Text.Json.Nodes.JsonObject());
     var noBat = AirBridge.Widgets.Templates.BatteriesData(new System.Text.Json.Nodes.JsonObject());
     Check("widgets: nothing yet shows the empty lines", (bool)wnone["empty"]! && (string)wnone["total"]! == "0m" && (bool)noBat["empty"]!);
+
+    // Bluetooth accessories in Batteries widget, deduplicated by normalized name.
+    var accFeed = AirBridge.Phone.WidgetData.Build(
+        new[] { ("Pixel", "android", (BatteryLevel?)new BatteryLevel(87, false)) },
+        new BatteryLevel(72, false),
+        wb,
+        wnow,
+        new[]
+        {
+            new BatteryAccessory("a1", "Sony WH-1000XM5", "headphones", 85, false),
+            new BatteryAccessory("a2", "  sony   wh-1000xm5 ", "headphones", 80, false),
+            new BatteryAccessory("a3", "Pixel Watch", "watch", 60, true),
+            new BatteryAccessory("a4", "Mystery", "custom", 45, false),
+            new BatteryAccessory("a5", "  ", "mouse", 50, false),
+        });
+    var accBat = AirBridge.Widgets.Templates.BatteriesData(accFeed);
+    var accDevs = accBat["devices"]!.AsArray();
+    Check("widgets: accessories appended and deduplicated by normalized name", accDevs.Count == 5);
+    Check("widgets: accessory kind labels and charging state",
+        (string)accDevs[2]!["name"]! == "Sony WH-1000XM5" && (string)accDevs[2]!["state"]! == "Headphones" && (int)accDevs[2]!["pct"]! == 85
+        && (string)accDevs[3]!["name"]! == "Pixel Watch" && (string)accDevs[3]!["state"]! == "Charging" && (int)accDevs[3]!["pct"]! == 60
+        && (string)accDevs[4]!["name"]! == "Mystery" && (string)accDevs[4]!["state"]! == "Accessory");
+
     Check("widgets: the card templates are JSON", System.Text.Json.Nodes.JsonNode.Parse(AirBridge.Widgets.Templates.Batteries) is System.Text.Json.Nodes.JsonObject
         && System.Text.Json.Nodes.JsonNode.Parse(AirBridge.Widgets.Templates.ScreenTime) is System.Text.Json.Nodes.JsonObject);
 }

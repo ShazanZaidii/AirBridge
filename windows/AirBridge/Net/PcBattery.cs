@@ -8,13 +8,26 @@ using System.Threading;
 
 namespace AirBridge.Net
 {
-    /// <summary>The batteries of connected devices (phones), by peer id, for the device list. Cleared when a peer disconnects.</summary>
+    /// <summary>The batteries and Bluetooth accessories of connected devices, by peer id. Cleared when a peer disconnects or unpairs.</summary>
     public static class DeviceBatteryStore
     {
         private static readonly ConcurrentDictionary<string, BatteryLevel> Levels = new();
+        private static readonly ConcurrentDictionary<string, IReadOnlyList<BatteryAccessory>> Accessories = new();
         public static event Action? Changed;
 
         public static BatteryLevel? Get(string peerId) => Levels.TryGetValue(peerId, out var l) ? l : null;
+
+        public static IReadOnlyList<BatteryAccessory> GetAccessories(string peerId) =>
+            Accessories.TryGetValue(peerId, out var list) ? list : Array.Empty<BatteryAccessory>();
+
+        public static IReadOnlyList<BatteryAccessory> AllAccessories(IEnumerable<string> peerIds)
+        {
+            var result = new List<BatteryAccessory>();
+            foreach (var id in peerIds)
+                if (Accessories.TryGetValue(id, out var list) && list.Count > 0)
+                    result.AddRange(list);
+            return result;
+        }
 
         public static void Set(string peerId, BatteryLevel l)
         {
@@ -23,9 +36,32 @@ namespace AirBridge.Net
             Changed?.Invoke();
         }
 
+        public static void Set(string peerId, BatteryLevel l, IReadOnlyList<BatteryAccessory> accessories)
+        {
+            bool levelChanged = !Levels.TryGetValue(peerId, out var old) || old != l;
+            var oldAcc = Accessories.TryGetValue(peerId, out var cur) ? cur : Array.Empty<BatteryAccessory>();
+            bool accChanged = !oldAcc.SequenceEqual(accessories);
+            if (!levelChanged && !accChanged) return;
+            Levels[peerId] = l;
+            if (accessories.Count > 0) Accessories[peerId] = accessories;
+            else Accessories.TryRemove(peerId, out _);
+            Changed?.Invoke();
+        }
+
+        public static void SetAccessories(string peerId, IReadOnlyList<BatteryAccessory> accessories)
+        {
+            var oldAcc = Accessories.TryGetValue(peerId, out var cur) ? cur : Array.Empty<BatteryAccessory>();
+            if (oldAcc.SequenceEqual(accessories)) return;
+            if (accessories.Count > 0) Accessories[peerId] = accessories;
+            else Accessories.TryRemove(peerId, out _);
+            Changed?.Invoke();
+        }
+
         public static void Clear(string peerId)
         {
-            if (Levels.TryRemove(peerId, out _)) Changed?.Invoke();
+            bool removedLevel = Levels.TryRemove(peerId, out _);
+            bool removedAcc = Accessories.TryRemove(peerId, out _);
+            if (removedLevel || removedAcc) Changed?.Invoke();
         }
     }
 
