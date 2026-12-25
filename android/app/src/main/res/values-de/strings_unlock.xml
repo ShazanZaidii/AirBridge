@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">Mit einem Computer entsperren</string>
-    <string name="unlock_switch">Mit Touch ID entsperren</string>
-    <string name="unlock_switch_sub">Ein Computer, der deinen Fingerabdruck prüft (Touch ID), kann dieses Smartphone öffnen. Hinterlege unten deine Sperre, damit AirBridge sie für dich eingeben kann. Sie ist auf diesem Smartphone versiegelt und verlässt es nie.</string>
+    <string name="unlock_switch">Mit deinem Computer entsperren</string>
+    <string name="unlock_switch_sub">Ein Computer, der dich bestätigt (Touch ID, Windows Hello oder Fingerabdrucksensor), kann dieses Handy öffnen. Richte unten deine Sperre ein, damit AirBridge sie für dich eingeben kann. Deine Sperre bleibt versiegelt auf diesem Handy und verlässt es nie.</string>
     <string name="unlock_screen_row">Sperrbildschirm des Smartphones</string>
     <string name="unlock_apps_row">App-Sperren</string>
     <string name="unlock_touchid_row">Auf deinem Computer</string>
-    <string name="unlock_touchid_sub">Nur ein Fingerabdruck, der schon in Touch ID des Computers hinterlegt ist, öffnet das Smartphone. Ein Passwort reicht nicht, ein unbekannter Finger auch nicht. Kann Touch ID deinen Finger nicht lesen (nass oder schmutzig), sagt dir der Computer, warum.</string>
+    <string name="unlock_touchid_sub">Nur bereits auf dem Computer hinterlegte Biometrie (Touch ID, Windows Hello oder Fingerabdruck) öffnet das Handy. Ein normales Passwort oder ein unbekannter Finger nicht. Wenn die Prüfung fehlschlägt, sagt dir der Computer warum.</string>
     <string name="unlock_not_set">Nicht eingerichtet</string>
     <string name="unlock_set_pattern">Muster hinterlegt</string>
     <string name="unlock_set_pin">PIN hinterlegt</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">Öffne eine App, die du gesperrt hast</string>
     <string name="unlock_calib_g_app2">Tippe dich bis zum Passwort oder zur PIN durch, nicht Gesicht oder Fingerabdruck</string>
     <string name="unlock_calib_g_app3">Gib es von Hand ein</string>
-    <string name="unlock_calib_privacy">AirBridge kann deine PIN oder dein Muster nicht sehen, das kann keine App. Es merkt sich nur, welche Tasten du bis zur Sperre antippst, um sie zu wiederholen. Damit das Entsperren mit Touch ID klappt, musst du deine PIN trotzdem oben speichern.</string>
+    <string name="unlock_calib_privacy">AirBridge kann deine PIN oder dein Muster nicht sehen, keine App kann das. Es merkt sich nur, welche Tasten du tippst, um zur Sperre zu gelangen, damit es sie wiederholen kann. Du musst deine PIN trotzdem oben speichern, damit das Entsperren vom Computer funktioniert.</string>
     <string name="unlock_calib_learned">Gelernt</string>
     <string name="unlock_calib_partly">Teilweise gelernt</string>
     <string name="unlock_calib_recalibrate">Neu anlernen</string>

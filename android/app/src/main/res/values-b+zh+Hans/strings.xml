@@ -35,12 +35,12 @@
     <string name="xfer_cancel_yes">取消传输</string>
     <string name="xfer_cancelling">正在取消…</string>
     <string name="unlock_section">用电脑解锁</string>
-    <string name="unlock_switch">用触控 ID 解锁</string>
-    <string name="unlock_switch_sub">能够验证你指纹（触控 ID）的电脑可以打开这部手机。请在下方录入你的锁，让 AirBridge 替你输入。你的锁会被密封在这部手机上，永远不会离开它。</string>
+    <string name="unlock_switch">用电脑解锁</string>
+    <string name="unlock_switch_sub">可验证你身份的电脑（Touch ID、Windows Hello 或指纹识别器）可以解锁这部手机。请在下方录入你的锁屏方式，以便 AirBridge 为你输入。你的锁屏信息仅加密保存在这部手机上，绝不会离开设备。</string>
     <string name="unlock_screen_row">手机锁屏</string>
     <string name="unlock_apps_row">应用锁</string>
     <string name="unlock_touchid_row">在你的电脑上</string>
-    <string name="unlock_touchid_sub">只有已在电脑触控 ID 中登记的指纹才能打开手机。密码不行，未知的手指也不行。如果触控 ID 无法读取你的手指（潮湿或不干净），电脑会告诉你原因。</string>
+    <string name="unlock_touchid_sub">只有已在电脑上注册的生物识别（Touch ID、Windows Hello 或指纹）才能解锁手机。普通密码或未注册的手指无法解锁。如果验证失败，电脑会告诉你原因。</string>
     <string name="unlock_not_set">尚未设置</string>
     <string name="unlock_set_pattern">已设置图案</string>
     <string name="unlock_set_pin">已设置 PIN 码</string>
@@ -81,7 +81,7 @@
     <string name="unlock_calib_g_app1">打开一个你已加锁的应用</string>
     <string name="unlock_calib_g_app2">点按进入密码或 PIN 码界面，不要使用面部或指纹</string>
     <string name="unlock_calib_g_app3">手动输入</string>
-    <string name="unlock_calib_privacy">AirBridge 无法看到你的 PIN 码或图案，任何应用都不能。它只会记下你为了到达锁屏点按了哪些按钮，以便重复这些操作。你仍需要在上方保存 PIN 码，触控 ID 解锁才能使用。</string>
+    <string name="unlock_calib_privacy">AirBridge 无法看到你的 PIN 或图案，任何应用都看不到。它只记录你到达解锁界面所点的按钮以便重复操作。仍需在上方保存 PIN，才能使用电脑解锁。</string>
     <string name="unlock_calib_learned">已学会</string>
     <string name="unlock_calib_partly">已部分学会</string>
     <string name="unlock_calib_recalibrate">重新校准</string>

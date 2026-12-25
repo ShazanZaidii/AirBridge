@@ -36,12 +36,12 @@
     <string name="xfer_cancelling">Cancelling…</string>
     <!-- §16 Unlock with a computer's fingerprint -->
     <string name="unlock_section">Unlock with a computer</string>
-    <string name="unlock_switch">Unlock with Touch ID</string>
-    <string name="unlock_switch_sub">A computer that checks your fingerprint (Touch ID) can open this phone. Enrol your lock below so AirBridge can enter it for you. Your lock is sealed on this phone and never leaves it.</string>
+    <string name="unlock_switch">Unlock with your computer</string>
+    <string name="unlock_switch_sub">A computer that verifies you (Touch ID, Windows Hello, or a fingerprint reader) can open this phone. Enrol your lock below so AirBridge can enter it for you. Your lock is sealed on this phone and never leaves it.</string>
     <string name="unlock_screen_row">Phone lock screen</string>
     <string name="unlock_apps_row">App locks</string>
     <string name="unlock_touchid_row">On your computer</string>
-    <string name="unlock_touchid_sub">Only a fingerprint already registered on the computer\'s Touch ID opens the phone. A password won\'t, and an unknown finger won\'t. If Touch ID can\'t read your finger (wet or dirty), the computer tells you why.</string>
+    <string name="unlock_touchid_sub">Only biometrics already registered on the computer (Touch ID, Windows Hello, or fingerprint) open the phone. A plain password won\'t, and an unknown finger won\'t. If verification fails, the computer tells you why.</string>
     <string name="unlock_not_set">Not set up</string>
     <string name="unlock_set_pattern">Pattern set</string>
     <string name="unlock_set_pin">PIN set</string>
@@ -85,7 +85,7 @@
     <string name="unlock_calib_g_app1">Open an app you have locked</string>
     <string name="unlock_calib_g_app2">Tap through to the password or PIN, not face or fingerprint</string>
     <string name="unlock_calib_g_app3">Enter it by hand</string>
-    <string name="unlock_calib_privacy">AirBridge can\'t see your PIN or pattern, no app can. It only notes which buttons you tap to reach the lock, so it can repeat them. You still save your PIN above for Touch ID unlock to work.</string>
+    <string name="unlock_calib_privacy">AirBridge can\'t see your PIN or pattern, no app can. It only notes which buttons you tap to reach the lock, so it can repeat them. You still save your PIN above for computer unlock to work.</string>
     <!-- results -->
     <string name="unlock_calib_learned">Learned</string>
     <string name="unlock_calib_partly">Partly learned</string>

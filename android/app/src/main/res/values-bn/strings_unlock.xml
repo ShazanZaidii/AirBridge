@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">কম্পিউটার দিয়ে আনলক করুন</string>
-    <string name="unlock_switch">Touch ID দিয়ে আনলক করুন</string>
-    <string name="unlock_switch_sub">যে কম্পিউটার আপনার আঙুলের ছাপ পরীক্ষা করে (Touch ID), সেটি এই ফোন খুলতে পারে। নিচে আপনার লক নথিভুক্ত করুন, যাতে এয়ারব্রিজ আপনার হয়ে তা দিতে পারে। আপনার লক এই ফোনেই সুরক্ষিত থাকে, কখনও বাইরে যায় না।</string>
+    <string name="unlock_switch">আপনার কম্পিউটার দিয়ে আনলক করুন</string>
+    <string name="unlock_switch_sub">যে কম্পিউটার আপনাকে যাচাই করে (Touch ID, Windows Hello বা ফিঙ্গারপ্রিন্ট রিডার) সেটি এই ফোন খুলতে পারে। নিচে আপনার লক নথিভুক্ত করুন যাতে AirBridge আপনার হয়ে তা দিতে পারে। আপনার লক এই ফোনেই সুরক্ষিত থাকে এবং কখনো বাইরে যায় না।</string>
     <string name="unlock_screen_row">ফোনের লক স্ক্রিন</string>
     <string name="unlock_apps_row">অ্যাপ লক</string>
     <string name="unlock_touchid_row">আপনার কম্পিউটারে</string>
-    <string name="unlock_touchid_sub">কম্পিউটারের Touch ID-তে আগে থেকে নথিভুক্ত আঙুলের ছাপেই শুধু ফোন খোলে। পাসওয়ার্ডে খুলবে না, অচেনা আঙুলেও না। Touch ID আপনার আঙুল পড়তে না পারলে (ভেজা বা নোংরা), কম্পিউটার কারণ জানায়।</string>
+    <string name="unlock_touchid_sub">কম্পিউটারে আগে থেকে নথিভুক্ত বায়োমেট্রিক (Touch ID, Windows Hello বা ফিঙ্গারপ্রিন্ট) দিয়েই কেবল ফোন খোলে। সাধারণ পাসওয়ার্ড বা অচেনা আঙুলে খোলে না। যাচাই ব্যর্থ হলে কম্পিউটার কারণ জানায়।</string>
     <string name="unlock_not_set">সেট করা নেই</string>
     <string name="unlock_set_pattern">প্যাটার্ন সেট করা আছে</string>
     <string name="unlock_set_pin">পিন সেট করা আছে</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">আপনার লক করা একটি অ্যাপ খুলুন</string>
     <string name="unlock_calib_g_app2">পাসওয়ার্ড বা পিন পর্যন্ত যান, মুখ বা আঙুলের ছাপে নয়</string>
     <string name="unlock_calib_g_app3">হাতে দিন</string>
-    <string name="unlock_calib_privacy">এয়ারব্রিজ আপনার পিন বা প্যাটার্ন দেখতে পায় না, কোনো অ্যাপই পায় না। লকে পৌঁছাতে আপনি কোন বোতাম চাপেন শুধু তা মনে রাখে, যাতে আবার চাপতে পারে। Touch ID দিয়ে আনলক কাজ করার জন্য আপনার পিন তবু উপরে সেভ করতে হবে।</string>
+    <string name="unlock_calib_privacy">AirBridge আপনার PIN বা প্যাটার্ন দেখতে পায় না, কোনো অ্যাপই পারে না। এটি কেবল লকে পৌঁছাতে আপনি কোন বোতামগুলো চাপেন তা মনে রাখে যাতে আবার করতে পারে। কম্পিউটার আনলক কাজ করার জন্য উপরে আপনার PIN সংরক্ষণ করতে হবে।</string>
     <string name="unlock_calib_learned">শেখা হয়েছে</string>
     <string name="unlock_calib_partly">আংশিক শেখা হয়েছে</string>
     <string name="unlock_calib_recalibrate">আবার শেখান</string>

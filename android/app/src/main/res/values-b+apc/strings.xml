@@ -36,12 +36,12 @@
     <string name="xfer_cancel_yes">إلغاء النقل</string>
     <string name="xfer_cancelling">جارٍ الإلغاء…</string>
     <string name="unlock_section">افتح القفل بكمبيوتر</string>
-    <string name="unlock_switch">افتح القفل بـ Touch ID</string>
-    <string name="unlock_switch_sub">كمبيوتر بيتأكد من بصمتك (Touch ID) فيه يفتح هالتلفون. سجّل قفلك تحت ليقدر AirBridge يفوّتو عنك. قفلك مختوم على هالتلفون وما بيطلع منو أبدًا.</string>
+    <string name="unlock_switch">افتح القفل بالكمبيوتر</string>
+    <string name="unlock_switch_sub">كمبيوتر بيتأكد من هويتك (Touch ID أو Windows Hello أو قارئ البصمة) فيه يفتح هالتلفون. سجّل قفلك تحت ليقدر AirBridge يفوّتو عنك. قفلك مختوم على هالتلفون وما بيطلع منو أبدًا.</string>
     <string name="unlock_screen_row">شاشة قفل الهاتف</string>
     <string name="unlock_apps_row">أقفال التطبيقات</string>
     <string name="unlock_touchid_row">على الكمبيوتر</string>
-    <string name="unlock_touchid_sub">بس بصمة مسجّلة من قبل بـ Touch ID تبع الكمبيوتر بتفتح التلفون. كلمة السر ما بتفتحو، ولا إصبع مش معروف. إذا Touch ID ما قدر يقرا إصبعك (مبلول أو وسخ)، الكمبيوتر بيقلّك ليش.</string>
+    <string name="unlock_touchid_sub">بس التحقق الحيوي المسجّل من قبل بالكمبيوتر (Touch ID أو Windows Hello أو البصمة) بيفتح التلفون. كلمة السر العادية ما بتفتحو، ولا إصبع مش معروف. إذا فشل التحقق، الكمبيوتر بيقلّك ليش.</string>
     <string name="unlock_not_set">غير معدّ</string>
     <string name="unlock_set_pattern">تم ضبط النمط</string>
     <string name="unlock_set_pin">تم ضبط رمز PIN</string>
@@ -82,7 +82,7 @@
     <string name="unlock_calib_g_app1">افتح تطبيق إنت مسكّرو</string>
     <string name="unlock_calib_g_app2">اكبس لحتى توصل لكلمة السر أو رمز PIN، مش الوجه أو البصمة</string>
     <string name="unlock_calib_g_app3">فوّتو بإيدك</string>
-    <string name="unlock_calib_privacy">AirBridge ما فيه يشوف رمز PIN أو النمط تبعك، ولا أي تطبيق فيه. هو بس بيسجّل الأزرار يلي بتكبس عليها لتوصل للقفل، ليعيدها. بعدك لازم تحفظ رمز PIN يلي فوق ليشتغل فتح القفل بـ Touch ID.</string>
+    <string name="unlock_calib_privacy">AirBridge ما فيه يشوف رمز PIN أو النمط تبعك، ولا أي تطبيق فيه. هو بس بيسجّل الأزرار يلي بتكبس عليها لتوصل للقفل، ليعيدها. بعدك لازم تحفظ رمز PIN يلي فوق ليشتغل فتح القفل من الكمبيوتر.</string>
     <string name="unlock_calib_learned">تم التعلم</string>
     <string name="unlock_calib_partly">تم التعلم جزئيًا</string>
     <string name="unlock_calib_recalibrate">إعادة المعايرة</string>

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">கணினி மூலம் திற</string>
-    <string name="unlock_switch">Touch ID ஆல் திற</string>
-    <string name="unlock_switch_sub">உங்கள் கைரேகையைச் சரிபார்க்கும் கணினி (Touch ID) இந்த ஃபோனைத் திறக்கலாம். ஏர்பிரிட்ஜ் உங்களுக்காக உள்ளிட, உங்கள் பூட்டைக் கீழே பதிவுசெய்யவும். உங்கள் பூட்டு இந்த ஃபோனிலேயே பாதுகாப்பாக இருக்கும், வெளியே போகாது.</string>
+    <string name="unlock_switch">உங்கள் கணினி மூலம் திறக்கவும்</string>
+    <string name="unlock_switch_sub">உங்களைச் சரிபார்க்கும் கணினி (Touch ID, Windows Hello அல்லது கைரேகை உணரி) இந்தத் தொலைபேசியைத் திறக்க முடியும். AirBridge உங்களுக்காக உள்ளிட கீழே உங்கள் பூட்டைப் பதிவு செய்யவும். உங்கள் பூட்டு இந்தத் தொலைபேசியிலேயே பாதுகாக்கப்படும், ஒருபோதும் வெளியே செல்லாது.</string>
     <string name="unlock_screen_row">ஃபோனின் பூட்டுத் திரை</string>
     <string name="unlock_apps_row">ஆப் பூட்டுகள்</string>
     <string name="unlock_touchid_row">உங்கள் கணினியில்</string>
-    <string name="unlock_touchid_sub">கணினியின் Touch ID இல் ஏற்கனவே பதிவான கைரேகை மட்டுமே ஃபோனைத் திறக்கும். கடவுச்சொல் திறக்காது, தெரியாத விரலும் திறக்காது. Touch ID ஆல் உங்கள் விரலைப் படிக்க முடியாவிட்டால் (ஈரம் அல்லது அழுக்கு), கணினி காரணத்தைச் சொல்லும்.</string>
+    <string name="unlock_touchid_sub">கணினியில் ஏற்கனவே பதிவுசெய்யப்பட்ட பயோமெட்ரிக் (Touch ID, Windows Hello அல்லது கைரேகை) மட்டுமே தொலைபேசியைத் திறக்கும். சாதாரண கடவுச்சொல் அல்லது தெரியாத விரல் திறக்காது. சரிபார்ப்பு தோல்வியுற்றால் கணினி காரணத்தைச் சொல்லும்.</string>
     <string name="unlock_not_set">அமைக்கப்படவில்லை</string>
     <string name="unlock_set_pattern">பேட்டர்ன் உள்ளது</string>
     <string name="unlock_set_pin">பின் உள்ளது</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">நீங்கள் பூட்டிய ஓர் ஆப்பைத் திறக்கவும்</string>
     <string name="unlock_calib_g_app2">கடவுச்சொல் அல்லது பின் வரை செல்லவும், முகம் அல்லது கைரேகை அல்ல</string>
     <string name="unlock_calib_g_app3">கையால் உள்ளிடவும்</string>
-    <string name="unlock_calib_privacy">உங்கள் பின்னையோ பேட்டர்னையோ ஏர்பிரிட்ஜால் பார்க்க முடியாது, எந்த ஆப்பாலும் முடியாது. பூட்டை அடைய எந்தப் பொத்தான்களைத் தட்டுகிறீர்கள் என்பதை மட்டும் அது குறித்துக்கொள்ளும், மீண்டும் அதையே செய்வதற்காக. Touch ID ஆல் திறக்க, உங்கள் பின்னை மேலே சேமிக்கவும் வேண்டும்.</string>
+    <string name="unlock_calib_privacy">AirBridge உங்கள் PIN அல்லது பேட்டர்னைப் பார்க்க முடியாது, எந்தச் செயலியாலும் முடியாது. பூட்டை அடைய எந்தப் பொத்தான்களைத் தட்டுகிறீர்கள் என்பதை மட்டுமே குறித்து வைத்து மீண்டும் செய்யும். கணினி மூலம் திறக்க மேலே உங்கள் PIN ஐச் சேமிக்க வேண்டும்.</string>
     <string name="unlock_calib_learned">கற்றுக்கொண்டது</string>
     <string name="unlock_calib_partly">ஓரளவு கற்றுக்கொண்டது</string>
     <string name="unlock_calib_recalibrate">மீண்டும் கற்றுக்கொடு</string>

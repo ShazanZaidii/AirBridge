@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">કમ્પ્યુટરથી અનલૉક કરો</string>
-    <string name="unlock_switch">Touch ID થી અનલૉક કરો</string>
-    <string name="unlock_switch_sub">જે કમ્પ્યુટર તમારી ફિંગરપ્રિન્ટ તપાસે છે (Touch ID), તે આ ફોન ખોલી શકે છે. નીચે તમારું લૉક નોંધો, જેથી એરબ્રિજ તેને તમારા વતી નાખી શકે. તમારું લૉક આ ફોન પર જ સુરક્ષિત બંધ રહે છે અને ક્યારેય બહાર જતું નથી.</string>
+    <string name="unlock_switch">તમારા કમ્પ્યુટર વડે અનલૉક કરો</string>
+    <string name="unlock_switch_sub">તમારી ચકાસણી કરતું કમ્પ્યુટર (Touch ID, Windows Hello, અથવા ફિંગરપ્રિન્ટ રીડર) આ ફોન ખોલી શકે છે. નીચે તમારું લૉક નોંધાવો જેથી AirBridge તમારા માટે તે દાખલ કરી શકે. તમારું લૉક આ ફોનમાં સુરક્ષિત રહે છે અને ક્યારેય બહાર જતું નથી.</string>
     <string name="unlock_screen_row">ફોનની લૉક સ્ક્રીન</string>
     <string name="unlock_apps_row">ઍપ લૉક</string>
     <string name="unlock_touchid_row">તમારા કમ્પ્યુટર પર</string>
-    <string name="unlock_touchid_sub">કમ્પ્યુટરના Touch ID માં પહેલેથી નોંધાયેલી ફિંગરપ્રિન્ટથી જ ફોન ખૂલે છે. પાસવર્ડથી નહીં, અને અજાણી આંગળીથી પણ નહીં. Touch ID તમારી આંગળી વાંચી ન શકે (ભીની કે ગંદી), તો કમ્પ્યુટર કારણ જણાવે છે.</string>
+    <string name="unlock_touchid_sub">કમ્પ્યુટર પર પહેલેથી નોંધાયેલ બાયોમેટ્રિક્સ (Touch ID, Windows Hello, અથવા ફિંગરપ્રિન્ટ) જ ફોન ખોલે છે. સાદો પાસવર્ડ કે અજાણી આંગળી નહીં. જો ચકાસણી નિષ્ફળ જાય, તો કમ્પ્યુટર તમને કારણ જણાવે છે.</string>
     <string name="unlock_not_set">સેટ નથી</string>
     <string name="unlock_set_pattern">પૅટર્ન સેટ છે</string>
     <string name="unlock_set_pin">પિન સેટ છે</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">તમે લૉક કરેલી કોઈ ઍપ ખોલો</string>
     <string name="unlock_calib_g_app2">પાસવર્ડ કે પિન સુધી પહોંચો, ચહેરા કે ફિંગરપ્રિન્ટ સુધી નહીં</string>
     <string name="unlock_calib_g_app3">તેને હાથે નાખો</string>
-    <string name="unlock_calib_privacy">એરબ્રિજ તમારો પિન કે પૅટર્ન જોઈ શકતું નથી, કોઈ ઍપ જોઈ શકતી નથી. લૉક સુધી પહોંચવા તમે કયાં બટન દબાવો છો તે જ તે નોંધે છે, જેથી તેમને ફરી દબાવી શકે. Touch ID થી અનલૉક ચાલે તે માટે તમારે તમારો પિન ઉપર તો પણ સાચવવો પડશે.</string>
+    <string name="unlock_calib_privacy">AirBridge તમારો PIN કે પેટર્ન જોઈ શકતું નથી, કોઈ પણ ઍપ જોઈ શકતી નથી. તે માત્ર લૉક સુધી પહોંચવા તમે કયા બટનો દબાવો છો તે નોંધે છે જેથી તેને ફરીથી કરી શકે. કમ્પ્યુટર અનલૉક કામ કરે તે માટે તમારે ઉપર તમારો PIN સાચવવો પડશે.</string>
     <string name="unlock_calib_learned">શીખી લીધું</string>
     <string name="unlock_calib_partly">થોડું શીખ્યું</string>
     <string name="unlock_calib_recalibrate">ફરી શીખવો</string>

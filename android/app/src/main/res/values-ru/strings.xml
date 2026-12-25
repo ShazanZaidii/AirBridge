@@ -35,12 +35,12 @@
     <string name="xfer_cancelling">Отмена…</string>
     <!-- §16 Unlock with a computer's fingerprint -->
     <string name="unlock_section">Разблокировка с компьютера</string>
-    <string name="unlock_switch">Разблокировка с Touch ID</string>
-    <string name="unlock_switch_sub">Компьютер, который проверяет ваш отпечаток пальца (Touch ID), может разблокировать этот телефон. Сохраните способ блокировки ниже, чтобы AirBridge вводил его за вас. Данные блокировки надёжно хранятся на этом телефоне и никуда не передаются.</string>
+    <string name="unlock_switch">Разблокировка с компьютера</string>
+    <string name="unlock_switch_sub">Компьютер, который подтверждает вашу личность (Touch ID, Windows Hello или сканер отпечатка), может открыть этот телефон. Запишите блокировку ниже, чтобы AirBridge мог вводить её за вас. Она хранится зашифрованной на этом телефоне и никогда его не покидает.</string>
     <string name="unlock_screen_row">Экран блокировки телефона</string>
     <string name="unlock_apps_row">Блокировка приложений</string>
     <string name="unlock_touchid_row">На компьютере</string>
-    <string name="unlock_touchid_sub">Телефон разблокирует только отпечаток, уже зарегистрированный в Touch ID компьютера. Пароль или незнакомый палец не подойдут. Если Touch ID не может распознать палец (мокрый или грязный), компьютер сообщит причину.</string>
+    <string name="unlock_touchid_sub">Телефон открывает только биометрия, уже зарегистрированная на компьютере (Touch ID, Windows Hello или отпечаток). Обычный пароль или чужой палец не подойдут. Если проверка не удалась, компьютер сообщит причину.</string>
     <string name="unlock_not_set">Не настроено</string>
     <string name="unlock_set_pattern">Графический ключ задан</string>
     <string name="unlock_set_pin">PIN-код задан</string>
@@ -84,7 +84,7 @@
     <string name="unlock_calib_g_app1">Откройте заблокированное приложение</string>
     <string name="unlock_calib_g_app2">Дойдите до ввода пароля или PIN-кода, без распознавания лица или отпечатка</string>
     <string name="unlock_calib_g_app3">Введите его вручную</string>
-    <string name="unlock_calib_privacy">AirBridge не видит ваш PIN-код или графический ключ — этого не может ни одно приложение. Он запоминает только, какие кнопки вы нажимаете, чтобы дойти до блокировки, и повторяет их. Чтобы разблокировка с Touch ID работала, PIN-код всё равно нужно сохранить выше.</string>
+    <string name="unlock_calib_privacy">AirBridge не видит ваш PIN-код или графический ключ — ни одно приложение не может их видеть. Он лишь запоминает, какие кнопки вы нажимаете, чтобы открыть экран ввода, и повторяет их. Для разблокировки с компьютера всё равно нужно сохранить PIN выше.</string>
     <!-- results -->
     <string name="unlock_calib_learned">Изучено</string>
     <string name="unlock_calib_partly">Изучено частично</string>

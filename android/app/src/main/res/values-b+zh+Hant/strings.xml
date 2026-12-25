@@ -35,12 +35,12 @@
     <string name="xfer_cancel_yes">取消傳輸</string>
     <string name="xfer_cancelling">正在取消…</string>
     <string name="unlock_section">用電腦解鎖</string>
-    <string name="unlock_switch">用Touch ID 解鎖</string>
-    <string name="unlock_switch_sub">能夠驗證你指紋（Touch ID）的電腦可以開啟這部手機。請在下方錄入你的鎖，讓 AirBridge 替你輸入。你的鎖會被密封在這部手機上，永遠不會離開它。</string>
+    <string name="unlock_switch">使用電腦解鎖</string>
+    <string name="unlock_switch_sub">可驗證您身分的電腦（Touch ID、Windows Hello 或指紋辨識器）可以解鎖這部手機。請在下方登錄您的鎖定方式，讓 AirBridge 為您輸入。您的鎖定資料會加密封存在這部手機上，絕不會離開裝置。</string>
     <string name="unlock_screen_row">手機螢幕鎖定</string>
     <string name="unlock_apps_row">應用程式鎖</string>
     <string name="unlock_touchid_row">在你的電腦上</string>
-    <string name="unlock_touchid_sub">只有已在電腦Touch ID 中登記的指紋才能開啟手機。密碼不行，未知的手指也不行。如果Touch ID 無法讀取你的手指（潮溼或不乾淨），電腦會告訴你原因。</string>
+    <string name="unlock_touchid_sub">只有已在電腦上註冊的生物辨識（Touch ID、Windows Hello 或指紋）才能解鎖手機。一般密碼或未知的手指無法解鎖。如果驗證失敗，電腦會告訴您原因。</string>
     <string name="unlock_not_set">尚未設定</string>
     <string name="unlock_set_pattern">已設定圖案</string>
     <string name="unlock_set_pin">已設定 PIN 碼</string>
@@ -81,7 +81,7 @@
     <string name="unlock_calib_g_app1">開啟一個你已加鎖的應用程式</string>
     <string name="unlock_calib_g_app2">輕觸進入密碼或 PIN 碼介面，不要使用面部或指紋</string>
     <string name="unlock_calib_g_app3">手動輸入</string>
-    <string name="unlock_calib_privacy">AirBridge 無法看到你的 PIN 碼或圖案，任何應用程式都不能。它只會記下你為了到達螢幕鎖定輕觸了哪些按鈕，以便重複這些操作。你仍需要在上方儲存 PIN 碼，Touch ID 解鎖才能使用。</string>
+    <string name="unlock_calib_privacy">AirBridge 無法看到您的 PIN 或圖形，任何 App 都看不到。它只會記下您前往鎖定畫面時點擊的按鈕以便重複操作。您仍需在上方儲存 PIN，才能使用電腦解鎖。</string>
     <string name="unlock_calib_learned">已學會</string>
     <string name="unlock_calib_partly">已部分學會</string>
     <string name="unlock_calib_recalibrate">重新校準</string>

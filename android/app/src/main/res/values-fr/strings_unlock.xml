@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">Déverrouiller avec un ordinateur</string>
-    <string name="unlock_switch">Déverrouiller avec Touch ID</string>
-    <string name="unlock_switch_sub">Un ordinateur qui vérifie votre empreinte (Touch ID) peut ouvrir ce téléphone. Enregistrez votre verrouillage ci-dessous pour qu\'AirBridge puisse le saisir à votre place. Il est chiffré sur ce téléphone et n\'en sort jamais.</string>
+    <string name="unlock_switch">Déverrouiller avec votre ordinateur</string>
+    <string name="unlock_switch_sub">Un ordinateur qui vérifie votre identité (Touch ID, Windows Hello ou lecteur d’empreintes) peut ouvrir ce téléphone. Enregistrez votre verrouillage ci-dessous pour qu’AirBridge puisse le saisir pour vous. Votre verrouillage reste scellé sur ce téléphone et ne le quitte jamais.</string>
     <string name="unlock_screen_row">Écran de verrouillage du téléphone</string>
     <string name="unlock_apps_row">Verrous d\'applis</string>
     <string name="unlock_touchid_row">Sur votre ordinateur</string>
-    <string name="unlock_touchid_sub">Seule une empreinte déjà enregistrée dans Touch ID sur l\'ordinateur ouvre le téléphone. Un mot de passe ne suffit pas, un doigt inconnu non plus. Si Touch ID ne peut pas lire votre doigt (mouillé ou sale), l\'ordinateur vous dit pourquoi.</string>
+    <string name="unlock_touchid_sub">Seule la biométrie déjà enregistrée sur l’ordinateur (Touch ID, Windows Hello ou empreinte) ouvre le téléphone. Un mot de passe simple ou un doigt inconnu ne le peut pas. Si la vérification échoue, l’ordinateur vous dit pourquoi.</string>
     <string name="unlock_not_set">Non configuré</string>
     <string name="unlock_set_pattern">Schéma enregistré</string>
     <string name="unlock_set_pin">Code PIN enregistré</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">Ouvrez une appli que vous avez verrouillée</string>
     <string name="unlock_calib_g_app2">Avancez jusqu\'au mot de passe ou au code PIN, pas au visage ni à l\'empreinte</string>
     <string name="unlock_calib_g_app3">Saisissez-le à la main</string>
-    <string name="unlock_calib_privacy">AirBridge ne peut pas voir votre code PIN ni votre schéma, aucune appli ne le peut. Il note seulement les boutons que vous touchez pour arriver au verrouillage, afin de les refaire. Vous devez quand même enregistrer votre code PIN plus haut pour que le déverrouillage avec Touch ID marche.</string>
+    <string name="unlock_calib_privacy">AirBridge ne peut pas voir votre code PIN ni votre schéma, aucune application ne le peut. Il note seulement quels boutons vous touchez pour atteindre le verrouillage afin de les répéter. Vous devez tout de même enregistrer votre code PIN ci-dessus pour que le déverrouillage depuis l’ordinateur fonctionne.</string>
     <string name="unlock_calib_learned">Appris</string>
     <string name="unlock_calib_partly">Appris en partie</string>
     <string name="unlock_calib_recalibrate">Calibrer à nouveau</string>

@@ -35,12 +35,12 @@
     <string name="xfer_cancel_yes">전송 취소</string>
     <string name="xfer_cancelling">취소하는 중…</string>
     <string name="unlock_section">컴퓨터로 잠금 해제</string>
-    <string name="unlock_switch">Touch ID로 잠금 해제</string>
-    <string name="unlock_switch_sub">지문(Touch ID)을 확인하는 컴퓨터로 이 휴대폰을 열 수 있어요. AirBridge가 대신 입력할 수 있도록 아래에 잠금을 등록하세요. 잠금 정보는 이 휴대폰 안에 봉인되고 밖으로 나가지 않아요.</string>
+    <string name="unlock_switch">컴퓨터로 잠금 해제</string>
+    <string name="unlock_switch_sub">본인을 확인하는 컴퓨터(Touch ID, Windows Hello 또는 지문 인식기)로 이 휴대폰을 열 수 있습니다. 아래에 잠금을 등록하면 AirBridge가 대신 입력합니다. 잠금 정보는 이 휴대폰에만 안전하게 보관되며 외부로 나가지 않습니다.</string>
     <string name="unlock_screen_row">휴대폰 잠금 화면</string>
     <string name="unlock_apps_row">앱 잠금</string>
     <string name="unlock_touchid_row">컴퓨터에서</string>
-    <string name="unlock_touchid_sub">컴퓨터의 Touch ID에 이미 등록된 지문으로만 휴대폰이 열려요. 암호나 등록되지 않은 손가락으로는 열리지 않아요. 손가락이 젖었거나 더러워서 Touch ID가 읽지 못하면 컴퓨터가 이유를 알려 줘요.</string>
+    <string name="unlock_touchid_sub">컴퓨터에 이미 등록된 생체 인증(Touch ID, Windows Hello 또는 지문)으로만 휴대폰이 열립니다. 일반 비밀번호나 등록되지 않은 손가락으로는 열리지 않습니다. 인증에 실패하면 컴퓨터가 이유를 알려줍니다.</string>
     <string name="unlock_not_set">설정 안 됨</string>
     <string name="unlock_set_pattern">패턴 설정됨</string>
     <string name="unlock_set_pin">PIN 설정됨</string>
@@ -81,7 +81,7 @@
     <string name="unlock_calib_g_app1">잠가 둔 앱을 여세요</string>
     <string name="unlock_calib_g_app2">얼굴이나 지문이 아니라 비밀번호나 PIN 화면까지 탭해서 가세요</string>
     <string name="unlock_calib_g_app3">직접 입력하세요</string>
-    <string name="unlock_calib_privacy">AirBridge는 PIN이나 패턴을 볼 수 없고, 어떤 앱도 볼 수 없어요. 잠금 화면까지 가려고 탭한 버튼만 기록해서 똑같이 반복해요. Touch ID 잠금 해제가 작동하려면 위에서 PIN을 저장해야 해요.</string>
+    <string name="unlock_calib_privacy">AirBridge는 PIN이나 패턴을 볼 수 없으며 어떤 앱도 볼 수 없습니다. 잠금 화면까지 이동하기 위해 어떤 버튼을 누르는지만 기록해 다시 실행합니다. 컴퓨터 잠금 해제를 사용하려면 위에서 PIN을 저장해야 합니다.</string>
     <string name="unlock_calib_learned">익힘</string>
     <string name="unlock_calib_partly">일부 익힘</string>
     <string name="unlock_calib_recalibrate">다시 보정</string>

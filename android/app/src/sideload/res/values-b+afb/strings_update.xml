@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upd_ready">AirBridge %1$s جاهز</string>
+    <string name="upd_loading">جارٍ تنزيل AirBridge %1$s</string>
+    <string name="upd_installing">جارٍ تثبيت AirBridge %1$s</string>
+    <string name="upd_failed">لم ينجح التحديث</string>
+    <string name="upd_go">تحديث (%1$s)</string>
+    <string name="upd_later">ليس الآن</string>
+    <string name="upd_again">حاول مرة أخرى</string>
+    <string name="upd_no_net">لا يوجد اتصال بالتنزيل. حاول مرة أخرى بعد لحظة.</string>
+    <string name="upd_wrong">لم يكن التنزيل كاملًا أو أصليًا، لذا تم التخلص منه.</string>
+    <string name="upd_no_room">لا توجد مساحة كافية على هذا الهاتف.</string>
+    <string name="upd_no_install">لم يثبته Android. الإصدار الحالي سيواصل العمل.</string>
+    <string name="upd_switch">أخبرني بالإصدارات الجديدة</string>
+    <string name="upd_switch_sub">يبحث مرة واحدة عند تشغيل AirBridge. لا يُرسَل أي شيء عنك أو عن هذا الهاتف.</string>
+    <string name="upd_check">التحقق من التحديثات</string>
+    <string name="upd_check_now">تحقق الآن</string>
+    <string name="upd_latest">AirBridge محدَّث</string>
+    <string name="upd_no_answer">لا يوجد اتصال. حاول مرة أخرى بعد لحظة.</string>
+    <string name="upd_looking">جارٍ البحث…</string>
+</resources>

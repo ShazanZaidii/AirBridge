@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">Desbloquear con una computadora</string>
-    <string name="unlock_switch">Desbloquear con Touch ID</string>
-    <string name="unlock_switch_sub">Una computadora que comprueba tu huella (Touch ID) puede abrir este teléfono. Registra tu bloqueo abajo para que AirBridge lo introduzca por ti. Tu bloqueo queda cifrado en este teléfono y nunca sale de él.</string>
+    <string name="unlock_switch">Desbloquear con tu ordenador</string>
+    <string name="unlock_switch_sub">Un ordenador que verifique tu identidad (Touch ID, Windows Hello o lector de huellas) puede abrir este teléfono. Registra tu bloqueo abajo para que AirBridge pueda introducirlo por ti. Tu bloqueo queda sellado en este teléfono y nunca sale de él.</string>
     <string name="unlock_screen_row">Pantalla de bloqueo del teléfono</string>
     <string name="unlock_apps_row">Bloqueos de apps</string>
     <string name="unlock_touchid_row">En tu computadora</string>
-    <string name="unlock_touchid_sub">Solo abre el teléfono una huella ya registrada en el Touch ID de la computadora. Una contraseña no sirve, ni tampoco un dedo desconocido. Si Touch ID no puede leer tu dedo (mojado o sucio), la computadora te dice por qué.</string>
+    <string name="unlock_touchid_sub">Solo la biometría ya registrada en el ordenador (Touch ID, Windows Hello o huella) abre el teléfono. Una contraseña normal o un dedo desconocido no lo hará. Si la verificación falla, el ordenador te dice por qué.</string>
     <string name="unlock_not_set">Sin configurar</string>
     <string name="unlock_set_pattern">Patrón guardado</string>
     <string name="unlock_set_pin">PIN guardado</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">Abre una app que tengas bloqueada</string>
     <string name="unlock_calib_g_app2">Avanza hasta la contraseña o el PIN, no la cara ni la huella</string>
     <string name="unlock_calib_g_app3">Introdúcelo a mano</string>
-    <string name="unlock_calib_privacy">AirBridge no puede ver tu PIN ni tu patrón; ninguna app puede. Solo anota qué botones tocas para llegar al bloqueo, para poder repetirlos. Aun así, debes guardar tu PIN arriba para que funcione el desbloqueo con Touch ID.</string>
+    <string name="unlock_calib_privacy">AirBridge no puede ver tu PIN ni tu patrón, ninguna app puede. Solo anota qué botones tocas para llegar al bloqueo y poder repetirlos. Aún debes guardar tu PIN arriba para que funcione el desbloqueo desde el ordenador.</string>
     <string name="unlock_calib_learned">Aprendido</string>
     <string name="unlock_calib_partly">Aprendido en parte</string>
     <string name="unlock_calib_recalibrate">Volver a calibrar</string>

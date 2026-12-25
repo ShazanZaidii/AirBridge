@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">ಕಂಪ್ಯೂಟರ್‌ನಿಂದ ಅನ್‌ಲಾಕ್ ಮಾಡಿ</string>
-    <string name="unlock_switch">Touch ID ಯಿಂದ ಅನ್‌ಲಾಕ್ ಮಾಡಿ</string>
-    <string name="unlock_switch_sub">ನಿಮ್ಮ ಬೆರಳಚ್ಚನ್ನು ಪರಿಶೀಲಿಸುವ ಕಂಪ್ಯೂಟರ್ (Touch ID) ಈ ಫೋನ್ ತೆರೆಯಬಹುದು. ಏರ್‌ಬ್ರಿಡ್ಜ್ ನಿಮಗಾಗಿ ನಮೂದಿಸಲು ಕೆಳಗೆ ನಿಮ್ಮ ಲಾಕ್ ದಾಖಲಿಸಿ. ನಿಮ್ಮ ಲಾಕ್ ಈ ಫೋನ್‌ನಲ್ಲೇ ಭದ್ರವಾಗಿರುತ್ತದೆ ಮತ್ತು ಎಂದಿಗೂ ಹೊರಹೋಗುವುದಿಲ್ಲ.</string>
+    <string name="unlock_switch">ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಿಂದ ಅನ್‌ಲಾಕ್ ಮಾಡಿ</string>
+    <string name="unlock_switch_sub">ನಿಮ್ಮನ್ನು ದೃಢೀಕರಿಸುವ ಕಂಪ್ಯೂಟರ್ (Touch ID, Windows Hello, ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್ ರೀಡರ್) ಈ ಫೋನ್ ಅನ್ನು ತೆರೆಯಬಲ್ಲದು. AirBridge ನಿಮಗಾಗಿ ನಮೂದಿಸಲು ಕೆಳಗೆ ನಿಮ್ಮ ಲಾಕ್ ನೋಂದಾಯಿಸಿ. ನಿಮ್ಮ ಲಾಕ್ ಈ ಫೋನ್‌ನಲ್ಲೇ ಭದ್ರವಾಗಿರುತ್ತದೆ ಮತ್ತು ಎಂದಿಗೂ ಹೊರಹೋಗುವುದಿಲ್ಲ.</string>
     <string name="unlock_screen_row">ಫೋನ್‌ನ ಲಾಕ್ ಸ್ಕ್ರೀನ್</string>
     <string name="unlock_apps_row">ಆ್ಯಪ್ ಲಾಕ್‌ಗಳು</string>
     <string name="unlock_touchid_row">ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ</string>
-    <string name="unlock_touchid_sub">ಕಂಪ್ಯೂಟರ್‌ನ Touch ID ಯಲ್ಲಿ ಈಗಾಗಲೇ ದಾಖಲಾದ ಬೆರಳಚ್ಚಿನಿಂದ ಮಾತ್ರ ಫೋನ್ ತೆರೆಯುತ್ತದೆ. ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ತೆರೆಯುವುದಿಲ್ಲ, ಗೊತ್ತಿಲ್ಲದ ಬೆರಳಿನಿಂದಲೂ ಇಲ್ಲ. Touch ID ಗೆ ನಿಮ್ಮ ಬೆರಳು ಓದಲಾಗದಿದ್ದರೆ (ಒದ್ದೆ ಅಥವಾ ಕೊಳಕು), ಕಂಪ್ಯೂಟರ್ ಕಾರಣ ಹೇಳುತ್ತದೆ.</string>
+    <string name="unlock_touchid_sub">ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಈಗಾಗಲೇ ನೋಂದಾಯಿಸಿರುವ ಬಯೋಮೆಟ್ರಿಕ್ಸ್ (Touch ID, Windows Hello, ಅಥವಾ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್) ಮಾತ್ರ ಫೋನ್ ತೆರೆಯುತ್ತದೆ. ಸಾಮಾನ್ಯ ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ ಅಪರಿಚಿತ ಬೆರಳು ತೆರೆಯುವುದಿಲ್ಲ. ದೃಢೀಕರಣ ವಿಫಲವಾದರೆ ಕಂಪ್ಯೂಟರ್ ಕಾರಣ ತಿಳಿಸುತ್ತದೆ.</string>
     <string name="unlock_not_set">ಸೆಟ್ ಆಗಿಲ್ಲ</string>
     <string name="unlock_set_pattern">ಪ್ಯಾಟರ್ನ್ ಸೆಟ್ ಆಗಿದೆ</string>
     <string name="unlock_set_pin">ಪಿನ್ ಸೆಟ್ ಆಗಿದೆ</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">ನೀವು ಲಾಕ್ ಮಾಡಿದ ಒಂದು ಆ್ಯಪ್ ತೆರೆಯಿರಿ</string>
     <string name="unlock_calib_g_app2">ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ ಪಿನ್‌ವರೆಗೆ ಹೋಗಿ, ಮುಖ ಅಥವಾ ಬೆರಳಚ್ಚು ಅಲ್ಲ</string>
     <string name="unlock_calib_g_app3">ಕೈಯಿಂದ ನಮೂದಿಸಿ</string>
-    <string name="unlock_calib_privacy">ಏರ್‌ಬ್ರಿಡ್ಜ್‌ಗೆ ನಿಮ್ಮ ಪಿನ್ ಅಥವಾ ಪ್ಯಾಟರ್ನ್ ಕಾಣುವುದಿಲ್ಲ, ಯಾವ ಆ್ಯಪ್‌ಗೂ ಕಾಣುವುದಿಲ್ಲ. ಲಾಕ್ ತಲುಪಲು ನೀವು ಯಾವ ಬಟನ್‌ಗಳನ್ನು ಒತ್ತುತ್ತೀರಿ ಎಂಬುದನ್ನು ಮಾತ್ರ ಅದು ನೆನಪಿಡುತ್ತದೆ, ಮತ್ತೆ ಒತ್ತಲು. Touch ID ಯಿಂದ ಅನ್‌ಲಾಕ್ ಕೆಲಸ ಮಾಡಲು ನೀವು ನಿಮ್ಮ ಪಿನ್ ಅನ್ನು ಮೇಲೆ ಉಳಿಸಲೇಬೇಕು.</string>
+    <string name="unlock_calib_privacy">AirBridge ನಿಮ್ಮ PIN ಅಥವಾ ಪ್ಯಾಟರ್ನ್ ನೋಡಲು ಸಾಧ್ಯವಿಲ್ಲ, ಯಾವುದೇ ಆ್ಯಪ್‌ಗೂ ಸಾಧ್ಯವಿಲ್ಲ. ಲಾಕ್ ತಲುಪಲು ನೀವು ಯಾವ ಬಟನ್‌ಗಳನ್ನು ಒತ್ತುತ್ತೀರಿ ಎಂಬುದನ್ನು ಮಾತ್ರ ಗುರುತಿಸುತ್ತದೆ, ಅದನ್ನು ಪುನರಾವರ್ತಿಸಲು. ಕಂಪ್ಯೂಟರ್ ಅನ್‌ಲಾಕ್ ಕೆಲಸ ಮಾಡಲು ನೀವು ಮೇಲ್ಭಾಗದಲ್ಲಿ ನಿಮ್ಮ PIN ಉಳಿಸಬೇಕು.</string>
     <string name="unlock_calib_learned">ಕಲಿತಿದೆ</string>
     <string name="unlock_calib_partly">ಸ್ವಲ್ಪ ಕಲಿತಿದೆ</string>
     <string name="unlock_calib_recalibrate">ಮತ್ತೆ ಕಲಿಸಿ</string>

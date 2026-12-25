@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="unlock_section">కంప్యూటర్‌తో అన్‌లాక్ చేయండి</string>
-    <string name="unlock_switch">Touch IDతో అన్‌లాక్ చేయండి</string>
-    <string name="unlock_switch_sub">మీ వేలిముద్రను తనిఖీ చేసే కంప్యూటర్ (Touch ID) ఈ ఫోన్‌ను తెరవగలదు. ఎయిర్‌బ్రిడ్జ్ మీ కోసం ఎంటర్ చేయడానికి కింద మీ లాక్‌ను నమోదు చేయండి. మీ లాక్ ఈ ఫోన్‌లోనే భద్రంగా ఉంటుంది, ఎప్పుడూ బయటకు వెళ్లదు.</string>
+    <string name="unlock_switch">మీ కంప్యూటర్‌తో అన్‌లాక్ చేయండి</string>
+    <string name="unlock_switch_sub">మిమ్మల్ని ధృవీకరించే కంప్యూటర్ (Touch ID, Windows Hello లేదా వేలిముద్ర రీడర్) ఈ ఫోన్‌ను తెరవగలదు. AirBridge మీ కోసం నమోదు చేయడానికి కింద మీ లాక్‌ను నమోదు చేయండి. మీ లాక్ ఈ ఫోన్‌లోనే సురక్షితంగా ఉంటుంది, ఎప్పుడూ బయటకు వెళ్లదు.</string>
     <string name="unlock_screen_row">ఫోన్ లాక్ స్క్రీన్</string>
     <string name="unlock_apps_row">యాప్ లాక్‌లు</string>
     <string name="unlock_touchid_row">మీ కంప్యూటర్‌లో</string>
-    <string name="unlock_touchid_sub">కంప్యూటర్ Touch IDలో ఇప్పటికే నమోదైన వేలిముద్రతోనే ఫోన్ తెరుచుకుంటుంది. పాస్‌వర్డ్‌తో తెరుచుకోదు, తెలియని వేలితోనూ తెరుచుకోదు. Touch ID మీ వేలిని చదవలేకపోతే (తడి లేదా మురికి), కంప్యూటర్ కారణం చెబుతుంది.</string>
+    <string name="unlock_touchid_sub">కంప్యూటర్‌లో ఇప్పటికే నమోదు చేసిన బయోమెట్రిక్ (Touch ID, Windows Hello లేదా వేలిముద్ర) మాత్రమే ఫోన్‌ను తెరుస్తుంది. సాధారణ పాస్‌వర్డ్ లేదా తెలియని వేలు తెరవదు. ధృవీకరణ విఫలమైతే కంప్యూటర్ కారణం చెబుతుంది.</string>
     <string name="unlock_not_set">సెట్ కాలేదు</string>
     <string name="unlock_set_pattern">ప్యాటర్న్ సెట్ అయింది</string>
     <string name="unlock_set_pin">పిన్ సెట్ అయింది</string>
@@ -47,7 +47,7 @@
     <string name="unlock_calib_g_app1">మీరు లాక్ చేసిన ఒక యాప్ తెరవండి</string>
     <string name="unlock_calib_g_app2">పాస్‌వర్డ్ లేదా పిన్ వరకు వెళ్లండి, ముఖం లేదా వేలిముద్ర కాదు</string>
     <string name="unlock_calib_g_app3">చేతితో ఎంటర్ చేయండి</string>
-    <string name="unlock_calib_privacy">ఎయిర్‌బ్రిడ్జ్ మీ పిన్‌ను గానీ ప్యాటర్న్‌ను గానీ చూడలేదు, ఏ యాప్ చూడలేదు. లాక్ వరకు వెళ్లడానికి మీరు ఏ బటన్లు నొక్కుతారో మాత్రమే అది గుర్తుంచుకుంటుంది, మళ్లీ నొక్కడానికి. Touch IDతో అన్‌లాక్ పనిచేయడానికి మీ పిన్‌ను పైన సేవ్ చేయాలి.</string>
+    <string name="unlock_calib_privacy">AirBridge మీ PIN లేదా ప్యాటర్న్‌ను చూడలేదు, ఏ యాప్ చూడలేదు. లాక్ వద్దకు చేరడానికి మీరు ఏ బటన్లను నొక్కుతారో మాత్రమే గుర్తుంచుకుని మళ్లీ చేస్తుంది. కంప్యూటర్ అన్‌లాక్ పనిచేయడానికి పైన మీ PIN ని సేవ్ చేయాలి.</string>
     <string name="unlock_calib_learned">నేర్చుకుంది</string>
     <string name="unlock_calib_partly">కొంత నేర్చుకుంది</string>
     <string name="unlock_calib_recalibrate">మళ్లీ నేర్పండి</string>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upd_ready">Доступна версия AirBridge %1$s</string>
+    <string name="upd_loading">Загрузка AirBridge %1$s</string>
+    <string name="upd_installing">Установка AirBridge %1$s</string>
+    <string name="upd_failed">Не удалось обновить</string>
+    <string name="upd_go">Обновить (%1$s)</string>
+    <string name="upd_later">Не сейчас</string>
+    <string name="upd_again">Повторить</string>
+    <string name="upd_no_net">Нет подключения для загрузки. Попробуйте чуть позже.</string>
+    <string name="upd_wrong">Загруженный файл повреждён или не прошёл проверку и был удалён.</string>
+    <string name="upd_no_room">Недостаточно места на этом телефоне.</string>
+    <string name="upd_no_install">Android не установил обновление. Текущая версия продолжит работать.</string>
+    <string name="upd_switch">Сообщать о новых версиях</string>
+    <string name="upd_switch_sub">Проверяет один раз при запуске AirBridge. Никакие данные о вас или телефоне не отправляются.</string>
+    <string name="upd_check">Проверить обновления</string>
+    <string name="upd_check_now">Проверить сейчас</string>
+    <string name="upd_latest">Установлена последняя версия AirBridge</string>
+    <string name="upd_no_answer">Нет подключения. Попробуйте чуть позже.</string>
+    <string name="upd_looking">Проверка…</string>
+</resources>

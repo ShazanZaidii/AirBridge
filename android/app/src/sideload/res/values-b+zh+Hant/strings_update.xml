@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upd_ready">AirBridge %1$s 已就緒</string>
+    <string name="upd_loading">正在下載 AirBridge %1$s</string>
+    <string name="upd_installing">正在安裝 AirBridge %1$s</string>
+    <string name="upd_failed">更新未成功</string>
+    <string name="upd_go">更新 (%1$s)</string>
+    <string name="upd_later">稍後再說</string>
+    <string name="upd_again">再試一次</string>
+    <string name="upd_no_net">無法連線至下載伺服器。請稍後再試。</string>
+    <string name="upd_wrong">下載不完整或非正版，已捨棄。</string>
+    <string name="upd_no_room">此手機的儲存空間不足。</string>
+    <string name="upd_no_install">Android 未能安裝。您目前的版本會繼續運作。</string>
+    <string name="upd_switch">有新版本時通知我</string>
+    <string name="upd_switch_sub">會在 AirBridge 啟動時檢查一次。不會傳送任何關於您或此手機的資訊。</string>
+    <string name="upd_check">檢查更新</string>
+    <string name="upd_check_now">立即檢查</string>
+    <string name="upd_latest">AirBridge 已是最新版本</string>
+    <string name="upd_no_answer">沒有連線。請稍後再試。</string>
+    <string name="upd_looking">正在檢查…</string>
+</resources>
