@@ -172,9 +172,9 @@ nonisolated final class Session: @unchecked Sendable {
         guard prompt != nil else { return }
         switch (role, state) {
         case (.client, .awaitingUserConfirm):
-            if accept { sendConfirmProof() } else { finishClient(.pairFailed("cancelled")) }
+            if accept { sendConfirmProof() } else { send(["t": "bye", "reason": "user"]); finishClient(.pairFailed("cancelled")) }
         case (.client, .awaitingPairResult):
-            if !accept { finishClient(.pairFailed("cancelled")) }
+            if !accept { send(["t": "bye", "reason": "user"]); finishClient(.pairFailed("cancelled")) }
         default:
             break
         }
@@ -450,6 +450,10 @@ nonisolated final class Session: @unchecked Sendable {
 
         case (.client, _, "pair_fail"):
             finishClient(.pairFailed(msg.str("reason") ?? "bad_proof"))
+
+        case (.client, .awaitingUserConfirm, "bye"), (.client, .awaitingPairResult, "bye"):
+            // The host cancelled/closed the pairing prompt: close right away so our sheet dismisses at once.
+            finishClient(.pairFailed("cancelled"))
 
         default:
             break // Rule 5: nothing else before ready.

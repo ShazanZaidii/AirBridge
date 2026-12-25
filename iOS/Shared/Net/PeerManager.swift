@@ -232,7 +232,12 @@ nonisolated final class PeerManager: @unchecked Sendable {
     /// The user answered a confirm-mode prompt (Accept/Confirm = true, Reject/Cancel = false).
     func respondToPairing(promptId: String, accept: Bool) {
         queue.async { [self] in
-            pending.values.first { $0.prompt?.id == promptId }?.userResponded(accept: accept)
+            if let s = pending.values.first(where: { $0.prompt?.id == promptId }) {
+                s.userResponded(accept: accept)
+            } else {
+                // Session already closed before the tap arrived: dismiss the stale prompt.
+                pairPromptEnded(promptId)
+            }
         }
     }
 
