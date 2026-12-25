@@ -1391,13 +1391,21 @@ A device that wants its battery shown elsewhere (a phone on a Mac or a PC, a lap
 every ready peer that advertised the `battery_sink` cap:
 
 ```json
-{"t":"dev_battery","pct":87,"charging":true}
+{"t":"dev_battery","pct":87,"charging":true,
+ "accessories":[{"id":"bt:aa:bb:cc:dd:ee:01","name":"WH-1000XM5","kind":"headphones","pct":60,"charging":false}]}
 ```
 
-`pct` is 0–100. It is sent once when the peer becomes ready and again whenever `pct` or `charging` changes (never for
-temperature or voltage changes). The sink shows the entry only while that peer is connected and removes it on disconnect.
-A PC without a battery sends nothing. Nothing else about the device is sent. The Mac lists the entry in the system's own
-battery list, so it shows in the Batteries widget (a phone with the phone picture, a computer with the neutral symbol).
+`pct` is 0–100. It is sent once when the peer becomes ready and again whenever `pct`, `charging`, or the connected
+`accessories` list changes (never for temperature or voltage changes). The sink shows the entry only while that peer is
+connected and removes it on disconnect. A PC without a battery sends nothing. Nothing else about the device is sent. The
+Mac lists the entry in the system's own battery list, so it shows in the Batteries widget (a phone with the phone picture,
+a computer with the neutral symbol).
+
+- `accessories` (optional): connected Bluetooth accessories whose battery level is known to the sender. Each item holds
+  `id` (stable identifier scoped to the sender), `name` (display name), `kind` (`headphones`, `earbuds`, `watch`,
+  `speaker`, `keyboard`, `mouse`, or `accessory`), `pct` (0–100), and `charging` (boolean, default `false`). Omitted when
+  empty. Backward-compatible: older peers ignore `accessories`. Sinks that combine accessories from multiple devices may
+  deduplicate multipoint accessories connected to more than one device by normalized name.
 
 ## 15. Screen time
 
