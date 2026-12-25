@@ -20,7 +20,7 @@ Pushing to the branch `release-test` is a dry run of whatever is on it.
 The branch `updates` holds two files and nothing else: `updates.json` (version, what's new, and for every system the link, size and
 SHA-256) and `updates.json.sig`. The workflow writes them once the release is out. (3.5 still looked beside the downloads, so 3.6
 carries the two files there as well, and later releases don't.) An app reads both once when it starts and, on a computer, once a day. The request says nothing but
-"AirBridge", and "Tell me about new versions" in Settings turns it off.
+"AirBridge", and "Tell me about new versions" in Settings turns it off. "Check for updates" under it looks at once, also with the switch off.
 
 - The list must be signed (ECDSA P-256, SHA-256) with the release key. The apps know only its public half, so a list or a download
   that was changed on the way, or put there by somebody else, is ignored.

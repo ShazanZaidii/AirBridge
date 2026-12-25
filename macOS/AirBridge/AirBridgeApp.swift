@@ -683,6 +683,7 @@ struct MenuView: View {
     @AppStorage(MacScreenshots.enabledKey) private var screenshotsToClipboard = false
     @AppStorage(Updater.checkKey) private var updateCheck = true
     @AppStorage(PeerManager.forgetInactiveKey) private var forgetInactive = false
+    @ObservedObject private var updater = Updater.shared
     @ObservedObject private var phoneNotifs = PhoneNotifCenter.shared
     @ObservedObject private var airWeb = AirWebWindow.shared
     @ObservedObject private var hud = TransferHUD.shared
@@ -1227,6 +1228,11 @@ struct MenuView: View {
             SettingToggleRow(icon: "arrow.down.circle", title: tr("Tell me about new versions"),
                              hint: tr("Looks when AirBridge starts. Nothing about you or this Mac is sent"), isOn: $updateCheck)
                 .onChange(of: updateCheck) { updateCheck ? Updater.shared.look() : Updater.shared.later() }
+            if updater.canCheck {
+                SettingActionRow(icon: "arrow.triangle.2.circlepath", title: tr("Check for updates"),
+                                 hint: updater.said.isEmpty ? "AirBridge \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")" : updater.said,
+                                 action: tr("Check now")) { updater.check() }
+            }
             SettingToggleRow(icon: "power", title: tr("Open at login"), hint: tr("Phones reconnect and screen time counts from the start"),
                              isOn: Binding(get: { LoginItem.isOn }, set: { LoginItem.set($0) }))
             SettingToggleRow(icon: "calendar.badge.minus", title: tr("Forget inactive devices after 30 days"),

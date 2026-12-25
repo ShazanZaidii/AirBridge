@@ -13,4 +13,9 @@
     <string name="upd_no_install">Android ne l\'a pas installé. Votre version actuelle continue de marcher.</string>
     <string name="upd_switch">Me signaler les nouvelles versions</string>
     <string name="upd_switch_sub">Vérifie une fois au démarrage d\'AirBridge. Rien sur vous ni sur ce téléphone n\'est envoyé.</string>
+    <string name="upd_check">Rechercher des mises à jour</string>
+    <string name="upd_check_now">Vérifier</string>
+    <string name="upd_latest">AirBridge est à jour</string>
+    <string name="upd_no_answer">Pas de connexion. Réessayez dans un instant.</string>
+    <string name="upd_looking">Recherche…</string>
 </resources>

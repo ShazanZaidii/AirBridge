@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -15,6 +16,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.shazan.airbridge.R
 import com.shazan.airbridge.ui.theme.AbCard
 import com.shazan.airbridge.ui.theme.Dimens
+import com.shazan.airbridge.ui.theme.InfoRow
 import com.shazan.airbridge.ui.theme.PrimaryButton
 import com.shazan.airbridge.ui.theme.SwitchRow
 
@@ -84,4 +87,15 @@ internal fun UpdateCard() {
 internal fun UpdateSwitch() {
     var on by remember { mutableStateOf(Updater.on) }
     SwitchRow(stringResource(R.string.upd_switch), stringResource(R.string.upd_switch_sub), on, { on = it; Updater.on = it })
+    if (!Updater.canCheck) return
+    val checked by Updater.checked.collectAsState()
+    InfoRow(title = stringResource(R.string.upd_check), subtitle = when (val c = checked) {
+        Updater.Checked.Idle -> null
+        Updater.Checked.Looking -> stringResource(R.string.upd_looking)
+        Updater.Checked.Latest -> stringResource(R.string.upd_latest)
+        Updater.Checked.NoAnswer -> stringResource(R.string.upd_no_answer)
+        is Updater.Checked.Found -> stringResource(R.string.upd_ready, c.version)
+    }, trailing = {
+        TextButton(onClick = { Updater.check() }, enabled = checked != Updater.Checked.Looking, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.upd_check_now)) }
+    })
 }

@@ -75,6 +75,7 @@ pub struct Updater {
     found: Arc<Mutex<Option<Release>>>,
     stop: Arc<AtomicBool>,
     busy: Arc<AtomicBool>,
+    checking: Arc<AtomicBool>,
 }
 
 /// The AppImage this runs from; a build from source or a package has none and is updated another way.
@@ -89,8 +90,12 @@ fn agent() -> ureq::Agent {
 
 impl Updater {
     pub fn start(window: slint::Weak<MainWindow>) -> Updater {
-        let u = Updater { window, found: Default::default(), stop: Default::default(), busy: Default::default() };
+        let u = Updater { window, found: Default::default(), stop: Default::default(), busy: Default::default(), checking: Default::default() };
         if appimage().is_some() {
+            if let Some(w) = u.window.upgrade() {
+                w.set_update_can(true);
+                w.set_update_status(concat!("AirBridge ", env!("CARGO_PKG_VERSION")).into());
+            }
             let me = u.clone();
             let _ = std::thread::Builder::new().name("update".into()).spawn(move || {
                 std::thread::sleep(Duration::from_secs(8));
@@ -103,11 +108,8 @@ impl Updater {
         u
     }
 
-    /// Quiet when there is nothing new or no internet.
-    fn look(&self) {
-        if !crate::settings::load(&net::store::default_dir()).update_check || self.busy.load(Ordering::SeqCst) {
-            return;
-        }
+    /// The newer version in the signed list, if there is one. `Err` when the list can't be read or isn't ours.
+    fn find() -> Result<Option<Release>, ()> {
         // For tests: another place to look. What is there still has to be signed.
         let from = std::env::var("AIRBRIDGE_UPDATE_URL").unwrap_or_else(|_| HOME.into());
         let read = |name: &str| -> Option<Vec<u8>> {
@@ -115,12 +117,20 @@ impl Updater {
             agent().get(&format!("{from}{name}")).call().ok()?.into_reader().take(256 * 1024).read_to_end(&mut b).ok()?;
             Some(b)
         };
-        let (Some(list), Some(signature)) = (read("updates.json"), read("updates.json.sig")) else { return };
+        let (Some(list), Some(signature)) = (read("updates.json"), read("updates.json.sig")) else { return Err(()) };
         if !genuine(&list, &String::from_utf8_lossy(&signature), KEY) {
             eprintln!("airbridge: update: the list of versions is not signed by AirBridge, ignored");
+            return Err(());
+        }
+        Ok(newer(&list, &format!("linux-{}", std::env::consts::ARCH), env!("CARGO_PKG_VERSION")))
+    }
+
+    /// Quiet when there is nothing new or no internet.
+    fn look(&self) {
+        if !crate::settings::load(&net::store::default_dir()).update_check || self.busy.load(Ordering::SeqCst) {
             return;
         }
-        let Some(r) = newer(&list, &format!("linux-{}", std::env::consts::ARCH), env!("CARGO_PKG_VERSION")) else { return };
+        let Ok(Some(r)) = Self::find() else { return };
         crate::xfer::desktop_notice(&tr!("AirBridge {0} is ready", r.version), &tr!("Open AirBridge to update. It takes a moment."));
         *self.found.lock().unwrap() = Some(r.clone());
         self.show(Show::Ready(r));
@@ -129,6 +139,35 @@ impl Updater {
     pub fn look_now(&self) {
         let me = self.clone();
         let _ = std::thread::Builder::new().name("update".into()).spawn(move || me.look());
+    }
+
+    /// "Check for updates" in Settings: looks now, also with the switch off, and says what it found under the button.
+    pub fn check(&self) {
+        if self.busy.load(Ordering::SeqCst) || self.checking.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.say(tr!("Looking…"));
+        let me = self.clone();
+        let _ = std::thread::Builder::new().name("update".into()).spawn(move || {
+            let found = Self::find();
+            me.checking.store(false, Ordering::SeqCst);
+            match found {
+                Ok(Some(r)) => {
+                    me.say(tr!("AirBridge {0} is ready", r.version));
+                    if !me.busy.load(Ordering::SeqCst) {
+                        *me.found.lock().unwrap() = Some(r.clone());
+                        me.show(Show::Ready(r));
+                    }
+                }
+                Ok(None) => me.say(tr!("AirBridge is up to date")),
+                Err(()) => me.say(tr!("No connection. Try again in a moment.")),
+            }
+        });
+    }
+
+    /// The line under "Check for updates".
+    fn say(&self, what: String) {
+        let _ = self.window.upgrade_in_event_loop(move |w| w.set_update_status(what.into()));
     }
 
     /// Until the next start (or the next day).

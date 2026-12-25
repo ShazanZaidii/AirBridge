@@ -468,9 +468,10 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         // Any Settings switch by name, and the clipboard filters.
         let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
         let updates = crate::update::Updater::start(window.as_weak());
-        let (go, later) = (updates.clone(), updates.clone());
+        let (go, later, check) = (updates.clone(), updates.clone(), updates.clone());
         window.on_update_go(move || go.update());
         window.on_update_later(move || later.later());
+        window.on_update_check_now(move || check.check());
         window.on_set_flag(move |name, on| {
             let dir = net::store::default_dir();
             let mut st = crate::settings::load(&dir);

@@ -36,19 +36,50 @@ final class Updater: ObservableObject {
         daily = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { _ in MainActor.assumeIsolated { Updater.shared.look() } }
     }
 
+    /// The newer version in the signed list, `.some(nil)` when this one is the newest, nil when the list can't be read or isn't ours.
+    private func find(_ from: String) async -> UpdateRelease?? {
+        guard let list = URL(string: from + "updates.json"), let sig = URL(string: from + "updates.json.sig"),
+              let l = await Self.read(list), let s = await Self.read(sig) else { return nil }
+        guard UpdateList.genuine(l, signature: String(decoding: s, as: UTF8.self)) else { NSLog("[AirBridge] update: the list of versions is not signed by AirBridge, ignored"); return nil }
+        return .some(UpdateList.newer(l, file: "macos", than: mine))
+    }
+
     /// Quiet when there is nothing new or no internet.
     func look() {
-        guard on, state == .none, let from, let list = URL(string: from + "updates.json"), let sig = URL(string: from + "updates.json.sig") else { return }
+        guard on, state == .none, let from else { return }
         Task {
-            guard let l = await Self.read(list), let s = await Self.read(sig) else { return }
-            guard UpdateList.genuine(l, signature: String(decoding: s, as: UTF8.self)) else { NSLog("[AirBridge] update: the list of versions is not signed by AirBridge, ignored"); return }
-            guard let r = UpdateList.newer(l, file: "macos", than: mine) else { return }
+            guard case .some(.some(let r)) = await find(from), state == .none else { return }
             release = r
             state = .ready
             let c = UNMutableNotificationContent()
             c.title = tr("AirBridge {0} is ready", r.version)
             c.body = tr("Open AirBridge to update. It takes a moment.")
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "airbridge-update", content: c, trigger: nil))
+        }
+    }
+
+    /// A build from Xcode has nowhere to look, so Settings has no "Check for updates" there.
+    var canCheck: Bool { from != nil }
+    /// The line under "Check for updates" in Settings.
+    @Published private(set) var said = ""
+    private var checking = false
+
+    /// "Check for updates" in Settings: looks now, also with the switch off, and says what it found.
+    func check() {
+        guard let from, !checking else { return }
+        switch state { case .loading, .installing: return; default: break }
+        checking = true
+        said = tr("Looking…")
+        Task {
+            let found = await find(from)
+            checking = false
+            switch found {
+            case .some(.some(let r)):
+                said = tr("AirBridge {0} is ready", r.version)
+                switch state { case .loading, .installing: break; default: release = r; state = .ready }
+            case .some(.none): said = tr("AirBridge is up to date")
+            case .none: said = tr("No connection. Try again in a moment.")
+            }
         }
     }
 

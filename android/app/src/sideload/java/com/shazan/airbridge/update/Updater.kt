@@ -64,6 +64,13 @@ object Updater {
     /** Test builds carry another signature, so a release can't be installed over them: they look only where a test says. */
     private val home: String? get() = if (BuildConfig.DEBUG) prefs.getString("UPDATE_TEST_URL", null) else HOME
 
+    /** The newer version in the signed list, or null when this one is the newest. Throws when the list can't be read or isn't ours. */
+    private fun find(from: String): UpdateList.Release? {
+        val list = read(from + "updates.json"); val signature = String(read(from + "updates.json.sig"))
+        if (!UpdateList.genuine(list, signature)) { Log.w(TAG, "the list of versions is not signed by AirBridge: ignored"); throw java.io.IOException("not signed") }
+        return UpdateList.newer(list, "android", BuildConfig.VERSION_NAME)
+    }
+
     /** When the app is opened, at most every few hours. Quiet when there is nothing new or no internet. */
     fun look() {
         val from = home ?: return
@@ -73,11 +80,39 @@ object Updater {
         lastLook = now
         scope.launch {
             try {
-                val list = read(from + "updates.json"); val signature = String(read(from + "updates.json.sig"))
-                if (!UpdateList.genuine(list, signature)) { Log.w(TAG, "the list of versions is not signed by AirBridge: ignored"); return@launch }
-                found = UpdateList.newer(list, "android", BuildConfig.VERSION_NAME)
+                found = find(from)
                 found?.takeIf { it.version != dismissed }?.let { r -> if (_state.value !is State.Loading && _state.value !is State.Installing) _state.value = State.Ready(r.version, r.notes, r.size) }
             } catch (e: Exception) { lastLook = 0L; Log.i(TAG, "no answer: ${e.javaClass.simpleName}") }
+        }
+    }
+
+    /** What "Check for updates" in Settings found, for the line under it. */
+    sealed interface Checked {
+        data object Idle : Checked
+        data object Looking : Checked
+        data object Latest : Checked
+        data object NoAnswer : Checked
+        data class Found(val version: String) : Checked
+    }
+    private val _checked = MutableStateFlow<Checked>(Checked.Idle)
+    val checked: StateFlow<Checked> = _checked
+    /** A test build has nowhere to look (see [home]), so Settings has no "Check for updates" there. */
+    val canCheck: Boolean get() = home != null
+
+    /** Looks now, also with the switch off and after "Not now". A new version shows as the card on top of the devices. */
+    fun check() {
+        val from = home ?: return
+        if (_checked.value == Checked.Looking || _state.value is State.Loading || _state.value is State.Installing) return
+        _checked.value = Checked.Looking
+        scope.launch {
+            _checked.value = try {
+                val r = find(from)
+                lastLook = android.os.SystemClock.elapsedRealtime()
+                if (r == null) Checked.Latest else {
+                    if (_state.value !is State.Loading && _state.value !is State.Installing) { found = r; dismissed = null; _state.value = State.Ready(r.version, r.notes, r.size) }
+                    Checked.Found(r.version)
+                }
+            } catch (e: Exception) { Log.i(TAG, "no answer: ${e.javaClass.simpleName}"); Checked.NoAnswer }
         }
     }
 
