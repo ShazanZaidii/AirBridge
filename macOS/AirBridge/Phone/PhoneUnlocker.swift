@@ -1,6 +1,142 @@
 import Combine
 import Foundation
-import LocalAuthentication
+@preconcurrency import LocalAuthentication
+import Security
+
+/// Hardware-backed P-256 key stored in the Secure Enclave (§16). Access control requires the current biometric set
+/// (`.biometryCurrentSet`) and `.privateKeyUsage`, so the Secure Enclave enforces that Touch ID just succeeded before
+/// signing `"airbridge-unlock|<reqId>|<nonce>"`. Returns `nil` when Secure Enclave signing is unavailable on the
+/// current hardware or build so callers fall back cleanly to unsigned `unlock_request`.
+nonisolated enum SecureEnclaveUnlockKey {
+    struct Proof: Sendable {
+        /// 65-byte uncompressed X9.63 P-256 public key, base64.
+        let pk: String
+        /// ASN.1 DER ECDSA-SHA256 signature over `"airbridge-unlock|<reqId>|<nonce>"`, base64.
+        let sig: String
+    }
+
+    private enum SignAttempt {
+        case ok(Proof)
+        case invalidated
+        case unavailable
+    }
+
+    private static let tag = Data("com.shazan.AirBridge.unlock.se.p256".utf8)
+    private static let domain = "airbridge-unlock"
+
+    /// Sign an unlock proof using an already-biometrically-authenticated `LAContext`.
+    /// Must only be called after `evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, ...)` succeeded.
+    static func sign(requestId: String, nonce: String, context: LAContext) -> Proof? {
+        guard !requestId.isEmpty, !nonce.isEmpty,
+              let message = "\(domain)|\(requestId)|\(nonce)".data(using: .utf8) else { return nil }
+
+        // Reuse the biometric evaluation already performed on `context` without ever showing a second prompt.
+        context.interactionNotAllowed = true
+
+        let (existing, status) = loadKey(context: context)
+        if let key = existing {
+            switch signWithKey(key, message: message) {
+            case .ok(let proof):
+                return proof
+            case .invalidated:
+                // Enrolled Touch ID fingerprints changed, invalidating the `.biometryCurrentSet` key.
+                // Touch ID already succeeded on `context`, so recreate once and sign.
+                deleteKey()
+                guard createKey(), let fresh = loadKey(context: context).key else { return nil }
+                if case .ok(let proof) = signWithKey(fresh, message: message) { return proof }
+                return nil
+            case .unavailable:
+                return nil
+            }
+        }
+
+        guard status == errSecItemNotFound else { return nil }
+        guard createKey(), let fresh = loadKey(context: context).key else { return nil }
+        if case .ok(let proof) = signWithKey(fresh, message: message) { return proof }
+        return nil
+    }
+
+    private static func loadKey(context: LAContext) -> (key: SecKey?, status: OSStatus) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassKey,
+            kSecAttrApplicationTag as String: tag,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+            kSecUseDataProtectionKeychain as String: true,
+            kSecReturnRef as String: true,
+            kSecUseAuthenticationContext as String: context,
+        ]
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        guard status == errSecSuccess, let ref = out, CFGetTypeID(ref) == SecKeyGetTypeID() else {
+            return (nil, status)
+        }
+        let key = (ref as! SecKey)
+        return (key, status)
+    }
+
+    private static func createKey() -> Bool {
+        var acErr: Unmanaged<CFError>?
+        guard let access = SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            [.biometryCurrentSet, .privateKeyUsage],
+            &acErr
+        ) else { return false }
+
+        let attrs: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeySizeInBits as String: 256,
+            kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+            kSecUseDataProtectionKeychain as String: true,
+            kSecPrivateKeyAttrs as String: [
+                kSecAttrIsPermanent as String: true,
+                kSecAttrApplicationTag as String: tag,
+                kSecAttrAccessControl as String: access,
+            ] as [String: Any],
+        ]
+        var err: Unmanaged<CFError>?
+        return SecKeyCreateRandomKey(attrs as CFDictionary, &err) != nil
+    }
+
+    private static func deleteKey() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassKey,
+            kSecAttrApplicationTag as String: tag,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
+            kSecUseDataProtectionKeychain as String: true,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    private static func signWithKey(_ key: SecKey, message: Data) -> SignAttempt {
+        guard let pub = SecKeyCopyPublicKey(key),
+              let pkData = SecKeyCopyExternalRepresentation(pub, nil) as Data?,
+              pkData.count == 65, pkData.first == 0x04 else {
+            return .unavailable
+        }
+        var err: Unmanaged<CFError>?
+        if let sig = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, message as CFData, &err) as Data? {
+            return .ok(Proof(pk: pkData.base64EncodedString(), sig: sig.base64EncodedString()))
+        }
+        if let cfErr = err?.takeRetainedValue() {
+            let nsErr = cfErr as Error as NSError
+            if nsErr.domain == NSOSStatusErrorDomain {
+                let status = OSStatus(nsErr.code)
+                if status == errSecAuthFailed || status == errSecItemNotFound || status == errSecInteractionNotAllowed {
+                    return .invalidated
+                }
+            } else if nsErr.domain == LAError.errorDomain {
+                let code = LAError.Code(rawValue: nsErr.code)
+                if code == .authenticationFailed || code == .notInteractive {
+                    return .invalidated
+                }
+            }
+        }
+        return .unavailable
+    }
+}
 
 /// Unlock with Touch ID (docs/protocol.md §16). After this Mac checks its owner's *fingerprint* - Touch ID only, no
 /// password fallback and no Apple Watch - it asks the phone to open. The phone then replays the lock the user
@@ -38,6 +174,7 @@ import LocalAuthentication
         case notAllowed            // feature off on the phone
         case needsEnroll           // feature on, but no lock enrolled in AirBridge on the phone
         case rejected              // the phone entered the credential but the lock refused it (lock changed?)
+        case badProof              // the phone rejected the Secure Enclave proof (key changed or replay)
         case touchIDFailed(String) // this Mac's Touch ID didn't pass (wet finger, lockout, not set up…)
         case cancelled
         case failed(String)
@@ -45,6 +182,7 @@ import LocalAuthentication
 
     @Published private(set) var phones: [String: PhoneLock] = [:]
     @Published private(set) var busy: Set<String> = []
+    private var nonces: [String: String] = [:]
     private var waiting: [String: (id: String, done: (Outcome) -> Void)] = [:]
     private var lastCancel: [String: Date] = [:]
     // Anti-lockout: macOS shares one global Touch ID lockout counter across the whole system, so AirBridge backs
@@ -100,6 +238,7 @@ import LocalAuthentication
         case "not_allowed": return .notAllowed
         case "needs_enroll", "needs_enroll_app": return .needsEnroll
         case "rejected": return .rejected
+        case "bad_proof": return .badProof
         case "service_off": return .failed("the phone's accessibility service is off")
         case "replay_failed": return .failed("the phone couldn't enter the lock")
         case let r: return .failed(r ?? "failed")
@@ -113,6 +252,7 @@ import LocalAuthentication
         case .notAllowed: return tr("Turn on Unlock with Touch ID in AirBridge on {0}.", phone)
         case .needsEnroll: return tr("Set up {0}'s lock in AirBridge first, under Settings › Unlock with a computer.", phone)
         case .rejected: return tr("{0} didn't accept the lock. If you changed your pattern or PIN, re-enrol it in AirBridge on {1}.", phone, phone)
+        case .badProof: return tr("{0} didn't accept this Mac's Touch ID key. If you changed Touch ID, re-enrol your lock or re-pair {1}.", phone, phone)
         case .touchIDFailed(let why): return why
         case .failed(let r): return tr("{0} didn't open: {1}. Try again.", phone, r)
         }
@@ -126,6 +266,11 @@ import LocalAuthentication
             case "unlock_state":
                 let old = self.phones[peerId], new = Self.parse(m)
                 self.phones[peerId] = new
+                if new.locked, let n = m["nonce"] as? String, !n.isEmpty {
+                    self.nonces[peerId] = n
+                } else {
+                    self.nonces[peerId] = nil
+                }
                 if Self.shouldOfferInPlace(old: old, new: new, cursorOnIt: ControlGate.shared.controlling == peerId) {
                     let name = PeerManager.shared.peers().first { $0.id == peerId }?.name ?? Layout.shared.placement(for: peerId)?.name ?? tr("The phone")
                     self.offerOnCross(peerId: peerId, name: name)
@@ -147,6 +292,7 @@ import LocalAuthentication
         Task { @MainActor in
             for gone in self.phones.keys where !ids.contains(gone) {
                 self.phones[gone] = nil
+                self.nonces[gone] = nil
                 if let w = self.waiting.removeValue(forKey: gone) { self.busy.remove(gone); w.done(.failed("disconnected")) }
             }
         }
@@ -192,8 +338,20 @@ import LocalAuthentication
                     return
                 }
                 let id = UUID().uuidString
+                let nonce = self.nonces[peerId]
+                let proof: SecureEnclaveUnlockKey.Proof?
+                if let nonce, !nonce.isEmpty {
+                    proof = await Self.signProof(requestId: id, nonce: nonce, context: ctx)
+                } else {
+                    proof = nil
+                }
                 self.waiting[peerId] = (id, done)
-                guard PeerManager.shared.send(to: peerId, ["t": "unlock_request", "id": id]) else {
+                var msg: [String: Any] = ["t": "unlock_request", "id": id]
+                if let proof {
+                    msg["pk"] = proof.pk
+                    msg["sig"] = proof.sig
+                }
+                guard PeerManager.shared.send(to: peerId, msg) else {
                     self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("the phone is offline")); return
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
@@ -202,6 +360,14 @@ import LocalAuthentication
                         self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("no answer"))
                     }
                 }
+            }
+        }
+    }
+
+    private nonisolated static func signProof(requestId: String, nonce: String, context: LAContext) async -> SecureEnclaveUnlockKey.Proof? {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                cont.resume(returning: SecureEnclaveUnlockKey.sign(requestId: requestId, nonce: nonce, context: context))
             }
         }
     }
