@@ -139,6 +139,8 @@ final class DragGhost {
     private static func basePanel() -> NSPanel {
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        // Still shown while AirBridge is hidden (⌘H, or Hide Others in another app): the edge glow stayed away until a window of its own unhid it.
+        p.canHide = false
         p.isFloatingPanel = true
         p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.overlayWindow)))
         p.backgroundColor = .clear

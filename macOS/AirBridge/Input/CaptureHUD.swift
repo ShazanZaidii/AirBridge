@@ -35,6 +35,8 @@ final class CaptureHUD {
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        // Still shown while AirBridge is hidden (⌘H, or Hide Others in another app): the edge glow stayed away until a window of its own unhid it.
+        p.canHide = false
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true

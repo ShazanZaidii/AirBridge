@@ -255,6 +255,8 @@ import SwiftUI
         host.dock = self
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        // Still shown while AirBridge is hidden (⌘H, or Hide Others in another app): the edge glow stayed away until a window of its own unhid it.
+        p.canHide = false
         p.contentView = host
         p.isOpaque = false
         p.backgroundColor = .clear

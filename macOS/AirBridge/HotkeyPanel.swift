@@ -125,6 +125,8 @@ import SwiftUI
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 420),
                         styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
                         backing: .buffered, defer: false)
+        // Still shown while AirBridge is hidden (⌘H, or Hide Others in another app): the edge glow stayed away until a window of its own unhid it.
+        p.canHide = false
         p.titleVisibility = .hidden
         p.titlebarAppearsTransparent = true
         p.standardWindowButton(.closeButton)?.isHidden = true
