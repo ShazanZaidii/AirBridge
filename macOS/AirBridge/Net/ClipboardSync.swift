@@ -104,6 +104,30 @@ import CryptoKit
         stamp()
     }
 
+    /// Puts a locally captured image (e.g. a Mac screenshot) onto the clipboard without marking it as received,
+    /// and syncs it to peers that support clipboard media without echoing.
+    func putLocalImage(_ png: Data) {
+        guard !png.isEmpty else { return }
+        let h = Data(SHA256.hash(data: png))
+        if h == lastSentHash { return }
+        let pb = NSPasteboard.general
+        if let existing = ClipboardImages.pngFromPasteboard(pb), Data(SHA256.hash(data: existing)) == h { return }
+        lastChangeCount = ClipboardImages.setImage(png: png, on: pb)
+        lastSentHash = h
+        lastReceivedHash = nil
+        guard PeerManager.shared.anyClipMediaPeer() else { return }
+        guard png.count <= Proto.clipImageMaxBytes else {
+            notice(tr("That image is too big to sync (over 25 MB)"))
+            return
+        }
+        Task.detached(priority: .utility) {
+            guard let file = ClipboardInbox.outFile(named: "clipboard.png", data: png) else { return }
+            await MainActor.run {
+                PeerManager.shared.broadcastClipMedia([file]) { ClipboardInbox.discard(file) }
+            }
+        }
+    }
+
     // MARK: Images and files (§5.1)
 
     private func notice(_ text: String) { AppModel.shared.notice(text) }

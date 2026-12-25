@@ -16,6 +16,11 @@ nonisolated enum ScreenEdge: String, CaseIterable, Sendable {
     var isVertical: Bool { self == .left || self == .right }
 }
 
+/// Where along an edge a device sits: start (top/left), middle, or end (bottom/right).
+nonisolated enum EdgeAlign: Int, CaseIterable, Sendable {
+    case start, middle, end
+}
+
 /// Where a peer sits around the Mac. `start`/`end` are fractions [0,1] of the union of all
 /// displays along that edge, so placements survive resolution and arrangement changes.
 nonisolated struct Placement: Equatable, Sendable {
@@ -128,6 +133,25 @@ nonisolated final class Layout: @unchecked Sendable {
     func resize(_ id: String, to size: Double) {
         let map = all()
         guard let p = map[id], let (a, b) = Self.sized(map, id, size) else { return }
+        userPlaced(id, edge: p.edge, start: a, end: b, name: p.name)
+    }
+
+    /// Moves `id` to the start, middle, or end of its edge. If it currently fills the edge (>= 0.99), shrinks to 0.5 first.
+    static func aligned(_ map: [String: Placement], _ id: String, to align: EdgeAlign) -> (Double, Double)? {
+        guard let p = map[id], p.edge != nil else { return nil }
+        let raw = p.end - p.start
+        let size = raw >= 0.99 ? 0.5 : min(1, max(least, raw))
+        switch align {
+        case .start: return (0, size)
+        case .middle: return ((1 - size) / 2, (1 + size) / 2)
+        case .end: return (1 - size, 1)
+        }
+    }
+
+    /// Aligns `id` to the start, middle, or end of its edge.
+    func align(_ id: String, to align: EdgeAlign) {
+        let map = all()
+        guard let p = map[id], let (a, b) = Self.aligned(map, id, to: align) else { return }
         userPlaced(id, edge: p.edge, start: a, end: b, name: p.name)
     }
 

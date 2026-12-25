@@ -47,4 +47,43 @@ struct CrossingTests {
         #expect(d.at(.right, placed: "phone", shared: ["mac", "phone"]) == .pass(to: "phone", atOnce: true) || d.at(.right, placed: "phone", shared: ["mac", "phone"]) == .pass(to: "phone", atOnce: false))
         #expect(d.at(.right, placed: "phone", shared: ["phone"]) == .home(atOnce: true))
     }
+
+    @Test func cornerAlignmentPresets() {
+        func near(_ a: (Double, Double)?, _ b0: Double, _ b1: Double) -> Bool {
+            guard let a else { return false }
+            return abs(a.0 - b0) < 1e-6 && abs(a.1 - b1) < 1e-6
+        }
+        let m: [String: Placement] = [
+            "full": Placement(edge: .right, start: 0, end: 1, name: "Full"),
+            "almostFull": Placement(edge: .top, start: 0.005, end: 0.996, name: "Almost"),
+            "partial": Placement(edge: .left, start: 0.1, end: 0.5, name: "Partial"),
+            "parked": Placement(edge: nil, start: 0.25, end: 0.75, name: "Parked"),
+        ]
+        // Parked or unknown returns nil.
+        #expect(Layout.aligned(m, "parked", to: .start) == nil)
+        #expect(Layout.aligned(m, "missing", to: .middle) == nil)
+
+        // Full-edge (>= 0.99) shrinks to 0.5 before aligning.
+        #expect(near(Layout.aligned(m, "full", to: .start), 0, 0.5))
+        #expect(near(Layout.aligned(m, "full", to: .middle), 0.25, 0.75))
+        #expect(near(Layout.aligned(m, "full", to: .end), 0.5, 1.0))
+        #expect(near(Layout.aligned(m, "almostFull", to: .start), 0, 0.5))
+        #expect(near(Layout.aligned(m, "almostFull", to: .end), 0.5, 1.0))
+
+        // Partial-edge preserves its current size.
+        #expect(near(Layout.aligned(m, "partial", to: .start), 0, 0.4))
+        #expect(near(Layout.aligned(m, "partial", to: .middle), 0.3, 0.7))
+        #expect(near(Layout.aligned(m, "partial", to: .end), 0.6, 1.0))
+
+        // Applying alignment through Layout.place keeps shared edges clean.
+        var shared = [
+            "a": Placement(edge: .right, start: 0, end: 0.5, name: "A"),
+            "b": Placement(edge: .right, start: 0.5, end: 1.0, name: "B"),
+        ]
+        if let (s, e) = Layout.aligned(shared, "a", to: .end) {
+            _ = Layout.place(&shared, "a", edge: .right, start: s, end: e, name: "A")
+        }
+        #expect(abs(shared["a"]!.start - 0.5) < 1e-6 && abs(shared["a"]!.end - 1.0) < 1e-6)
+        #expect(abs(shared["b"]!.start - 0.0) < 1e-6 && abs(shared["b"]!.end - 0.5) < 1e-6)
+    }
 }

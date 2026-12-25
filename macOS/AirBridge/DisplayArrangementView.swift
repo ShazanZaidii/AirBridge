@@ -450,27 +450,66 @@ struct DisplayArrangementView: View {
         .frame(minHeight: 30)
     }
 
-    /// A device on an edge and how much of the edge it has.
+    private static func alignTitle(_ align: EdgeAlign) -> String {
+        switch align {
+        case .start: return tr("Start")
+        case .middle: return tr("Middle")
+        case .end: return tr("End")
+        }
+    }
+
+    private static func activeAlign(_ p: Placement) -> EdgeAlign? {
+        let size = p.end - p.start
+        guard size < 0.99 else { return nil }
+        let targets: [(EdgeAlign, Double)] = [(.start, 0), (.middle, (1 - size) / 2), (.end, 1 - size)]
+        let best = targets.min { abs(p.start - $0.1) < abs(p.start - $1.1) }
+        guard let best, abs(p.start - best.1) <= 0.011 else { return nil }
+        return best.0
+    }
+
+    /// A device on an edge, how much of the edge it has, and where along the edge it sits.
     private func deviceRow(_ id: String, _ p: Placement) -> some View {
         let online = isOnline(id), name = p.name.isEmpty ? tr("Device") : p.name
         let pct = Int(((p.end - p.start) * 100).rounded())
-        return HStack(spacing: Tok.xs) {
-            Text(name).lineLimit(1).foregroundStyle(online ? Tok.fg : Tok.mutedFg)
-            if !online { Text(tr("· offline")).foregroundStyle(Tok.mutedFg) }
-            Spacer(minLength: Tok.sm)
-            Button { Layout.shared.resize(id, to: Double(max(10, (pct - 1) / 5 * 5)) / 100) } label: { Image(systemName: "minus").frame(width: 20, height: 18).contentShape(Rectangle()) }
-                .disabled(pct <= 10)
-                .help(tr("Less of the edge"))
-                .accessibilityLabel(tr("{0}: less of the edge", name))
-            Text("\(pct)%").monospacedDigit().frame(width: 36)
-                .help(tr("How much of the edge leads to {0}", name))
-            Button { Layout.shared.resize(id, to: Double(min(100, pct / 5 * 5 + 5)) / 100) } label: { Image(systemName: "plus").frame(width: 20, height: 18).contentShape(Rectangle()) }
-                .disabled(pct >= 100)
-                .help(tr("More of the edge"))
-                .accessibilityLabel(tr("{0}: more of the edge", name))
-            Button { Layout.shared.userPlaced(id, edge: nil, start: p.start, end: p.end, name: p.name) } label: { Image(systemName: "xmark").frame(width: 20, height: 18).contentShape(Rectangle()) }
-                .help(tr("Take {0} off this edge", name))
-                .accessibilityLabel(tr("Take {0} off this edge", name))
+        let active = Self.activeAlign(p)
+        return VStack(alignment: .leading, spacing: Tok.xs) {
+            HStack(spacing: Tok.xs) {
+                Text(name).lineLimit(1).foregroundStyle(online ? Tok.fg : Tok.mutedFg)
+                if !online { Text(tr("· offline")).foregroundStyle(Tok.mutedFg) }
+                Spacer(minLength: Tok.sm)
+                Button { Layout.shared.resize(id, to: Double(max(10, (pct - 1) / 5 * 5)) / 100) } label: { Image(systemName: "minus").frame(width: 20, height: 18).contentShape(Rectangle()) }
+                    .disabled(pct <= 10)
+                    .help(tr("Less of the edge"))
+                    .accessibilityLabel(tr("{0}: less of the edge", name))
+                Text("\(pct)%").monospacedDigit().frame(width: 36)
+                    .help(tr("How much of the edge leads to {0}", name))
+                Button { Layout.shared.resize(id, to: Double(min(100, pct / 5 * 5 + 5)) / 100) } label: { Image(systemName: "plus").frame(width: 20, height: 18).contentShape(Rectangle()) }
+                    .disabled(pct >= 100)
+                    .help(tr("More of the edge"))
+                    .accessibilityLabel(tr("{0}: more of the edge", name))
+                Button { Layout.shared.userPlaced(id, edge: nil, start: p.start, end: p.end, name: p.name) } label: { Image(systemName: "xmark").frame(width: 20, height: 18).contentShape(Rectangle()) }
+                    .help(tr("Take {0} off this edge", name))
+                    .accessibilityLabel(tr("Take {0} off this edge", name))
+            }
+            HStack(spacing: 2) {
+                ForEach(EdgeAlign.allCases, id: \.self) { align in
+                    let isOn = active == align
+                    Button { Layout.shared.align(id, to: align) } label: {
+                        Text(Self.alignTitle(align))
+                            .font(.caption2.weight(isOn ? .semibold : .regular))
+                            .foregroundStyle(isOn ? Tok.fg : Tok.mutedFg)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(isOn ? Tok.secondary : .clear))
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(tr("{0}: {1}", name, Self.alignTitle(align)))
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Tok.primary))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .font(.caption)

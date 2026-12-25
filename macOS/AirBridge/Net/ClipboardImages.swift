@@ -5,14 +5,14 @@ import AppKit
 /// image and pastes nothing. So the picture goes on next to the location, as PNG.
 enum ClipboardImages {
     /// Larger source files are left as a file location only: turning a huge photo into PNG would be slow and heavy.
-    static let maxSourceBytes = 30_000_000
+    nonisolated static let maxSourceBytes = 30_000_000
 
-    static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "gif", "tif", "tiff", "bmp", "webp"]
+    nonisolated static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "gif", "tif", "tiff", "bmp", "webp"]
 
-    static func isImage(_ url: URL) -> Bool { imageExtensions.contains(url.pathExtension.lowercased()) }
+    nonisolated static func isImage(_ url: URL) -> Bool { imageExtensions.contains(url.pathExtension.lowercased()) }
 
     /// The picture in an image file as PNG, or nil if it is not an image, too big, or cannot be read. Runs off the main thread.
-    static func pngData(for url: URL) -> Data? {
+    nonisolated static func pngData(for url: URL) -> Data? {
         guard isImage(url),
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > 0, size <= maxSourceBytes,
               let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
@@ -54,7 +54,7 @@ enum ClipboardImages {
 }
 
 /// Where clipboard transfers (§5.1) live: a private cache folder, never the downloads folder.
-enum ClipboardInbox {
+nonisolated enum ClipboardInbox {
     static var root: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AirBridge", isDirectory: true).appendingPathComponent("Clipboard", isDirectory: true)

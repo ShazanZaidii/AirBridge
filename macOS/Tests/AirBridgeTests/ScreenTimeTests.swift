@@ -391,6 +391,33 @@ final class ScreenTimeTests: XCTestCase {
         check("a new minute in an app needs a redraw", sigA != sigSnap(3600, 1860).widgetSignature(now: now, calendar: cal))
         check("a new day needs a redraw", sigA != sigSnap(3600, 1800).widgetSignature(now: now.addingTimeInterval(86_400), calendar: cal))
 
+        // ---- Full Disk Access state & links
+        var fdaOff = sigSnap(3600, 1800)
+        fdaOff.thisMacId = "mac1"
+        fdaOff.macNeedsFullDiskAccess = false
+        var fdaOn = fdaOff
+        fdaOn.macNeedsFullDiskAccess = true
+        check("nil and false FDA produce the same signature", sigA == fdaOff.widgetSignature(now: now, calendar: cal))
+        check("flipping FDA changes the widget signature", fdaOff.widgetSignature(now: now, calendar: cal) != fdaOn.widgetSignature(now: now, calendar: cal))
+        check("FDA signature contains fda:1 when needed", fdaOn.widgetSignature(now: now, calendar: cal).contains("fda:1"))
+        let fdaDir = FileManager.default.temporaryDirectory.appendingPathComponent("stfda-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: fdaDir) }
+        check("FDA snapshot saves", STStore.save(fdaOn, to: fdaDir))
+        let fdaLoaded = STStore.load(from: fdaDir)
+        check("FDA snapshot round-trips thisMacId and macNeedsFullDiskAccess",
+              fdaLoaded.thisMacId == "mac1" && fdaLoaded.macNeedsFullDiskAccess == true)
+        let oldSnapJSON = Data(#"{"devices":[]}"#.utf8)
+        let decodedOld = try? JSONDecoder().decode(STSnapshot.self, from: oldSnapJSON)
+        check("older snapshots without FDA fields still decode",
+              decodedOld != nil && decodedOld?.thisMacId == nil && decodedOld?.macNeedsFullDiskAccess == nil)
+        let linkPlain = STLink.page(device: nil)
+        let linkDev = STLink.page(device: "mac1")
+        let linkFDAAll = STLink.page(device: nil, fullDiskAccess: true)
+        let linkFDADev = STLink.page(device: "mac1", fullDiskAccess: true)
+        check("STLink without fda does not request FDA", !STLink.wantsFullDiskAccess(in: linkPlain) && !STLink.wantsFullDiskAccess(in: linkDev))
+        check("STLink with fda requests FDA", STLink.wantsFullDiskAccess(in: linkFDAAll) && STLink.wantsFullDiskAccess(in: linkFDADev))
+        check("STLink preserves device alongside fda", STLink.device(in: linkFDAAll) == nil && STLink.device(in: linkFDADev) == "mac1")
+
         print("screentimecheck: \(passed) passed, \(failed) failed")
 
         XCTAssertEqual(failed, 0, "ScreenTime: \(failed) checks failed (printed above)")

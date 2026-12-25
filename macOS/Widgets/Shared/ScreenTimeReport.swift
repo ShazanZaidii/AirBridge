@@ -278,17 +278,25 @@ nonisolated enum STText {
     }
 }
 
-/// airbridge://screentime[?device=ID]: the Screen Time page, opened by a click on the widget.
+/// airbridge://screentime[?device=ID][&fda=1]: the Screen Time page, opened by a click on the widget.
 nonisolated enum STLink {
-    static func page(device: String?) -> URL {
+    static func page(device: String?, fullDiskAccess: Bool = false) -> URL {
         var c = URLComponents()
         c.scheme = "airbridge"; c.host = "screentime"
-        if let device { c.queryItems = [URLQueryItem(name: "device", value: device)] }
+        var items: [URLQueryItem] = []
+        if let device { items.append(URLQueryItem(name: "device", value: device)) }
+        if fullDiskAccess { items.append(URLQueryItem(name: "fda", value: "1")) }
+        if !items.isEmpty { c.queryItems = items }
         return c.url ?? URL(string: "airbridge://screentime")!
     }
 
     /// The device in a page link (nil: all devices).
     static func device(in url: URL) -> String? {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "device" }?.value.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Whether the link also asks to open Full Disk Access settings.
+    static func wantsFullDiskAccess(in url: URL) -> Bool {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "fda" }?.value == "1"
     }
 }

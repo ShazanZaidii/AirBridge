@@ -58,6 +58,8 @@ struct ScreenTimeEntry: TimelineEntry {
     let isEmpty: Bool
     /// The device picked in the widget's settings (nil: all), for the page a click opens.
     var deviceId: String? = nil
+    /// Whether this Mac needs Full Disk Access to read its full day's screen time.
+    var needsFullDiskAccess: Bool = false
 }
 
 struct ScreenTimeProvider: AppIntentTimelineProvider {
@@ -78,15 +80,18 @@ struct ScreenTimeProvider: AppIntentTimelineProvider {
     static func entry(for configuration: SelectDeviceIntent, now: Date) -> ScreenTimeEntry {
         let snap = STStore.load()
         let id = configuration.device?.id
-        let summary = STSummary.make(snap, deviceId: id == nil || id == DeviceEntity.allId ? nil : id, now: now)
+        let targetId = id == nil || id == DeviceEntity.allId ? nil : id
+        let summary = STSummary.make(snap, deviceId: targetId, now: now)
         var icons: [String: Data] = [:]
         if let folder = ScreenTimeShared.folder() {
             for app in summary.topApps {
                 if let d = try? Data(contentsOf: ScreenTimeShared.iconURL(appId: app.id, in: folder)) { icons[app.id] = d }
             }
         }
+        let targetsThisMac = targetId == nil || (snap.thisMacId != nil && targetId == snap.thisMacId)
+        let needsFDA = snap.macNeedsFullDiskAccess == true && targetsThisMac
         return ScreenTimeEntry(date: now, summary: summary, icons: icons, isEmpty: snap.devices.isEmpty,
-                               deviceId: id == DeviceEntity.allId ? nil : id)
+                               deviceId: targetId, needsFullDiskAccess: needsFDA)
     }
 
     /// What the widget gallery shows before any device has reported.
@@ -114,7 +119,6 @@ struct ScreenTimeWidget: Widget {
         AppIntentConfiguration(kind: ScreenTimeShared.widgetKind, intent: SelectDeviceIntent.self, provider: ScreenTimeProvider()) { entry in
             ScreenTimeView(entry: entry)
                 .containerBackground(for: .widget) { WidgetTone.top }
-                .widgetURL(STLink.page(device: entry.deviceId))
         }
         .configurationDisplayName(tr("Screen Time"))
         .description(tr("Screen time from your phone, PCs and Macs, together."))
@@ -143,15 +147,20 @@ struct ScreenTimeView: View {
     let entry: ScreenTimeEntry
 
     var body: some View {
-        if entry.isEmpty {
-            EmptyStateView(compact: family == .systemSmall)
-        } else {
-            switch family {
-            case .systemSmall: SmallView(s: entry.summary)
-            case .systemMedium: MediumView(s: entry.summary)
-            default: LargeView(entry: entry)
+        Group {
+            if entry.isEmpty {
+                EmptyStateView(compact: family == .systemSmall,
+                               needsFullDiskAccess: entry.needsFullDiskAccess,
+                               deviceId: entry.deviceId)
+            } else {
+                switch family {
+                case .systemSmall: SmallView(entry: entry)
+                case .systemMedium: MediumView(entry: entry)
+                default: LargeView(entry: entry)
+                }
             }
         }
+        .widgetURL(STLink.page(device: entry.deviceId, fullDiskAccess: family == .systemSmall && entry.needsFullDiskAccess))
     }
 }
 
@@ -287,13 +296,49 @@ private struct TrendChart: View {
     }
 }
 
-private struct SmallView: View {
-    let s: STSummary
+private struct FDABar: View {
+    let deviceId: String?
+
     var body: some View {
+        Link(destination: STLink.page(device: deviceId, fullDiskAccess: true)) {
+            HStack(spacing: 6) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(tr("Turn on Full Disk Access for this Mac's full day"))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.primary.opacity(0.10), lineWidth: 0.5))
+        }
+    }
+}
+
+private struct SmallView: View {
+    let entry: ScreenTimeEntry
+    var body: some View {
+        let s = entry.summary
         VStack(alignment: .leading, spacing: 6) {
             Header(s: s, big: 26, showDelta: false)
             TrendChart(s: s, axes: false)
-            if let top = s.topApps.first {
+            if entry.needsFullDiskAccess {
+                HStack(spacing: 4) {
+                    Image(systemName: "lock.shield")
+                        .font(.system(size: 10, weight: .medium))
+                    Text(tr("Full Disk Access needed"))
+                        .font(.caption2.weight(.medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+            } else if let top = s.topApps.first {
                 Text("\(top.name) · \(STFormat.duration(top.seconds))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -301,11 +346,14 @@ private struct SmallView: View {
 }
 
 private struct MediumView: View {
-    let s: STSummary
+    let entry: ScreenTimeEntry
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Header(s: s, big: 28)
-            TrendChart(s: s)
+        VStack(alignment: .leading, spacing: entry.needsFullDiskAccess ? 6 : 8) {
+            Header(s: entry.summary, big: 28)
+            TrendChart(s: entry.summary)
+            if entry.needsFullDiskAccess {
+                FDABar(deviceId: entry.deviceId)
+            }
         }
     }
 }
@@ -316,7 +364,10 @@ private struct LargeView: View {
         let s = entry.summary
         VStack(alignment: .leading, spacing: 10) {
             Header(s: s)
-            TrendChart(s: s).frame(height: 128)
+            TrendChart(s: s).frame(height: entry.needsFullDiskAccess ? 104 : 128)
+            if entry.needsFullDiskAccess {
+                FDABar(deviceId: entry.deviceId)
+            }
             if !s.topApps.isEmpty {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], alignment: .leading, spacing: 10) {
                     ForEach(s.topApps, id: \.id) { app in
@@ -385,13 +436,45 @@ private struct AppIcon: View {
 
 private struct EmptyStateView: View {
     let compact: Bool
+    let needsFullDiskAccess: Bool
+    let deviceId: String?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: "hourglass").font(compact ? .title3 : .title2).foregroundStyle(lineColor)
-            Text(tr("No screen time yet")).font(compact ? .callout.weight(.semibold) : .headline)
-            Text(tr("Connect your phone or PC with AirBridge and it shows up here."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            if needsFullDiskAccess {
+                Image(systemName: "lock.shield")
+                    .font(compact ? .title3 : .title2)
+                    .foregroundStyle(.primary)
+                Text(tr("Full Disk Access needed"))
+                    .font(compact ? .callout.weight(.semibold) : .headline)
+                Text(tr("Allow AirBridge in Full Disk Access to read this Mac's screen time."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !compact {
+                    Link(destination: STLink.page(device: deviceId, fullDiskAccess: true)) {
+                        HStack(spacing: 5) {
+                            Text(tr("Open Full Disk Access"))
+                                .font(.caption.weight(.medium))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.08)))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    }
+                }
+            } else {
+                Image(systemName: "hourglass").font(compact ? .title3 : .title2).foregroundStyle(lineColor)
+                Text(tr("No screen time yet")).font(compact ? .callout.weight(.semibold) : .headline)
+                Text(tr("Connect your phone or PC with AirBridge and it shows up here."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

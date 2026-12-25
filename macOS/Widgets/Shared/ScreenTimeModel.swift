@@ -73,6 +73,10 @@ nonisolated struct STDevice: Codable, Hashable, Sendable {
 /// Everything the widget shows.
 nonisolated struct STSnapshot: Codable, Sendable {
     var devices: [STDevice] = []
+    /// This Mac's own device id, so the widget knows whether a selection includes this Mac.
+    var thisMacId: String? = nil
+    /// Whether this Mac needs Full Disk Access to read its full day's screen time.
+    var macNeedsFullDiskAccess: Bool? = nil
 
     /// Replaces or adds `device`. Days it sent replace the stored ones with the same date; older days are kept up to
     /// `keepDays`, so a device that only sends today still builds up a history.
@@ -350,7 +354,7 @@ extension STSnapshot {
     /// today's hours and today's apps.
     nonisolated func widgetSignature(now: Date, calendar: Calendar = .current) -> String {
         let today = STSummary.dayKey(now, calendar: calendar)
-        var parts: [String] = [today]
+        var parts: [String] = [today, "fda:\(macNeedsFullDiskAccess == true ? 1 : 0)"]
         for d in devices.sorted(by: { $0.id < $1.id }) {
             parts.append("D:\(d.id):\(d.name)")
             for day in d.days.suffix(STSummary.trendDays) {

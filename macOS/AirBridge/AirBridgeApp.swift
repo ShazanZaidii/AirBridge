@@ -49,6 +49,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         PeerManager.shared.start()
         WakeLink.shared.refresh() // only while an iPhone is paired (§17)
         ClipboardSync.shared.start()
+        MacScreenshots.shared.start()
         ShareInbox.purgeStale()
         DropItems.purgeStale()
         // The device pictures in the Batteries widget come from types AirBridge declares: make sure the system knows them.
@@ -94,6 +95,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         case "screentime":
             // A click on the AirBridge Screen Time widget.
             ScreenTimeWindow.shared.show(device: STLink.device(in: url))
+            if STLink.wantsFullDiskAccess(in: url),
+               let prefs = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                NSWorkspace.shared.open(prefs)
+            }
         #if DEBUG
         case "debug":
             // airbridge://debug/action?name=mission_control&via=coredock - test one action path locally.
@@ -675,6 +680,7 @@ struct MenuView: View {
     @State private var showSettings = false
     @AppStorage(DropSettings.dockEnabledKey) private var dockEnabled = true
     @AppStorage(DropSettings.autoHideKey) private var autoHideCards = true
+    @AppStorage(MacScreenshots.enabledKey) private var screenshotsToClipboard = false
     @AppStorage(Updater.checkKey) private var updateCheck = true
     @ObservedObject private var phoneNotifs = PhoneNotifCenter.shared
     @ObservedObject private var airWeb = AirWebWindow.shared
@@ -1203,6 +1209,9 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: Theme.xs) {
             SettingToggleRow(icon: "tray.and.arrow.down", title: tr("Drop dock"),
                              hint: tr("Drag files to the menu bar icon to send them"), isOn: $dockEnabled)
+            SettingToggleRow(icon: "camera.viewfinder", title: tr("Screenshots to clipboard"),
+                             hint: tr("Copy saved screenshots to the clipboard automatically"), isOn: $screenshotsToClipboard)
+                .onChange(of: screenshotsToClipboard) { _, _ in MacScreenshots.shared.settingChanged() }
             SettingToggleRow(icon: "clock.arrow.circlepath", title: tr("Tidy up finished transfers"),
                              hint: tr("Hide their cards after 5 seconds"), isOn: $autoHideCards)
                 .onChange(of: autoHideCards) { TransferHUD.shared.settingsChanged() }

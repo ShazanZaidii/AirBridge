@@ -81,11 +81,14 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
     }
 
     /// Stores this Mac's own device and reloads the widget.
-    func storeLocal(_ device: STDevice) {
+    func storeLocal(_ device: STDevice, needsFullDiskAccess: Bool = false) {
         queue.async { [self] in
+            let fdaFlipped = (snapshot.macNeedsFullDiskAccess ?? false) != needsFullDiskAccess
+            snapshot.thisMacId = device.id
+            snapshot.macNeedsFullDiskAccess = needsFullDiskAccess
             snapshot.upsert(device)
             STStore.save(snapshot)
-            if isLive { reloadSoon(0.6) } else { scheduleReload() }
+            if isLive || fdaFlipped { reloadSoon(0.6) } else { scheduleReload() }
         }
     }
 
@@ -266,6 +269,8 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
     private var lastHistoryRead = Date.distantPast
     /// Whether macOS's records could be read the last time (for Settings).
     private(set) var historyAvailable = false
+    /// Whether this Mac's tracking is on but Full Disk Access is off.
+    private(set) var needsFullDiskAccess = false
     private static let historyEvery: TimeInterval = 120
     /// The power log's display and sleep changes, re-read at most every 10 minutes (it takes a second or two).
     nonisolated(unsafe) private static var power: (read: Date, breaks: [MacUsageHistory.Break]) = (.distantPast, [])
@@ -315,6 +320,7 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
             if now.timeIntervalSince(LocalScreenTime.power.read) > 600 {
                 LocalScreenTime.power = (now, MacUsageHistory.powerBreaks(MacUsageHistory.readPowerLog()))
             }
+            let canRead = MacUsageHistory.canRead()
             let r = MacUsageHistory.read(since: since, now: now, power: LocalScreenTime.power.breaks)
             let acc: STAccumulator? = r.spans.isEmpty ? nil
                 : MacUsageHistory.accumulate(r.spans, unlocks: r.unlocks, since: since, calendar: cal, name: LocalScreenTime.appName)
@@ -328,6 +334,7 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
                     me.historyReading = false
                     me.history = acc
                     me.historyAvailable = acc != nil
+                    me.needsFullDiskAccess = ScreenTimeHub.trackingEnabled && !canRead
                     for b in bundles { me.saveIcon(bundleId: b) }
                     me.publish()
                 }
@@ -359,7 +366,13 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
 
     /// The setting was switched: stop counting now, or start again.
     func settingChanged() {
-        if ScreenTimeHub.trackingEnabled { resume() } else { pause() }
+        if ScreenTimeHub.trackingEnabled {
+            resume()
+            refreshHistory(force: true)
+        } else {
+            needsFullDiskAccess = false
+            pause()
+        }
     }
 
     private func switched(to app: NSRunningApplication?) {
@@ -413,7 +426,7 @@ nonisolated final class ScreenTimeHub: @unchecked Sendable {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
         }
-        ScreenTimeHub.shared.storeLocal(thisMac())
+        ScreenTimeHub.shared.storeLocal(thisMac(), needsFullDiskAccess: needsFullDiskAccess)
     }
 
     private var categories: [String: String?] = [:]
