@@ -38,6 +38,7 @@ nonisolated final class DevicePowerSources: @unchecked Sendable {
     static let appleVendor = 76
     static let appleUSBVendor = 1452
     static let phoneGlyphProduct = 5016
+    static let ownComputerProducts: Set<Int> = [64001, 64002, 64003, 64005]
 
     static func isPhone(_ platform: String) -> Bool { platform == "android" || platform == "ios" }
 
@@ -91,6 +92,12 @@ nonisolated final class DevicePowerSources: @unchecked Sendable {
     func removeAll() {
         lock.lock(); defer { lock.unlock() }
         for id in Array(entries.keys) { remove(id) }
+    }
+
+    /// Accessory Identifier UUIDs of AirBridge's own virtual power sources currently registered.
+    func ownIdentifiers() -> Set<String> {
+        lock.lock(); defer { lock.unlock() }
+        return Set(entries.compactMap { $0.value.handle != nil ? Self.identifier($0.key) : nil })
     }
 
     // MARK: The system's list (private calls; lock held)

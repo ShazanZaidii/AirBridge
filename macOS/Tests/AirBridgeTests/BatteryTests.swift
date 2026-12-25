@@ -129,13 +129,134 @@ final class BatteryTests: XCTestCase {
         check("phones get the phone picture", (ours().first { ($0["Name"] as? String) == "Probe Second" }?["Product ID"] as? Int) == 5016)
         check("an unknown platform gets the safety-net computer picture", DevicePowerSources.computerProduct(for: "somethingnew") == 64005 && symbol(forProduct: 64005) == "desktopcomputer")
 
-        // 10. removeAll leaves nothing behind
+        // 10. ownIdentifiers() tracks currently registered virtual sources and readAccessories never echoes them
+        let ownIds = ps.ownIdentifiers()
+        check("ownIdentifiers returns all 4 published virtual sources", ownIds.count == 4)
+        let readBack = MacBatterySharer.readAccessories(excluding: ownIds)
+        check("readAccessories never echoes AirBridge's own virtual sources", !readBack.contains { $0.name.hasPrefix("Probe ") })
+
+        // 11. removeAll leaves nothing behind
         ps.removeAll()
+        check("ownIdentifiers empty after removeAll", ps.ownIdentifiers().isEmpty)
         check("nothing left after removeAll", ours().isEmpty)
         check("nothing left of the PC either", ours().first { ($0["Name"] as? String) == "Probe PC" } == nil)
 
         print("\(passed) passed, \(failed) failed")
 
         XCTAssertEqual(failed, 0, "Battery: \(failed) checks failed (printed above)")
+    }
+
+    func testAccessoryClassificationAndParsing() {
+        // Classification
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Headphones", name: "WH-1000XM5"), "headphones")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Headset", name: "AirPods Pro"), "earbuds")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Audio Battery", name: "Galaxy Buds2 Pro"), "earbuds")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Headphones", name: "Sony WF-1000XM5"), "earbuds")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Watch", name: "Apple Watch"), "watch")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Speaker", name: "JBL Flip 6"), "speaker")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Keyboard", name: "Magic Keyboard"), "keyboard")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Mouse", name: "Magic Mouse"), "mouse")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Trackpad", name: "Magic Trackpad"), "mouse")
+        XCTAssertEqual(MacBatterySharer.classifyAccessory(category: "Unknown", name: "Mystery Gadget"), "accessory")
+
+        // Parsing & deduplication
+        let ownPhone = DevicePowerSources.details(name: "My Phone", platform: "android", pct: 70, charging: false, identifier: "OWN-UUID-1")
+        let ownPC = DevicePowerSources.details(name: "My PC", platform: "windows", pct: 80, charging: true, identifier: "OWN-UUID-2")
+        let internalBatt: [String: Any] = [
+            kIOPSTypeKey: kIOPSInternalBatteryType,
+            kIOPSNameKey: "InternalBattery-0",
+            kIOPSCurrentCapacityKey: 88,
+            kIOPSMaxCapacityKey: 100,
+        ]
+        let airpodsLeft: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "AirPods Pro",
+            "Accessory Identifier": "AP-1",
+            "Accessory Category": "Headphones",
+            "Part Identifier": "Left",
+            kIOPSCurrentCapacityKey: 85,
+            kIOPSMaxCapacityKey: 100,
+            kIOPSIsChargingKey: false,
+            kIOPSIsPresentKey: true,
+        ]
+        let airpodsRight: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "AirPods Pro",
+            "Accessory Identifier": "AP-1",
+            "Accessory Category": "Headphones",
+            "Part Identifier": "Right",
+            kIOPSCurrentCapacityKey: 78,
+            kIOPSMaxCapacityKey: 100,
+            kIOPSIsChargingKey: true,
+            kIOPSIsPresentKey: true,
+        ]
+        let airpodsCase: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "AirPods Pro",
+            "Accessory Identifier": "AP-1",
+            "Accessory Category": "Audio Battery",
+            "Part Identifier": "Case",
+            kIOPSCurrentCapacityKey: 95,
+            kIOPSMaxCapacityKey: 100,
+            kIOPSIsChargingKey: false,
+            kIOPSIsPresentKey: true,
+        ]
+        let headphones: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "WH-1000XM5",
+            "Accessory Identifier": "SONY-1",
+            "Accessory Category": "Headphones",
+            kIOPSCurrentCapacityKey: 120,
+            kIOPSMaxCapacityKey: 100,
+            kIOPSIsChargingKey: false,
+        ]
+        let invalidZeroMax: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "Broken",
+            kIOPSCurrentCapacityKey: 50,
+            kIOPSMaxCapacityKey: 0,
+        ]
+        let invalidEmptyName: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "   ",
+            kIOPSCurrentCapacityKey: 50,
+            kIOPSMaxCapacityKey: 100,
+        ]
+        let absentDevice: [String: Any] = [
+            kIOPSTypeKey: "Accessory Source",
+            kIOPSNameKey: "Disconnected Mouse",
+            "Accessory Category": "Mouse",
+            kIOPSCurrentCapacityKey: 50,
+            kIOPSMaxCapacityKey: 100,
+            kIOPSIsPresentKey: false,
+        ]
+
+        // Include duplicate of headphones to simulate reading from both IOKit lists; pass empty ownIds to also test vendor/product guard.
+        let parsed = MacBatterySharer.parseAccessories(
+            from: [ownPhone, ownPC, internalBatt, airpodsLeft, airpodsRight, airpodsCase, headphones, headphones, invalidZeroMax, invalidEmptyName, absentDevice],
+            excluding: ["OWN-UUID-1"]
+        )
+
+        XCTAssertEqual(parsed.count, 3)
+        XCTAssertEqual(parsed[0], MacBatterySharer.Accessory(id: "AP-1", name: "AirPods Pro", kind: "earbuds", pct: 78, charging: true))
+        XCTAssertEqual(parsed[1], MacBatterySharer.Accessory(id: "AP-1:case", name: "AirPods Pro Case", kind: "earbuds", pct: 95, charging: false))
+        XCTAssertEqual(parsed[2], MacBatterySharer.Accessory(id: "SONY-1", name: "WH-1000XM5", kind: "headphones", pct: 100, charging: false))
+
+        // Message format
+        let level = MacBatterySharer.Level(pct: 82, charging: true)
+        let plain = MacBatterySharer.message(level, accessories: [])
+        XCTAssertEqual(plain["t"] as? String, "dev_battery")
+        XCTAssertEqual(plain["pct"] as? Int, 82)
+        XCTAssertEqual(plain["charging"] as? Bool, true)
+        XCTAssertNil(plain["accessories"])
+
+        let withAcc = MacBatterySharer.message(level, accessories: [parsed[2]])
+        let list = withAcc["accessories"] as? [[String: Any]]
+        XCTAssertEqual(list?.count, 1)
+        XCTAssertEqual(list?.first?["id"] as? String, "SONY-1")
+        XCTAssertEqual(list?.first?["name"] as? String, "WH-1000XM5")
+        XCTAssertEqual(list?.first?["kind"] as? String, "headphones")
+        XCTAssertEqual(list?.first?["pct"] as? Int, 100)
+        XCTAssertEqual(list?.first?["charging"] as? Bool, false)
     }
 }
