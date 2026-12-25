@@ -548,4 +548,5 @@
     <string name="coach_do_page">Androidની સેટિંગ્સમાં “%1$s” ચાલુ કરો.</string>
     <string name="coach_do_auto">કમ્પ્યૂટર પરનું એક વખતનું પગલું, જેથી પેમેન્ટ પછી રિમોટ કંટ્રોલ જાતે પાછું આવે.</string>
     <string name="coach_do_idle">પસંદ કરો કે કોઈ કમ્પ્યૂટર જોડાયેલું ન હોય ત્યારે રિમોટ કંટ્રોલ આરામ કરે કે નહીં.</string>
+    <string name="coach_to_settings">%2$dમાંથી %1$d થયાં. હવે: %3$s કરવા માટે સેટિંગ્સ ખોલો.</string>
 </resources>

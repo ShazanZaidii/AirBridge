@@ -126,4 +126,5 @@
     <string name="coach_do_page">включите «%1$s» в настройках Android.</string>
     <string name="coach_do_auto">одноразовый шаг на компьютере, чтобы удалённое управление само возвращалось после оплаты.</string>
     <string name="coach_do_idle">выберите, засыпает ли удалённое управление, пока компьютер не подключён.</string>
+    <string name="coach_to_settings">Готово %1$d из %2$d. Дальше: %3$s Откройте настройки.</string>
 </resources>

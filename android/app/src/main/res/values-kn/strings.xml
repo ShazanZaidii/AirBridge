@@ -548,4 +548,5 @@
     <string name="coach_do_page">Android ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ “%1$s” ಆನ್ ಮಾಡಿ.</string>
     <string name="coach_do_auto">ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಒಮ್ಮೆಯ ಹಂತ, ಪಾವತಿಯ ನಂತರ ರಿಮೋಟ್ ಕಂಟ್ರೋಲ್ ತಾನೇ ಮರಳುವಂತೆ.</string>
     <string name="coach_do_idle">ಕಂಪ್ಯೂಟರ್ ಸಂಪರ್ಕವಿಲ್ಲದಾಗ ರಿಮೋಟ್ ಕಂಟ್ರೋಲ್ ವಿಶ್ರಮಿಸಬೇಕೇ ಎಂದು ಆರಿಸಿ.</string>
+    <string name="coach_to_settings">%2$d ರಲ್ಲಿ %1$d ಮುಗಿದಿವೆ. ಮುಂದೆ: %3$s ಮಾಡಲು ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ತೆರೆಯಿರಿ.</string>
 </resources>

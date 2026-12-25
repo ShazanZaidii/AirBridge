@@ -122,4 +122,5 @@
     <string name="coach_do_page">Android 설정에서 “%1$s”을(를) 켜세요.</string>
     <string name="coach_do_auto">결제 후 원격 제어가 스스로 돌아오도록 컴퓨터에서 한 번만 하는 단계.</string>
     <string name="coach_do_idle">연결된 컴퓨터가 없을 때 원격 제어를 쉬게 할지 고르세요.</string>
+    <string name="coach_to_settings">%2$d개 중 %1$d개 완료. 다음: %3$s 설정을 열어 진행하세요.</string>
 </resources>

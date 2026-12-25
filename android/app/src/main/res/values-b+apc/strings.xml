@@ -123,4 +123,5 @@
     <string name="coach_do_page">فعّل «%1$s» في إعدادات Android.</string>
     <string name="coach_do_auto">الخطوة لمرة واحدة على كمبيوتر، ليعود التحكم عن بُعد بنفسه بعد الدفع.</string>
     <string name="coach_do_idle">اختر ما إذا كان التحكم عن بُعد يستريح عندما لا يكون أي كمبيوتر متصلًا.</string>
+    <string name="coach_to_settings">اكتملت %1$d من %2$d. التالي: %3$s افتح الإعدادات لإتمامه.</string>
 </resources>

@@ -127,4 +127,5 @@
     <string name="coach_do_page">switch on “%1$s” in Android’s settings.</string>
     <string name="coach_do_auto">the one-time step on a computer, so remote control comes back by itself after a payment.</string>
     <string name="coach_do_idle">choose whether remote control rests while no computer is connected.</string>
+    <string name="coach_to_settings">%1$d of %2$d done. Next: %3$s Open Settings to do it.</string>
 </resources>

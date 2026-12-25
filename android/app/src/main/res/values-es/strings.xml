@@ -558,4 +558,5 @@
     <string name="coach_do_page">activa “%1$s” en la configuración de Android.</string>
     <string name="coach_do_auto">el paso único en una computadora, para que el control remoto vuelva solo tras un pago.</string>
     <string name="coach_do_idle">elige si el control remoto descansa mientras no hay computadora conectada.</string>
+    <string name="coach_to_settings">%1$d de %2$d listos. Siguiente: %3$s Abre Configuración para hacerlo.</string>
 </resources>

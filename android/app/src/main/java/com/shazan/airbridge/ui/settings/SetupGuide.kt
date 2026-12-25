@@ -156,10 +156,21 @@ internal object PermissionPlan {
             add(Page(R.string.modify_settings, R.string.setup_write_why, R.string.setup_write_how, R.string.setup_write_skip,
                 granted = { Settings.System.canWrite(it) }, intent = { Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg(it)) }))
         add(Page(R.string.svc_core_name, R.string.setup_a11y_why, R.string.setup_a11y_how, R.string.setup_a11y_skip, accessibility = true,
-            granted = { ControlAccessibilityService.isRunning }, intent = { com.shazan.airbridge.control.accessibility.AccessibilityLink.intent(it) }))
+            // Allowed, not "running right now": the service takes a moment to start after an update or a restart.
+            granted = { ControlAccessibilityService.isRunning || controlAllowed(it) }, intent = { com.shazan.airbridge.control.accessibility.AccessibilityLink.intent(it) }))
     }
 
     fun pagesMissing(ctx: Context): List<Page> = pages.filterNot { it.granted(ctx) }
+
+    /** Switched on in Android's accessibility settings (or switched off for a while by AirBridge itself). */
+    private fun controlAllowed(ctx: Context): Boolean {
+        if (PaymentPause.removedEntries(ctx).isNotEmpty()) return true
+        val want = android.content.ComponentName(ctx, ControlAccessibilityService::class.java).flattenToString()
+        val on = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        return com.shazan.airbridge.payment.EnabledServices.split(on).any {
+            com.shazan.airbridge.payment.EnabledServices.normal(it) == com.shazan.airbridge.payment.EnabledServices.normal(want)
+        }
+    }
 
     /** The one-time permission only a computer can give: it lets AirBridge switch its own remote control off and on. */
     fun autoGranted(ctx: Context): Boolean = PaymentPause.canSwitchSecurely(ctx)

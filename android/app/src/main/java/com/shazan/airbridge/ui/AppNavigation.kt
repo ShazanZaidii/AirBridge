@@ -292,6 +292,21 @@ internal fun AirBridgeRoot() {
                 }
             }
         }
-        TabBar(page, screen, Modifier.align(Alignment.BottomCenter), onPick = { screen = it }, onAdd = { screen = Screen.ADD })
+        // Setup unfinished: from Devices, the guided arrow points at Settings first (where the setup card has its own).
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val settingsTarget = remember { com.shazan.airbridge.ui.common.CoachTarget() }
+        var toSettingsGone by remember { mutableStateOf(false) }
+        val tick = com.shazan.airbridge.ui.common.rememberResumeTick()
+        val (ready, total) = remember(tick) { com.shazan.airbridge.ui.settings.PermissionPlan.progress(ctx) }
+        val action = remember(tick) { com.shazan.airbridge.ui.settings.PermissionPlan.nextAction(ctx) }
+        TabBar(page, screen, Modifier.align(Alignment.BottomCenter), settingsTarget = settingsTarget, onPick = { screen = it }, onAdd = { screen = Screen.ADD })
+        if (screen == Screen.DEVICES && !toSettingsGone && ready < total && action != null) com.shazan.airbridge.ui.common.Coachmark(
+            target = settingsTarget,
+            title = androidx.compose.ui.res.stringResource(R.string.nudge_title),
+            body = androidx.compose.ui.res.stringResource(R.string.coach_to_settings, ready, total, action),
+            dismiss = androidx.compose.ui.res.stringResource(R.string.not_now),
+            onTap = { toSettingsGone = true; screen = Screen.SETTINGS },
+            onDismiss = { toSettingsGone = true },
+        )
     }
 }

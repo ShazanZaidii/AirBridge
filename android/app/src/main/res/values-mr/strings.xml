@@ -548,4 +548,5 @@
     <string name="coach_do_page">Android च्या सेटिंग्जमध्ये “%1$s” सुरू करा.</string>
     <string name="coach_do_auto">कॉम्प्युटरवरची एकदाची पायरी, म्हणजे पेमेंटनंतर रिमोट कंट्रोल आपोआप परत येईल.</string>
     <string name="coach_do_idle">कॉम्प्युटर जोडलेला नसताना रिमोट कंट्रोलने विश्रांती घ्यावी का ते निवडा.</string>
+    <string name="coach_to_settings">%2$d पैकी %1$d झाले. पुढे: %3$s करण्यासाठी सेटिंग्ज उघडा.</string>
 </resources>

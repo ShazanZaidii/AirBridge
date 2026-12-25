@@ -1,5 +1,6 @@
 package com.shazan.airbridge.ui
 
+import com.shazan.airbridge.ui.common.coachTarget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -80,7 +81,7 @@ internal val TAB_BAR_ROOM = BAR + ABOVE + BELOW + 8.dp
 
 /** The three places of the app on a floating piece of glass, and next to it a round one for adding a device. */
 @Composable
-internal fun TabBar(page: GlassPage, current: Screen, modifier: Modifier = Modifier, onPick: (Screen) -> Unit, onAdd: () -> Unit) {
+internal fun TabBar(page: GlassPage, current: Screen, modifier: Modifier = Modifier, settingsTarget: com.shazan.airbridge.ui.common.CoachTarget? = null, onPick: (Screen) -> Unit, onAdd: () -> Unit) {
     val ground = MaterialTheme.colorScheme.background
     Box(modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 1f to ground.copy(alpha = 0.85f)))) {
         Row(
@@ -99,7 +100,10 @@ internal fun TabBar(page: GlassPage, current: Screen, modifier: Modifier = Modif
                         drawRoundRect(chosen.copy(alpha = 0.13f), Offset(at * w - stretch / 2, stretch * 0.10f), Size(w + stretch, size.height - stretch * 0.20f), CornerRadius(size.height / 2))
                     },
             ) {
-                for (t in tabs) Tab(t, t.screen == current, Modifier.weight(1f)) { if (t.screen != current) onPick(t.screen) }
+                for (t in tabs) {
+                    val lit = if (t.screen == Screen.SETTINGS && settingsTarget != null) Modifier.coachTarget(settingsTarget) else Modifier
+                    Tab(t, t.screen == current, Modifier.weight(1f).then(lit)) { if (t.screen != current) onPick(t.screen) }
+                }
             }
             AnimatedVisibility(
                 current == Screen.DEVICES,

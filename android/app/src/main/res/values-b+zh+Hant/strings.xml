@@ -122,4 +122,5 @@
     <string name="coach_do_page">在 Android 設定中開啟「%1$s」。</string>
     <string name="coach_do_auto">在電腦上做一次的步驟，讓遠端控制在付款後自動回來。</string>
     <string name="coach_do_idle">選擇沒有電腦連線時遠端控制是否休息。</string>
+    <string name="coach_to_settings">已完成 %1$d/%2$d。下一步：%3$s開啟「設定」來完成。</string>
 </resources>

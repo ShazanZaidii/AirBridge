@@ -548,4 +548,5 @@
     <string name="coach_do_page">Android సెట్టింగ్స్‌లో “%1$s” ఆన్ చేయండి.</string>
     <string name="coach_do_auto">కంప్యూటర్‌లో ఒక్కసారి చేసే దశ, పేమెంట్ తర్వాత రిమోట్ కంట్రోల్ తనే తిరిగి వచ్చేలా.</string>
     <string name="coach_do_idle">కంప్యూటర్ కనెక్ట్ కానప్పుడు రిమోట్ కంట్రోల్ విశ్రాంతి తీసుకోవాలా అని ఎంచుకోండి.</string>
+    <string name="coach_to_settings">%2$dలో %1$d పూర్తయ్యాయి. తర్వాత: %3$s చేయడానికి సెట్టింగ్స్ తెరవండి.</string>
 </resources>

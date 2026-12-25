@@ -558,4 +558,5 @@
     <string name="coach_do_page">activer « %1$s » dans les réglages d’Android.</string>
     <string name="coach_do_auto">l’étape unique sur un ordinateur, pour que le contrôle à distance revienne seul après un paiement.</string>
     <string name="coach_do_idle">choisir si le contrôle à distance se met en veille quand aucun ordinateur n’est connecté.</string>
+    <string name="coach_to_settings">%1$d sur %2$d faits. Ensuite : %3$s Ouvrez les Réglages pour le faire.</string>
 </resources>
