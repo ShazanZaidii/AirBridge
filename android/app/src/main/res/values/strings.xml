@@ -104,4 +104,6 @@
     <string name="pp_pick_sub">Remote control pauses while one of these is in front, the same as for Paytm, PhonePe and Google Pay.</string>
     <string name="pp_dev_off">Also switch developer options off</string>
     <string name="pp_dev_off_sub">Some banks won’t open while developer options or USB debugging are on. AirBridge switches them off while such an app is in front and back on when you leave it. Wireless debugging and Pro mirroring stop meanwhile. Needs the one-time setup above.</string>
+    <string name="quit_confirm_title">Quit AirBridge?</string>
+    <string name="quit_confirm_body">Your computers can’t reach this phone until you open AirBridge again, and remote control and the clipboard stop too.</string>
 </resources>

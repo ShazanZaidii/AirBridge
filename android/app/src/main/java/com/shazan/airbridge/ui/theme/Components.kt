@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -297,10 +298,13 @@ fun InfoRow(
     subtitle: String?,
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
+    /** Tapping anywhere on the row does this (what its button does): not only the button itself. */
+    onClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Dimens.md, vertical = Dimens.sm),
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 64.dp).padding(horizontal = Dimens.md, vertical = Dimens.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) { leading(); Spacer(Modifier.width(Dimens.md)) }

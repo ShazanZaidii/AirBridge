@@ -525,4 +525,6 @@
     <string name="pp_pick_sub">આમાંથી કોઈ આગળ હોય ત્યારે રિમોટ કંટ્રોલ થોભે છે, Paytm, PhonePe અને Google Pay જેવું જ.</string>
     <string name="pp_dev_off">ડેવલપર વિકલ્પો પણ બંધ કરો</string>
     <string name="pp_dev_off_sub">કેટલીક બેંકો ડેવલપર વિકલ્પો કે USB ડિબગિંગ ચાલુ હોય ત્યારે ખૂલતી નથી. આવી ઍપ આગળ હોય ત્યારે AirBridge તેમને બંધ કરે છે અને તમે નીકળો ત્યારે ફરી ચાલુ કરે છે. એ દરમિયાન વાયરલેસ ડિબગિંગ અને Pro મિરરિંગ બંધ રહે છે. ઉપરનું એક વખતનું સેટઅપ જરૂરી છે.</string>
+    <string name="quit_confirm_title">AirBridge બંધ કરવું છે?</string>
+    <string name="quit_confirm_body">તમે ફરી AirBridge ખોલો નહીં ત્યાં સુધી તમારા કમ્પ્યૂટર આ ફોન સુધી પહોંચી નહીં શકે, અને રિમોટ કંટ્રોલ તથા ક્લિપબોર્ડ પણ અટકી જશે.</string>
 </resources>

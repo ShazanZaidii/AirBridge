@@ -156,11 +156,11 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                     }
                 })
                 RowDivider()
-                InfoRow(title = stringResource(R.string.airweb), subtitle = stringResource(R.string.airweb_settings_sub), trailing = {
+                InfoRow(title = stringResource(R.string.airweb), subtitle = stringResource(R.string.airweb_settings_sub), onClick = { ctx.startActivity(AirWebActivity.intent(ctx, emptyList())) }, trailing = {
                     TextButton(onClick = { ctx.startActivity(AirWebActivity.intent(ctx, emptyList())) }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.open)) }
                 })
                 RowDivider()
-                InfoRow(title = stringResource(R.string.cg_settings), subtitle = stringResource(R.string.cg_settings_sub), trailing = {
+                InfoRow(title = stringResource(R.string.cg_settings), subtitle = stringResource(R.string.cg_settings_sub), onClick = { ctx.startActivity(android.content.Intent(ctx, com.shazan.airbridge.control.target.ControlGuideActivity::class.java)) }, trailing = {
                     TextButton(onClick = { ctx.startActivity(android.content.Intent(ctx, com.shazan.airbridge.control.target.ControlGuideActivity::class.java)) }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.open)) }
                 })
                 RowDivider()
@@ -168,7 +168,7 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                     title = stringResource(R.string.language),
                     subtitle = AppLanguage.choices.firstOrNull { it.first == language && it.first.isNotEmpty() }?.second ?: stringResource(R.string.language_system),
                     modifier = Modifier.clickable { pickingLanguage = true },
-                    trailing = { TextButton(onClick = { pickingLanguage = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.change)) } },
+                    onClick = { pickingLanguage = true }, trailing = { TextButton(onClick = { pickingLanguage = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.change)) } },
                 )
             }
 
@@ -256,7 +256,7 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                 // The one-time step that needs a computer. Its natural home: right under the switch it makes work properly.
                 RowDivider()
                 val secureOk = remember(resumeTick) { com.shazan.airbridge.payment.PaymentPause.canSwitchSecurely(ctx) }
-                InfoRow(title = stringResource(R.string.pp_secure), subtitle = stringResource(R.string.pp_secure_sub), trailing = {
+                InfoRow(title = stringResource(R.string.pp_secure), subtitle = stringResource(R.string.pp_secure_sub), onClick = if (secureOk) null else onOpenGuide, trailing = {
                     if (secureOk) StatusChip(stringResource(R.string.allowed), ChipTone.SUCCESS)
                     else TextButton(onClick = onOpenGuide, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.auto_show_how)) }
                 })
@@ -269,7 +269,7 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                 }
                 InfoRow(title = stringResource(R.string.pp_more_apps),
                     subtitle = if (addedNames.isEmpty()) stringResource(R.string.pp_more_apps_none) else addedNames.joinToString(", "),
-                    trailing = { TextButton(onClick = { picking = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.pp_choose)) } })
+                    onClick = { picking = true }, trailing = { TextButton(onClick = { picking = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.pp_choose)) } })
                 if (picking) com.shazan.airbridge.ui.settings.BankingAppsDialog { picking = false; added = com.shazan.airbridge.payment.PaymentApps.added(ctx) }
                 RowDivider()
                 var devOff by remember { mutableStateOf(com.shazan.airbridge.payment.DevOptions.isOn(ctx)) }
@@ -287,7 +287,10 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                 com.shazan.airbridge.update.UpdateSwitch()
                 RowDivider()
                 // #73: closes AirBridge for real (Force stop alone doesn't: Android starts it again at once).
-                InfoRow(title = stringResource(R.string.set_quit), subtitle = stringResource(R.string.set_quit_sub), trailing = {
+                InfoRow(title = stringResource(R.string.set_quit), subtitle = stringResource(R.string.set_quit_sub), onClick = {
+                        com.shazan.airbridge.app.AppQuit.quit(ctx)
+                        (ctx as? android.app.Activity)?.finishAndRemoveTask()
+                    }, trailing = {
                     TextButton(onClick = {
                         com.shazan.airbridge.app.AppQuit.quit(ctx)
                         (ctx as? android.app.Activity)?.finishAndRemoveTask()
@@ -298,7 +301,7 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
             SectionHeader(stringResource(R.string.donate_header))
             AbCard {
                 val sponsorUrl = stringResource(R.string.sponsor_url)
-                InfoRow(title = stringResource(R.string.pizza_title), subtitle = stringResource(R.string.pizza_sub), leading = { PizzaSlice() }, trailing = {
+                InfoRow(title = stringResource(R.string.pizza_title), subtitle = stringResource(R.string.pizza_sub), leading = { PizzaSlice() }, onClick = { com.shazan.airbridge.ui.common.openLink(ctx, sponsorUrl) }, trailing = {
                     TextButton(onClick = { com.shazan.airbridge.ui.common.openLink(ctx, sponsorUrl) }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.open)) }
                 })
                 RowDivider()
@@ -310,7 +313,7 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
 }
 @Composable
 private fun AccessRow(title: String, subtitle: String, granted: Boolean, onOpen: () -> Unit) {
-    InfoRow(title = title, subtitle = subtitle, trailing = {
+    InfoRow(title = title, subtitle = subtitle, onClick = if (granted) null else onOpen, trailing = {
         if (granted) StatusChip(stringResource(R.string.allowed), ChipTone.SUCCESS)
         else TextButton(onClick = onOpen, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.allow)) }
     })

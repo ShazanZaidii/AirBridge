@@ -525,4 +525,6 @@
     <string name="pp_pick_sub">Die Fernsteuerung pausiert, solange eine davon im Vordergrund ist, wie bei Paytm, PhonePe und Google Pay.</string>
     <string name="pp_dev_off">Auch Entwickleroptionen ausschalten</string>
     <string name="pp_dev_off_sub">Manche Banken öffnen nicht, solange Entwickleroptionen oder USB-Debugging an sind. AirBridge schaltet sie aus, solange so eine App im Vordergrund ist, und danach wieder ein. Kabelloses Debugging und Pro-Spiegelung stoppen so lange. Braucht die einmalige Einrichtung oben.</string>
+    <string name="quit_confirm_title">AirBridge beenden?</string>
+    <string name="quit_confirm_body">Deine Computer erreichen dieses Smartphone erst wieder, wenn du AirBridge öffnest, und Fernsteuerung und Zwischenablage stoppen auch.</string>
 </resources>

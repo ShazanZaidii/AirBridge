@@ -525,4 +525,6 @@
     <string name="pp_pick_sub">इनमें से कोई सामने होने पर रिमोट कंट्रोल रुक जाता है, जैसे Paytm, PhonePe और Google Pay के लिए।</string>
     <string name="pp_dev_off">डेवलपर विकल्प भी बंद करें</string>
     <string name="pp_dev_off_sub">कुछ बैंक डेवलपर विकल्प या USB डीबगिंग चालू होने पर नहीं खुलते। ऐसा ऐप सामने होने पर AirBridge इन्हें बंद करता है और हटने पर फिर चालू करता है। इस दौरान वायरलेस डीबगिंग और Pro मिररिंग रुकी रहती है। ऊपर वाला एक बार का सेटअप ज़रूरी है।</string>
+    <string name="quit_confirm_title">AirBridge बंद करें?</string>
+    <string name="quit_confirm_body">जब तक आप AirBridge फिर से नहीं खोलते, आपके कंप्यूटर इस फ़ोन तक नहीं पहुँच पाएँगे, और रिमोट कंट्रोल व क्लिपबोर्ड भी रुक जाएँगे।</string>
 </resources>

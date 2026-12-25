@@ -99,4 +99,6 @@
     <string name="pp_pick_sub">其中任何一個在前景時，遠端控制都會暫停，與 Paytm、PhonePe 和 Google Pay 一樣。</string>
     <string name="pp_dev_off">同時關閉開發人員選項</string>
     <string name="pp_dev_off_sub">有些銀行 App 在開發人員選項或 USB 偵錯開啟時無法開啟。這類 App 在前景時，AirBridge 會關閉它們，離開後再開啟。在此期間無線偵錯和 Pro 鏡像會停止。需要上面的一次性設定。</string>
+    <string name="quit_confirm_title">結束 AirBridge？</string>
+    <string name="quit_confirm_body">在你再次開啟 AirBridge 之前，你的電腦無法連到這支手機，遠端控制和剪貼簿也會停止。</string>
 </resources>

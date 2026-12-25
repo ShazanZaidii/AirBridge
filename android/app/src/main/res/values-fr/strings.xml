@@ -535,4 +535,6 @@
     <string name="pp_pick_sub">Le contrôle à distance se met en pause tant que l’une d’elles est au premier plan, comme pour Paytm, PhonePe et Google Pay.</string>
     <string name="pp_dev_off">Désactiver aussi les options pour les développeurs</string>
     <string name="pp_dev_off_sub">Certaines banques refusent de s’ouvrir si les options pour les développeurs ou le débogage USB sont actifs. AirBridge les désactive tant qu’une telle appli est au premier plan et les réactive ensuite. Le débogage sans fil et la recopie Pro s’arrêtent pendant ce temps. Nécessite la configuration unique ci-dessus.</string>
+    <string name="quit_confirm_title">Quitter AirBridge ?</string>
+    <string name="quit_confirm_body">Vos ordinateurs ne joindront plus ce téléphone tant que vous n’aurez pas rouvert AirBridge, et le contrôle à distance et le presse-papiers s’arrêtent aussi.</string>
 </resources>

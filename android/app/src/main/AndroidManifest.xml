@@ -187,6 +187,13 @@
             android:theme="@android:style/Theme.Black.NoTitleBar" />
 
         <activity
+            android:name=".app.QuitConfirmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".clipboard.SyncActivity"
             android:excludeFromRecents="true"
             android:exported="false"

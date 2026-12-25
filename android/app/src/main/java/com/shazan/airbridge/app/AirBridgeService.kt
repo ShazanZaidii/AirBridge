@@ -241,7 +241,12 @@ class AirBridgeService : Service() {
             .setContentIntent(Notifs.openAppIntent(this))
             .setDeleteIntent(PendingIntent.getBroadcast(this, 3, Intent(this, Dismissed::class.java), PendingIntent.FLAG_IMMUTABLE))
             .apply { if (connected.isNotEmpty()) addAction(0, getString(R.string.bubble_send), push) }
-            .addAction(0, getString(R.string.svc_quit), PendingIntent.getBroadcast(this, 4, Intent(this, AppQuit.Receiver::class.java), PendingIntent.FLAG_IMMUTABLE))
+            // Quit only while nothing is connected (waiting, or visible to nearby phones), and it asks first.
+            .apply {
+                if (connected.isEmpty()) addAction(0, getString(R.string.svc_quit), PendingIntent.getActivity(this@AirBridgeService, 4,
+                    Intent(this@AirBridgeService, QuitConfirmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                    PendingIntent.FLAG_IMMUTABLE))
+            }
             .build()
     }
 

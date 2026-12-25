@@ -99,4 +99,6 @@
     <string name="pp_pick_sub">يتوقف التحكم عن بُعد ما دام أحدها في المقدمة، كما مع Paytm وPhonePe وGoogle Pay.</string>
     <string name="pp_dev_off">إيقاف خيارات المطوّرين أيضًا</string>
     <string name="pp_dev_off_sub">بعض البنوك لا تفتح ما دامت خيارات المطوّرين أو تصحيح USB مفعّلة. يوقفها AirBridge ما دام تطبيق كهذا في المقدمة ويعيدها عند مغادرته. يتوقف التصحيح اللاسلكي وعرض Pro خلال ذلك. يتطلب الإعداد لمرة واحدة أعلاه.</string>
+    <string name="quit_confirm_title">إنهاء AirBridge؟</string>
+    <string name="quit_confirm_body">لن تصل أجهزة الكمبيوتر إلى هذا الهاتف حتى تفتح AirBridge مرة أخرى، ويتوقف التحكم عن بُعد والحافظة أيضًا.</string>
 </resources>

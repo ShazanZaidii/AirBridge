@@ -535,4 +535,6 @@
     <string name="pp_pick_sub">El control remoto se pausa mientras una de estas está al frente, igual que con Paytm, PhonePe y Google Pay.</string>
     <string name="pp_dev_off">Desactivar también las opciones de desarrollador</string>
     <string name="pp_dev_off_sub">Algunos bancos no abren con las opciones de desarrollador o la depuración USB activadas. AirBridge las desactiva mientras una de esas apps está al frente y las vuelve a activar al salir. La depuración inalámbrica y la duplicación Pro se detienen mientras tanto. Requiere la configuración única de arriba.</string>
+    <string name="quit_confirm_title">¿Salir de AirBridge?</string>
+    <string name="quit_confirm_body">Tus computadoras no podrán llegar a este teléfono hasta que vuelvas a abrir AirBridge, y el control remoto y el portapapeles también se detienen.</string>
 </resources>

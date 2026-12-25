@@ -57,6 +57,7 @@ fun RemoteControlServiceRows() {
     InfoRow(
         title = stringResource(R.string.a11y_core_title),
         subtitle = stringResource(R.string.a11y_core_sub, stringResource(R.string.svc_core_name)),
+        onClick = if (coreOn) null else a11y,
         trailing = {
             if (coreOn) StatusChip(stringResource(R.string.tp_on_cap), ChipTone.SUCCESS)
             else TextButton(onClick = a11y, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.turn_on)) }

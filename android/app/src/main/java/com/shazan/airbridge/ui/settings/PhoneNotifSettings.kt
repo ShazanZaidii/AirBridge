@@ -179,7 +179,7 @@ fun PhoneNotifsSection() {
                 title = stringResource(R.string.pn_apps_title),
                 subtitle = if (muted.isEmpty()) stringResource(R.string.pn_apps_all)
                 else pluralStringResource(R.plurals.pn_apps_muted, muted.size, muted.size),
-                trailing = {
+                onClick = { showApps = true }, trailing = {
                     TextButton(onClick = { showApps = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.open)) }
                 },
             )
@@ -189,7 +189,7 @@ fun PhoneNotifsSection() {
             InfoRow(
                 title = stringResource(R.string.pn_block_title),
                 subtitle = if (blocks.isEmpty()) stringResource(R.string.pn_block_none) else stringResource(R.string.pn_block_count, blocks.size),
-                trailing = {
+                onClick = { showBlocks = true }, trailing = {
                     TextButton(onClick = { showBlocks = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.open)) }
                 },
             )
@@ -209,7 +209,7 @@ fun PhoneNotifsSection() {
             InfoRow(
                 title = stringResource(R.string.pn_calls_limited_title),
                 subtitle = stringResource(R.string.pn_calls_limited_sub),
-                trailing = {
+                onClick = { openSafely(ctx, appInfoIntent(ctx)) }, trailing = {
                     TextButton(onClick = { openSafely(ctx, appInfoIntent(ctx)) }, modifier = Modifier.height(Dimens.touch)) {
                         Text(stringResource(R.string.allow))
                     }
@@ -221,7 +221,7 @@ fun PhoneNotifsSection() {
             InfoRow(
                 title = stringResource(R.string.ce_number_title),
                 subtitle = stringResource(R.string.ce_number_sub),
-                trailing = {
+                onClick = { numberLauncher.launch(PhoneRelaySettings.CALL_LOG_PERMISSIONS) }, trailing = {
                     TextButton(onClick = { numberLauncher.launch(PhoneRelaySettings.CALL_LOG_PERMISSIONS) }, modifier = Modifier.height(Dimens.touch)) {
                         Text(stringResource(R.string.allow))
                     }

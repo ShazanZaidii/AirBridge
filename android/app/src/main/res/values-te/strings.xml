@@ -525,4 +525,6 @@
     <string name="pp_pick_sub">వీటిలో ఒకటి ముందు ఉన్నప్పుడు రిమోట్ కంట్రోల్ ఆగుతుంది, Paytm, PhonePe, Google Pay లాగానే.</string>
     <string name="pp_dev_off">డెవలపర్ ఆప్షన్‌లను కూడా ఆఫ్ చేయి</string>
     <string name="pp_dev_off_sub">డెవలపర్ ఆప్షన్‌లు లేదా USB డీబగ్గింగ్ ఆన్‌లో ఉంటే కొన్ని బ్యాంకులు తెరుచుకోవు. అలాంటి యాప్ ముందు ఉన్నప్పుడు AirBridge వాటిని ఆఫ్ చేసి, మీరు బయటకు వచ్చాక మళ్లీ ఆన్ చేస్తుంది. అంతలో వైర్‌లెస్ డీబగ్గింగ్, Pro మిర్రరింగ్ ఆగుతాయి. పైన ఉన్న ఒక్కసారి సెటప్ అవసరం.</string>
+    <string name="quit_confirm_title">AirBridge మూసివేయాలా?</string>
+    <string name="quit_confirm_body">మీరు మళ్లీ AirBridge తెరిచే వరకు మీ కంప్యూటర్‌లు ఈ ఫోన్‌ను చేరలేవు, రిమోట్ కంట్రోల్, క్లిప్‌బోర్డ్ కూడా ఆగిపోతాయి.</string>
 </resources>

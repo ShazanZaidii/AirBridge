@@ -525,4 +525,6 @@
     <string name="pp_pick_sub">এগুলোর কোনোটি সামনে থাকলে রিমোট কন্ট্রোল থেমে থাকে, Paytm, PhonePe ও Google Pay-এর মতোই।</string>
     <string name="pp_dev_off">ডেভেলপার অপশনও বন্ধ করুন</string>
     <string name="pp_dev_off_sub">কিছু ব্যাংক ডেভেলপার অপশন বা USB ডিবাগিং চালু থাকলে খোলে না। এমন অ্যাপ সামনে থাকলে AirBridge এগুলো বন্ধ করে, আর সরে গেলে আবার চালু করে। এর মধ্যে ওয়্যারলেস ডিবাগিং ও Pro মিররিং থেমে থাকে। ওপরের একবারের সেটআপ লাগে।</string>
+    <string name="quit_confirm_title">AirBridge বন্ধ করবেন?</string>
+    <string name="quit_confirm_body">আবার AirBridge না খোলা পর্যন্ত আপনার কম্পিউটার এই ফোনে পৌঁছাতে পারবে না, আর রিমোট কন্ট্রোল ও ক্লিপবোর্ডও থেমে যাবে।</string>
 </resources>
