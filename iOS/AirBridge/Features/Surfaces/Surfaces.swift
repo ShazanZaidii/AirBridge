@@ -64,6 +64,27 @@ import WidgetKit
             let b = m.batteries[d.id]
             return Glance.Device(id: d.id, name: d.name, plat: d.plat, connected: d.connected, pct: b?.pct ?? old[d.id]?.pct, charging: b?.charging ?? false)
         }
+        var seenAccNames: Set<String> = []
+        var mergedAccessories: [Glance.Accessory] = []
+        for d in m.devices where d.connected {
+            for a in m.accessories[d.id] ?? [] {
+                let norm = a.name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                guard seenAccNames.insert(norm).inserted else { continue }
+                mergedAccessories.append(Glance.Accessory(
+                    id: "\(d.id):\(a.id)",
+                    hostPeerId: d.id,
+                    name: a.name,
+                    kind: a.kind,
+                    pct: a.pct,
+                    charging: a.charging,
+                    connected: true
+                ))
+            }
+        }
+        next.accessories = mergedAccessories.sorted {
+            let cmp = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return cmp != .orderedSame ? cmp == .orderedAscending : $0.id < $1.id
+        }
         let me = BatterySharer.read()
         next.pct = me?.pct
         next.charging = me?.charging ?? false

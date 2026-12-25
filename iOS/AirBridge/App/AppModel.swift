@@ -10,6 +10,7 @@ import Observation
     var hosts: [HostRow] = []
     var readyPeers: [PeerInfo] = []
     var batteries: [String: BatteryLevel] = [:]
+    var accessories: [String: [RemoteAccessory]] = [:]
     var staleOffer: StaleOffer?
 
     // Pairing: the 6 digits to compare (§3.3, mode `confirm`).
@@ -18,6 +19,7 @@ import Observation
     /// A widget or control asked for the trackpad of a device (or the first computer that connects).
     enum RemoteRequest: Equatable { case first, device(String) }
     var openRemote: RemoteRequest?
+    var openScreenTime = false
     /// The computer this iPhone's screen is showing on.
     var sharingScreenTo: String?
 
@@ -67,6 +69,7 @@ import Observation
         self.hosts = hosts
         let connected = Set(devices.filter(\.connected).map(\.id))
         batteries = batteries.filter { connected.contains($0.key) }
+        accessories = accessories.filter { connected.contains($0.key) }
         Surfaces.update()
         #if DEBUG
         // Test hook: launch with `-AirBridgeDebugPair "<device name>"` to start pairing with it as soon as it is seen.

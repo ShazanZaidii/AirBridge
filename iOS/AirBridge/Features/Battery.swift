@@ -55,13 +55,54 @@ nonisolated final class BatterySharer: @unchecked Sendable {
     }
 }
 
-/// Other devices' batteries (§14), shown next to them while they are connected.
+/// Other devices' batteries (§14), shown next to them while they are connected, including connected Bluetooth accessories.
 nonisolated enum DeviceBatteries {
     static func receive(from peerId: String, _ msg: [String: Any]) {
-        guard let pct = msg.int("pct"), (0...100).contains(pct) else { return }
-        let charging = msg.bool("charging") ?? false
-        onMain { AppModel.shared.batteries[peerId] = BatteryLevel(pct: pct, charging: charging); Surfaces.update() }
+        let level: BatteryLevel? = {
+            guard let pct = msg.int("pct"), (0...100).contains(pct) else { return nil }
+            return BatteryLevel(pct: pct, charging: msg.bool("charging") ?? false)
+        }()
+        let parsedAccessories = parseAccessories(msg["accessories"] as? [[String: Any]], hostPeerId: peerId)
+        guard level != nil || msg["accessories"] != nil else { return }
+        onMain {
+            if let level { AppModel.shared.batteries[peerId] = level }
+            if parsedAccessories.isEmpty {
+                AppModel.shared.accessories.removeValue(forKey: peerId)
+            } else {
+                AppModel.shared.accessories[peerId] = parsedAccessories
+            }
+            Surfaces.update()
+        }
     }
+
+    private static func parseAccessories(_ raw: [[String: Any]]?, hostPeerId: String) -> [RemoteAccessory] {
+        guard let raw, !raw.isEmpty else { return [] }
+        var seen: Set<String> = []
+        var out: [RemoteAccessory] = []
+        for item in raw.prefix(16) {
+            guard let rawName = item.str("name")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawName.isEmpty,
+                  let pct = item.int("pct"), (0...100).contains(pct) else { continue }
+            let name = String(rawName.prefix(80))
+            let norm = name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard seen.insert(norm).inserted else { continue }
+            let rawId = item.str("id")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let id = rawId.isEmpty ? norm : String(rawId.prefix(120))
+            let kind = item.str("kind")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "accessory"
+            let charging = item.bool("charging") ?? false
+            out.append(RemoteAccessory(id: id, hostPeerId: hostPeerId, name: name, kind: kind.isEmpty ? "accessory" : kind, pct: pct, charging: charging))
+        }
+        return out
+    }
+}
+
+struct RemoteAccessory: Equatable, Hashable, Sendable, Identifiable {
+    let id: String
+    let hostPeerId: String
+    let name: String
+    let kind: String
+    let pct: Int
+    let charging: Bool
 }
 
 struct BatteryLevel: Equatable, Sendable {

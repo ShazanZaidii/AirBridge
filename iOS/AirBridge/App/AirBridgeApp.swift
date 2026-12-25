@@ -19,6 +19,7 @@ struct AirBridgeApp: App {
                     case "pair": PeerManager.shared.pair(link: url)
                     case "send": ClipboardSync.shared.requestSend(to: q.first { $0.name == "to" }?.value)
                     case "remote": if let id = q.first(where: { $0.name == "id" })?.value { model.openRemote = .device(id) }
+                    case "screentime": model.openScreenTime = true
                     default: break
                     }
                 }

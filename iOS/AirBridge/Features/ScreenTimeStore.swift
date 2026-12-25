@@ -1,5 +1,6 @@
 import UIKit
 import Observation
+import WidgetKit
 
 /// Time in one app on one day, as another device reported it (§15).
 nonisolated struct TimeApp: Codable, Hashable, Identifiable { var id: String; var name: String; var seconds: Int }
@@ -22,6 +23,7 @@ nonisolated struct TimeDevice: Codable, Hashable, Identifiable { var id: String;
         for u in (try? FileManager.default.contentsOfDirectory(at: Self.iconDir, includingPropertiesForKeys: nil)) ?? [] {
             if let id = u.deletingPathExtension().lastPathComponent.removingPercentEncoding, let img = UIImage(contentsOfFile: u.path) { icons[id] = img }
         }
+        syncWidget()
     }
 
     static func dayKey(_ d: Date = Date()) -> String {
@@ -62,6 +64,72 @@ nonisolated struct TimeDevice: Codable, Hashable, Identifiable { var id: String;
     private func save() {
         try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
         try? JSONEncoder().encode(devices).write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        syncWidget()
+    }
+
+    private func syncWidget() {
+        let now = Date()
+        let cal = Calendar.current
+        let todayKey = Self.dayKey(now)
+        let startOfToday = cal.startOfDay(for: now)
+
+        var perDay: [String: Int] = [:]
+        for d in devices {
+            for day in d.days { perDay[day.day, default: 0] += max(0, day.seconds) }
+        }
+        let todaySeconds = perDay[todayKey] ?? 0
+
+        let previous = perDay.filter { $0.key < todayKey && $0.value > 0 }.sorted { $0.key > $1.key }.prefix(7)
+        let averageSeconds = previous.isEmpty ? nil : previous.map(\.value).reduce(0, +) / previous.count
+
+        let firstKey = perDay.filter { $0.value > 0 }.keys.min() ?? todayKey
+        let firstDate = ScreenTimeGlance.date(fromKey: firstKey, calendar: cal) ?? startOfToday
+        let span = (cal.dateComponents([.day], from: cal.startOfDay(for: firstDate), to: startOfToday).day ?? 0) + 1
+        let count = min(14, max(1, span))
+        var trend: [ScreenTimeGlance.DayPoint] = []
+        if !devices.isEmpty {
+            for back in stride(from: count - 1, through: 0, by: -1) {
+                guard let d = cal.date(byAdding: .day, value: -back, to: startOfToday) else { continue }
+                let key = Self.dayKey(d)
+                trend.append(.init(day: key, seconds: perDay[key] ?? 0))
+            }
+        }
+
+        let todayHours = hours(nil, day: todayKey)
+
+        var byApp: [String: (name: String, seconds: Int, bestPlat: String, bestSeconds: Int)] = [:]
+        for d in devices {
+            guard let day = d.days.first(where: { $0.day == todayKey }) else { continue }
+            for a in day.apps where a.seconds > 0 {
+                var e = byApp[a.id] ?? (name: a.name, seconds: 0, bestPlat: d.plat, bestSeconds: 0)
+                e.seconds += a.seconds
+                if a.seconds > e.bestSeconds { e.bestPlat = d.plat; e.bestSeconds = a.seconds }
+                if e.name.isEmpty { e.name = a.name }
+                byApp[a.id] = e
+            }
+        }
+        let topApps = byApp.map {
+            ScreenTimeGlance.TopApp(id: $0.key, name: $0.value.name.isEmpty ? $0.key : $0.value.name,
+                                    seconds: $0.value.seconds, platform: $0.value.bestPlat)
+        }
+        .sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.name < $1.name }
+
+        let old = ScreenTimeGlance.load()
+        var next = ScreenTimeGlance(
+            dayKey: todayKey,
+            todaySeconds: todaySeconds,
+            averageSeconds: averageSeconds,
+            trend: trend,
+            hours: todayHours.contains(where: { $0 > 0 }) ? todayHours : [],
+            topApps: Array(topApps.prefix(6)),
+            deviceCount: devices.count,
+            updated: old.updated
+        )
+        if next != old {
+            next.updated = now
+            next.save()
+            WidgetCenter.shared.reloadTimelines(ofKind: ScreenTimeGlance.widgetKind)
+        }
     }
 
     private nonisolated static func parse(_ d: [String: Any]) -> TimeDay? {

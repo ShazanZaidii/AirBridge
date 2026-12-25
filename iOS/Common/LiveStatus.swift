@@ -12,6 +12,7 @@ nonisolated enum AppLink {
     static func send(to id: String? = nil) -> URL { URL(string: "airbridge://send" + (id.map { "?to=\($0)" } ?? ""))! }
     static func remote(_ id: String) -> URL { URL(string: "airbridge://remote?id=\(id)")! }
     static let home = URL(string: "airbridge://home")!
+    static let screenTime = URL(string: "airbridge://screentime")!
 }
 
 /// Control Center, the Lock Screen's corner buttons and the Action Button. iOS lets only an app on the screen read the

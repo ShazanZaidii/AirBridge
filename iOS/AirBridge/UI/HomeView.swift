@@ -39,6 +39,7 @@ struct HomeView: View {
             .background(PageBackground())
             .navigationTitle("AirBridge")
             .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationDestination(isPresented: Binding(get: { model.openScreenTime }, set: { model.openScreenTime = $0 })) { ScreenTimeView() }
         }
         .sheet(isPresented: $airWeb) { AirWebView() }
         .sheet(isPresented: $pairing) { PairSheet().presentationBackground(.ultraThinMaterial) }
