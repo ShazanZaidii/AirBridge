@@ -327,13 +327,29 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
     }
 
     fun act(s: SetupStep) {
+        // A step that is already done was opened to change it: go straight to where it is switched off.
+        val done = when (s) {
+            is SetupStep.Quick -> PermissionPlan.runtimeMissing(ctx).isEmpty(); is SetupStep.Settings -> s.page.granted(ctx)
+            is SetupStep.Auto -> PermissionPlan.autoGranted(ctx); is SetupStep.Idle -> false
+        }
+        if (done) {
+            try {
+                when (s) {
+                    is SetupStep.Quick -> pageLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                    is SetupStep.Settings -> pageLauncher.launch(s.page.intent(ctx))
+                    is SetupStep.Auto -> onOpenGuide()
+                    is SetupStep.Idle -> {}
+                }
+            } catch (_: Exception) { advance() }
+            return
+        }
         when (s) {
             is SetupStep.Quick -> {
                 val pop = PermissionPlan.runtimeMissing(ctx)
                 if (pop.isEmpty()) advance() else popups.launch(pop.toTypedArray())
             }
             is SetupStep.Auto -> onOpenGuide()
-            is SetupStep.Idle -> { PaymentPause.markIdleSeen(ctx); advance() }
+            is SetupStep.Idle -> { PaymentPause.setIdleAllowed(ctx, true); advance() }
             is SetupStep.Settings -> if (s.page.fix?.invoke(ctx) == true) advance() else try {
                 pageLauncher.launch(s.page.intent(ctx))
                 // A short reminder over Android's page, except for Accessibility: Android scrolls our row to the bottom edge
@@ -358,12 +374,23 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
                     if (allDone) PrimaryButton(stringResource(R.string.done), onClick = onBack)
                     else PrimaryButton(stringResource(if (ready > 0) R.string.setup_continue else R.string.setup_start), onClick = { start() })
                 } else {
-                    PrimaryButton(stringResource(when (step) {
-                        is SetupStep.Quick -> R.string.setup_continue; is SetupStep.Auto -> R.string.auto_show_how
-                        is SetupStep.Idle -> R.string.idle_keep; else -> R.string.setup_open
+                    // A step already done was opened to change it: its button opens where it is switched off.
+                    val stepDone = remember(step, tick, autoOk) { when (step) {
+                        is SetupStep.Quick -> PermissionPlan.runtimeMissing(ctx).isEmpty(); is SetupStep.Settings -> step.page.granted(ctx)
+                        is SetupStep.Auto -> PermissionPlan.autoGranted(ctx); is SetupStep.Idle -> false
+                    } }
+                    val idleOn = remember(step, confirmIdleOff) { PaymentPause.idleAllowed(ctx) }
+                    PrimaryButton(stringResource(when {
+                        step is SetupStep.Idle -> if (idleOn) R.string.idle_keep else R.string.idle_turn_on
+                        stepDone && step !is SetupStep.Auto -> R.string.setup_open
+                        step is SetupStep.Quick -> R.string.setup_continue; step is SetupStep.Auto -> R.string.auto_show_how
+                        else -> R.string.setup_open
                     }), onClick = { act(step) })
-                    if (step is SetupStep.Idle) TextButton(onClick = { confirmIdleOff = true }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.idle_turn_off)) }
-                    else TextButton(onClick = { advance() }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.setup_skip)) }
+                    if (step is SetupStep.Idle) {
+                        if (idleOn) TextButton(onClick = { confirmIdleOff = true }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.idle_turn_off)) }
+                        else TextButton(onClick = { PaymentPause.markIdleSeen(ctx); advance() }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(R.string.idle_leave_off)) }
+                    }
+                    else TextButton(onClick = { advance() }, modifier = Modifier.fillMaxWidth().height(Dimens.touch)) { Text(stringResource(if (stepDone) R.string.cancel else R.string.setup_skip)) }
                 }
             }
         },
@@ -375,7 +402,7 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
     if (step == null && next != null && !coachGone) {
         val why = when (val k = next.first) {
             "quick" -> stringResource(R.string.setup_quick_why); "auto" -> stringResource(R.string.setup_auto_short)
-            "idle" -> stringResource(R.string.idle_short); else -> stringResource((k as PermissionPlan.Page).why)
+            "idle" -> stringResource(R.string.idle_short, stringResource(R.string.setup_auto_title)); else -> stringResource((k as PermissionPlan.Page).why)
         }
         com.shazan.airbridge.ui.common.Coachmark(
             target = rowTarget, title = stringResource(next.second), body = androidx.compose.ui.text.AnnotatedString(why + "\n\n" + stringResource(R.string.coach_tap)),
@@ -403,22 +430,22 @@ private fun Overview(tick: Int, autoOk: Boolean, nextKey: Any?, target: com.shaz
             val quickWhy = if (com.shazan.airbridge.app.Tv.hasTelephony(ctx)) stringResource(R.string.setup_quick_why)
                 else PermissionPlan.groups.joinToString(" · ") { ctx.getString(it.title) }
             ChecklistRow(1, stringResource(R.string.setup_quick_title), quickWhy, quickReady,
-                onClick = if (quickReady) null else ({ onPick(SetupStep.Quick) }), modifier = lit("quick"))
+                onClick = { onPick(SetupStep.Quick) }, modifier = lit("quick"))
             PermissionPlan.pages.forEachIndexed { i, p ->
                 RowDivider()
                 val ok = remember(tick) { p.granted(ctx) }
-                ChecklistRow(i + 2, stringResource(p.title), stringResource(p.why), ok, onClick = if (ok) null else ({ onPick(SetupStep.Settings(p)) }), modifier = lit(p))
+                ChecklistRow(i + 2, stringResource(p.title), stringResource(p.why), ok, onClick = { onPick(SetupStep.Settings(p)) }, modifier = lit(p))
             }
             if (PermissionPlan.hasAuto) {
                 RowDivider()
                 ChecklistRow(PermissionPlan.pages.size + 2, stringResource(R.string.setup_auto_title), stringResource(R.string.setup_auto_short), autoOk,
-                    onClick = if (autoOk) null else ({ onPick(SetupStep.Auto) }), modifier = lit("auto"))
+                    onClick = { onPick(SetupStep.Auto) }, modifier = lit("auto"))
             }
             if (PermissionPlan.hasIdle) {
                 RowDivider()
                 val idleOk = remember(tick) { PermissionPlan.idleDone(ctx) }
-                ChecklistRow(PermissionPlan.pages.size + 3, stringResource(R.string.idle_title), stringResource(R.string.idle_short), idleOk,
-                    onClick = if (idleOk) null else ({ onPick(SetupStep.Idle) }), modifier = lit("idle"))
+                ChecklistRow(PermissionPlan.pages.size + 3, stringResource(R.string.idle_title), stringResource(R.string.idle_short, stringResource(R.string.setup_auto_title)), idleOk,
+                    onClick = { onPick(SetupStep.Idle) }, modifier = lit("idle"))
             }
         }
         Spacer(Modifier.height(Dimens.lg))
@@ -482,7 +509,7 @@ private fun StepContent(step: SetupStep, index: Int, count: Int) {
             is SetupStep.Idle -> {
                 Text(stringResource(R.string.idle_title), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(Dimens.lg))
-                Labeled(stringResource(R.string.setup_label_for), stringResource(R.string.idle_why))
+                Labeled(stringResource(R.string.setup_label_for), stringResource(R.string.idle_why, stringResource(R.string.setup_auto_title)))
                 Spacer(Modifier.height(Dimens.md))
                 Labeled(stringResource(R.string.idle_if_off_label), stringResource(R.string.idle_off_what))
             }

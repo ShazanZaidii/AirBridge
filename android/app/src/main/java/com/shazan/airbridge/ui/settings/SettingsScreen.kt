@@ -277,11 +277,13 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                 InfoRow(title = stringResource(R.string.pp_more_apps),
                     subtitle = if (addedNames.isEmpty()) stringResource(R.string.pp_more_apps_none) else addedNames.joinToString(", "),
                     onClick = { picking = true }, trailing = { TextButton(onClick = { picking = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.pp_choose)) } })
+                // Read the app list now, off the main thread, so "Choose" opens a full page.
+                androidx.compose.runtime.LaunchedEffect(Unit) { BankingAppList.load(ctx, fresh = true) }
                 if (picking) com.shazan.airbridge.ui.settings.BankingAppsDialog { picking = false; added = com.shazan.airbridge.payment.PaymentApps.added(ctx) }
                 RowDivider()
                 var idleOn by remember { mutableStateOf(com.shazan.airbridge.payment.PaymentPause.idleAllowed(ctx)) }
                 var askIdleOff by remember { mutableStateOf(false) }
-                SwitchRow(stringResource(R.string.idle_switch), stringResource(R.string.idle_switch_sub), idleOn, { on ->
+                SwitchRow(stringResource(R.string.idle_switch), stringResource(R.string.idle_switch_sub, stringResource(R.string.setup_auto_title)), idleOn, { on ->
                     if (on) { idleOn = true; com.shazan.airbridge.payment.PaymentPause.setIdleAllowed(ctx, true) } else askIdleOff = true
                 })
                 if (askIdleOff) IdleOffConfirm(onDismiss = { askIdleOff = false }) { askIdleOff = false; idleOn = false }
