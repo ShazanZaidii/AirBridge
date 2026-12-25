@@ -274,6 +274,8 @@ object PhoneRelay {
         val pkg = sbn.packageName ?: return
         val call = isCallNotification(n) && pkg != ctx.packageName
         if (!call && !PhoneRelaySettings.notifsEnabled) return
+        // Blocked: also one Android keeps on the phone (USB debugging), and the full lists sent again on reconnect.
+        if (!call && com.shazan.airbridge.phone.notifications.NotifBlocks.blocks(sbn)) return
         val extras = n.extras ?: Bundle()
         val style = try { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) } catch (_: Throwable) { null }
         val title = cs(extras, Notification.EXTRA_TITLE_BIG) ?: cs(extras, Notification.EXTRA_TITLE) ?: ""

@@ -25,6 +25,11 @@
     <string name="pn_unblock_action">Unblock</string>
     <string name="pn_block_empty_now">No notifications on your phone right now. When the one you want to block shows up, open this page again.</string>
     <string name="pn_block_no_access">Allow notification access for AirBridge first.</string>
+    <string name="pn_block_recent">Recently on your phone</string>
+    <string name="pn_block_recent_note">The last few that went away. Kept only while AirBridge is open: never saved, never sent anywhere.</string>
+    <string name="pn_block_stays">Android keeps this one on the phone, so blocking it only stops it reaching your computers</string>
+    <string name="pn_block_own">AirBridge’s own. Android needs it while AirBridge runs, but you can hide it in Android’s settings.</string>
+    <string name="pn_block_open_settings">Settings</string>
     <string name="xfer_cancel_recv_q">Cancel receiving %1$s?</string>
     <string name="xfer_cancel_send_q">Cancel sending %1$s?</string>
     <string name="xfer_cancel_keep">Keep going</string>

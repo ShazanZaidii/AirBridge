@@ -69,11 +69,29 @@ object NotifBlocks {
         init(ctx)
         if (_flow.value.contains(b)) return
         save(ctx, _flow.value + b)
-        // Clear the ones showing now too.
+        _recent.value = _recent.value.filterNot { it == b }
+        // Clear the ones showing now too, and take them off the computers (one Android won't let us clear stays here).
         PhoneNotificationListener.instance?.let { l ->
             l.snapshot().map { it.first }.filter { val (t, x) = titleText(it); b.matches(it.packageName ?: "", t, x) }
-                .forEach { l.dismiss(it.key) }
+                .forEach { l.dismiss(it.key); com.shazan.airbridge.phone.PhoneRelay.onRemoved(it) }
         }
+    }
+
+    // The last few notifications that went away, so one can be blocked after it is gone. In memory only: never saved,
+    // never sent, gone when AirBridge's process ends. Android's own notification history is closed to apps.
+    private const val RECENT_MAX = 5
+    private val _recent = MutableStateFlow<List<Block>>(emptyList())
+    val recent: StateFlow<List<Block>> = _recent
+
+    fun noteGone(ctx: Context, sbn: StatusBarNotification) {
+        val pkg = sbn.packageName ?: return
+        if (pkg == ctx.packageName) return
+        val (t, x) = titleText(sbn)
+        if (t.isNullOrBlank() && x.isNullOrBlank()) return
+        val app = try { ctx.packageManager.let { it.getApplicationLabel(it.getApplicationInfo(pkg, 0)).toString() } } catch (_: Throwable) { pkg }
+        val b = make(pkg, app, t, x)
+        if (b in _flow.value) return
+        _recent.value = (listOf(b) + _recent.value.filterNot { it == b }).take(RECENT_MAX)
     }
 
     fun remove(ctx: Context, b: Block) {

@@ -517,6 +517,11 @@
     <string name="pn_unblock_action">Desbloquear</string>
     <string name="pn_block_empty_now">Ahora mismo no hay notificaciones en tu teléfono. Cuando aparezca la que quieres bloquear, vuelve a abrir esta página.</string>
     <string name="pn_block_no_access">Primero permite que AirBridge acceda a las notificaciones.</string>
+    <string name="pn_block_recent">Recientes en tu teléfono</string>
+    <string name="pn_block_recent_note">Las últimas que desaparecieron. Solo se recuerdan mientras AirBridge está abierto: nunca se guardan ni se envían.</string>
+    <string name="pn_block_stays">Android la deja en el teléfono, así que bloquearla solo evita que llegue a tus computadoras</string>
+    <string name="pn_block_own">Es de AirBridge. Android la necesita mientras AirBridge funciona, pero puedes ocultarla en la configuración de Android.</string>
+    <string name="pn_block_open_settings">Configuración</string>
     <string name="xfer_cancel_recv_q">¿Dejar de recibir %1$s?</string>
     <string name="xfer_cancel_send_q">¿Dejar de enviar %1$s?</string>
     <string name="xfer_cancel_keep">Continuar</string>

@@ -341,6 +341,9 @@ private fun BlockedNotifsDialog(onDismiss: () -> Unit) {
     val blocks by com.shazan.airbridge.phone.notifications.NotifBlocks.flow.collectAsState()
     var refresh by remember { mutableIntStateOf(0) }
     val current = remember(refresh, blocks) { blockCandidates(ctx, blocks) }
+    val own = remember(refresh) { ownNotifications(ctx) }
+    val recent by com.shazan.airbridge.phone.notifications.NotifBlocks.recent.collectAsState()
+    val gone = remember(recent, blocks, current) { recent.filterNot { it in blocks || current?.any { c -> c.block == it } == true } }
     LaunchedEffect(Unit) { com.shazan.airbridge.phone.notifications.NotifBlocks.init(ctx) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         AbScaffold(title = stringResource(R.string.pn_block_title), onBack = onDismiss) {
@@ -353,12 +356,33 @@ private fun BlockedNotifsDialog(onDismiss: () -> Unit) {
                 item { SectionHeader(stringResource(R.string.pn_block_now)) }
                 if (current == null) {
                     item { BlockNote(stringResource(R.string.pn_block_no_access)) }
-                } else if (current.isEmpty()) {
+                } else if (current.isEmpty() && own.isEmpty()) {
                     item { BlockNote(stringResource(R.string.pn_block_empty_now)) }
                 } else {
-                    items(current, key = { it.pkg + "\u0001" + it.title + "\u0001" + it.text }) { c ->
-                        BlockRow(c, stringResource(R.string.pn_block_action)) {
-                            com.shazan.airbridge.phone.notifications.NotifBlocks.add(ctx, c)
+                    items(current, key = { it.block.pkg + "\u0001" + it.block.title + "\u0001" + it.block.text }) { c ->
+                        BlockRow(c.block, stringResource(R.string.pn_block_action), note = if (c.stays) stringResource(R.string.pn_block_stays) else null) {
+                            com.shazan.airbridge.phone.notifications.NotifBlocks.add(ctx, c.block)
+                            refresh++
+                        }
+                    }
+                    // AirBridge's own: Android needs it while AirBridge runs, so it can't be blocked, only hidden there.
+                    items(own, key = { "own" + it.second }) { (b, channel) ->
+                        BlockRow(b, stringResource(R.string.pn_block_open_settings), note = stringResource(R.string.pn_block_own)) {
+                            try {
+                                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channel)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                }
+                if (gone.isNotEmpty()) {
+                    item { SectionHeader(stringResource(R.string.pn_block_recent)) }
+                    item { BlockNote(stringResource(R.string.pn_block_recent_note)) }
+                    items(gone, key = { "r" + it.pkg + "\u0001" + it.title + "\u0001" + it.text }) { b ->
+                        BlockRow(b, stringResource(R.string.pn_block_action)) {
+                            com.shazan.airbridge.phone.notifications.NotifBlocks.add(ctx, b)
                             refresh++
                         }
                     }
@@ -378,21 +402,37 @@ private fun BlockedNotifsDialog(onDismiss: () -> Unit) {
     }
 }
 
-/** The notifications on the phone now that could be blocked (clearable, with words), or null without notification access. */
-private fun blockCandidates(ctx: android.content.Context, blocks: List<com.shazan.airbridge.phone.notifications.NotifBlocks.Block>):
-    List<com.shazan.airbridge.phone.notifications.NotifBlocks.Block>? {
+/** A notification on the phone now that can be blocked; [stays] = Android won't let apps clear it (USB debugging): blocked,
+ *  it only stops reaching the computers. */
+private data class Candidate(val block: com.shazan.airbridge.phone.notifications.NotifBlocks.Block, val stays: Boolean)
+
+/** The notifications on the phone now that could be blocked (other apps', with words), or null without notification access. */
+private fun blockCandidates(ctx: android.content.Context, blocks: List<com.shazan.airbridge.phone.notifications.NotifBlocks.Block>): List<Candidate>? {
     val l = com.shazan.airbridge.phone.notifications.PhoneNotificationListener.instance ?: return null
     val pm = ctx.packageManager
     return l.snapshot().map { it.first }
-        .filter { it.isClearable && it.packageName != ctx.packageName }
+        .filter { it.packageName != ctx.packageName }
         .mapNotNull { sbn ->
             val (t, x) = com.shazan.airbridge.phone.notifications.NotifBlocks.titleText(sbn)
             if (t.isNullOrBlank() && x.isNullOrBlank()) return@mapNotNull null
             val app = try { pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)).toString() } catch (_: Throwable) { sbn.packageName }
-            com.shazan.airbridge.phone.notifications.NotifBlocks.make(sbn.packageName, app, t, x)
+            Candidate(com.shazan.airbridge.phone.notifications.NotifBlocks.make(sbn.packageName, app, t, x), stays = !sbn.isClearable)
         }
-        .distinct()
-        .filterNot { it in blocks }
+        .distinctBy { it.block }
+        .filterNot { it.block in blocks }
+}
+
+/** AirBridge's own notifications now, with their channel (to open Android's settings for it). */
+private fun ownNotifications(ctx: android.content.Context): List<Pair<com.shazan.airbridge.phone.notifications.NotifBlocks.Block, String>> {
+    val l = com.shazan.airbridge.phone.notifications.PhoneNotificationListener.instance ?: return emptyList()
+    return l.snapshot().map { it.first }
+        .filter { it.packageName == ctx.packageName }
+        .mapNotNull { sbn ->
+            val (t, x) = com.shazan.airbridge.phone.notifications.NotifBlocks.titleText(sbn)
+            val channel = sbn.notification?.channelId ?: return@mapNotNull null
+            com.shazan.airbridge.phone.notifications.NotifBlocks.make(sbn.packageName, ctx.getString(R.string.app_brand), t, x) to channel
+        }
+        .distinctBy { it.second }
 }
 
 @Composable
@@ -402,7 +442,7 @@ private fun BlockNote(text: String) {
 }
 
 @Composable
-private fun BlockRow(b: com.shazan.airbridge.phone.notifications.NotifBlocks.Block, action: String, onClick: () -> Unit) {
+private fun BlockRow(b: com.shazan.airbridge.phone.notifications.NotifBlocks.Block, action: String, note: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Dimens.xs, vertical = Dimens.xs),
         verticalAlignment = Alignment.CenterVertically) {
         AppIcon(b.pkg)
@@ -412,6 +452,7 @@ private fun BlockRow(b: com.shazan.airbridge.phone.notifications.NotifBlocks.Blo
             if (b.text.isNotEmpty()) Text(b.text, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             Text(b.app, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick = onClick, modifier = Modifier.height(Dimens.touch)) { Text(action) }
     }

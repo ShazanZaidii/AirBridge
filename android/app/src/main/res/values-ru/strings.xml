@@ -24,6 +24,11 @@
     <string name="pn_unblock_action">Разблокировать</string>
     <string name="pn_block_empty_now">Сейчас на телефоне нет уведомлений. Когда появится то, которое вы хотите заблокировать, откройте эту страницу снова.</string>
     <string name="pn_block_no_access">Сначала разрешите AirBridge доступ к уведомлениям.</string>
+    <string name="pn_block_recent">Недавно на телефоне</string>
+    <string name="pn_block_recent_note">Последние исчезнувшие. Хранятся, только пока AirBridge открыт: не сохраняются и никуда не отправляются.</string>
+    <string name="pn_block_stays">Android оставляет его на телефоне, поэтому блокировка только не пускает его на ваши компьютеры</string>
+    <string name="pn_block_own">Уведомление самого AirBridge. Android требует его, пока AirBridge работает, но его можно скрыть в настройках Android.</string>
+    <string name="pn_block_open_settings">Настройки</string>
     <string name="xfer_cancel_recv_q">Отменить получение %1$s?</string>
     <string name="xfer_cancel_send_q">Отменить отправку %1$s?</string>
     <string name="xfer_cancel_keep">Продолжить</string>

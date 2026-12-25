@@ -507,6 +507,11 @@
     <string name="pn_unblock_action">अनब्लॉक करा</string>
     <string name="pn_block_empty_now">आत्ता तुमच्या फोनवर कोणतीही सूचना नाही. जी ब्लॉक करायची आहे ती दिसल्यावर हे पेज पुन्हा उघडा.</string>
     <string name="pn_block_no_access">आधी AirBridge ला सूचना अ‍ॅक्सेस द्या.</string>
+    <string name="pn_block_recent">अलीकडे तुमच्या फोनवर</string>
+    <string name="pn_block_recent_note">नुकत्याच गेलेल्या काही. फक्त AirBridge उघडे असेपर्यंत लक्षात राहतात: कधीही सेव्ह होत नाहीत, कुठेही पाठवल्या जात नाहीत.</string>
+    <string name="pn_block_stays">Android ही फोनवरच ठेवते, म्हणून ब्लॉक केल्याने ती फक्त तुमच्या कॉम्प्युटरपर्यंत पोहोचणार नाही</string>
+    <string name="pn_block_own">AirBridge ची स्वतःची. AirBridge चालू असताना Android ला तिची गरज असते, पण तुम्ही ती Android च्या सेटिंग्जमध्ये लपवू शकता.</string>
+    <string name="pn_block_open_settings">सेटिंग्ज</string>
     <string name="xfer_cancel_recv_q">%1$s मिळवणे रद्द करायचे?</string>
     <string name="xfer_cancel_send_q">%1$s पाठवणे रद्द करायचे?</string>
     <string name="xfer_cancel_keep">सुरू ठेवा</string>

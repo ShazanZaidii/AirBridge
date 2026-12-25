@@ -507,6 +507,11 @@
     <string name="pn_unblock_action">ನಿರ್ಬಂಧ ತೆಗೆಯಿರಿ</string>
     <string name="pn_block_empty_now">ಈಗ ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲಿ ಯಾವುದೇ ಅಧಿಸೂಚನೆ ಇಲ್ಲ. ನಿರ್ಬಂಧಿಸಬೇಕಾದದ್ದು ಕಾಣಿಸಿದಾಗ ಈ ಪುಟವನ್ನು ಮತ್ತೆ ತೆರೆಯಿರಿ.</string>
     <string name="pn_block_no_access">ಮೊದಲು AirBridge‌ಗೆ ಅಧಿಸೂಚನೆ ಪ್ರವೇಶ ನೀಡಿ.</string>
+    <string name="pn_block_recent">ಇತ್ತೀಚೆಗೆ ನಿಮ್ಮ ಫೋನ್‌ನಲ್ಲಿ</string>
+    <string name="pn_block_recent_note">ಹೋದ ಕೊನೆಯ ಕೆಲವು. AirBridge ತೆರೆದಿರುವವರೆಗೆ ಮಾತ್ರ ನೆನಪಿನಲ್ಲಿರುತ್ತವೆ: ಎಂದಿಗೂ ಉಳಿಸುವುದಿಲ್ಲ, ಎಲ್ಲಿಗೂ ಕಳುಹಿಸುವುದಿಲ್ಲ.</string>
+    <string name="pn_block_stays">Android ಇದನ್ನು ಫೋನ್‌ನಲ್ಲೇ ಇಡುತ್ತದೆ, ಹಾಗಾಗಿ ತಡೆದರೆ ಇದು ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ಗಳಿಗೆ ತಲುಪುವುದು ಮಾತ್ರ ನಿಲ್ಲುತ್ತದೆ</string>
+    <string name="pn_block_own">AirBridge‌ನದೇ. AirBridge ಚಾಲನೆಯಲ್ಲಿರುವಾಗ Android‌ಗೆ ಇದು ಬೇಕು, ಆದರೆ Android ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಇದನ್ನು ಮರೆಮಾಡಬಹುದು.</string>
+    <string name="pn_block_open_settings">ಸೆಟ್ಟಿಂಗ್‌ಗಳು</string>
     <string name="xfer_cancel_recv_q">%1$s ಸ್ವೀಕರಿಸುವುದನ್ನು ರದ್ದುಗೊಳಿಸಬೇಕೇ?</string>
     <string name="xfer_cancel_send_q">%1$s ಕಳುಹಿಸುವುದನ್ನು ರದ್ದುಗೊಳಿಸಬೇಕೇ?</string>
     <string name="xfer_cancel_keep">ಮುಂದುವರಿಸಿ</string>

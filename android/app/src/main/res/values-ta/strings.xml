@@ -507,6 +507,11 @@
     <string name="pn_unblock_action">தடையை நீக்கு</string>
     <string name="pn_block_empty_now">இப்போது உங்கள் ஃபோனில் அறிவிப்புகள் இல்லை. தடுக்க வேண்டியது தோன்றும்போது இந்தப் பக்கத்தை மீண்டும் திறக்கவும்.</string>
     <string name="pn_block_no_access">முதலில் AirBridge-க்கு அறிவிப்பு அணுகலை அனுமதிக்கவும்.</string>
+    <string name="pn_block_recent">சமீபத்தில் உங்கள் போனில்</string>
+    <string name="pn_block_recent_note">சமீபத்தில் மறைந்தவை. AirBridge திறந்திருக்கும் வரை மட்டுமே நினைவில்: எப்போதும் சேமிக்கப்படாது, எங்கும் அனுப்பப்படாது.</string>
+    <string name="pn_block_stays">Android இதை போனிலேயே வைக்கும், அதனால் தடுத்தால் இது உங்கள் கம்ப்யூட்டர்களுக்கு வருவது மட்டும் நிற்கும்</string>
+    <string name="pn_block_own">AirBridge-இன் சொந்தம். AirBridge இயங்கும்போது Android-க்கு இது தேவை, ஆனால் Android அமைப்புகளில் இதை மறைக்கலாம்.</string>
+    <string name="pn_block_open_settings">அமைப்புகள்</string>
     <string name="xfer_cancel_recv_q">%1$s பெறுவதை ரத்து செய்யவா?</string>
     <string name="xfer_cancel_send_q">%1$s அனுப்புவதை ரத்து செய்யவா?</string>
     <string name="xfer_cancel_keep">தொடரவும்</string>

@@ -25,6 +25,11 @@
     <string name="pn_unblock_action">取消遮蔽</string>
     <string name="pn_block_empty_now">你的手機上現在沒有通知。當你想遮蔽的那條通知出現時，請再次開啟此頁面。</string>
     <string name="pn_block_no_access">請先為 AirBridge 開啟通知存取權。</string>
+    <string name="pn_block_recent">最近的手機通知</string>
+    <string name="pn_block_recent_note">剛剛消失的幾則。只在 AirBridge 開啟時記住：從不儲存，也不傳送到任何地方。</string>
+    <string name="pn_block_stays">Android 會把這則留在手機上，所以封鎖它只會讓它不再傳到你的電腦</string>
+    <string name="pn_block_own">這是 AirBridge 自己的通知。AirBridge 執行時 Android 需要它，但你可以在 Android 設定中隱藏它。</string>
+    <string name="pn_block_open_settings">設定</string>
     <string name="xfer_cancel_recv_q">要取消接收 %1$s 嗎？</string>
     <string name="xfer_cancel_send_q">要取消傳送 %1$s 嗎？</string>
     <string name="xfer_cancel_keep">繼續</string>

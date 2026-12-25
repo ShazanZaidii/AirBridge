@@ -38,6 +38,7 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
         sbn ?: return
+        try { NotifBlocks.noteGone(applicationContext, sbn) } catch (_: Throwable) {}
         PhoneRelay.onRemoved(sbn)
     }
 

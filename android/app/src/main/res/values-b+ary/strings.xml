@@ -26,6 +26,11 @@
     <string name="pn_unblock_action">إلغاء الحظر</string>
     <string name="pn_block_empty_now">ما كاين حتى إشعار فالتيليفون ديالك دابا. ملي يبان الإشعار لي بغيتي تبلوكي، عاود حل هاد الصفحة.</string>
     <string name="pn_block_no_access">سمح بالوصول للإشعارات لـ AirBridge اللول.</string>
+    <string name="pn_block_recent">مؤخرًا على هاتفك</string>
+    <string name="pn_block_recent_note">آخر الإشعارات التي اختفت. تُحفظ فقط ما دام AirBridge مفتوحًا: لا تُخزَّن ولا تُرسل إلى أي مكان.</string>
+    <string name="pn_block_stays">يبقي Android هذا الإشعار على الهاتف، لذا فإن حظره يمنع وصوله إلى أجهزة الكمبيوتر فقط</string>
+    <string name="pn_block_own">إشعار AirBridge نفسه. يحتاجه Android ما دام AirBridge يعمل، لكن يمكنك إخفاؤه من إعدادات Android.</string>
+    <string name="pn_block_open_settings">الإعدادات</string>
     <string name="xfer_cancel_recv_q">إلغاء استلام %1$s؟</string>
     <string name="xfer_cancel_send_q">إلغاء إرسال %1$s؟</string>
     <string name="xfer_cancel_keep">المتابعة</string>
