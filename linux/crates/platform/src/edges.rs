@@ -43,24 +43,36 @@ pub fn union(zones: &[Zone]) -> Option<(i32, i32, i32, i32)> {
     Some((x0, y0, x1 - x0, y1 - y0))
 }
 
+/// True when `zones[idx]` has no neighbouring zone touching its `side` edge, so that edge faces open space.
+fn is_exposed(zones: &[Zone], idx: usize, side: Side) -> bool {
+    let (x, y, w, h) = zones[idx];
+    let (w, h) = (w as i32, h as i32);
+    !zones.iter().enumerate().any(|(j, &(ox, oy, ow, oh))| {
+        if j == idx {
+            return false;
+        }
+        let (ow, oh) = (ow as i32, oh as i32);
+        match side {
+            Side::Left => ox + ow == x && oy < y + h && oy + oh > y,
+            Side::Right => ox == x + w && oy < y + h && oy + oh > y,
+            Side::Top => oy + oh == y && ox < x + w && ox + ow > x,
+            Side::Bottom => oy == y + h && ox < x + w && ox + ow > x,
+        }
+    })
+}
+
 /// The portal's barrier lines (x1, y1, x2, y2) for devices on `edges` (side, start, end as fractions of the whole
-/// desktop's edge): on each display that forms that outer edge, over the part inside the span. A barrier sits on the
-/// zone's edge (the right edge is at x + width, as the portal expects).
+/// desktop's edge): on each display whose `side` edge faces open space, over the part inside the span. A barrier sits on
+/// the zone's edge (the right edge is at x + width, as the portal expects).
 pub fn barriers(zones: &[Zone], edges: &[(Side, f64, f64)]) -> Vec<(Side, Line)> {
     let Some((ux, uy, uw, uh)) = union(zones) else { return vec![] };
     let mut out = Vec::new();
     for &(side, a, b) in edges {
         let (lo, len) = if side.vertical() { (uy, uh) } else { (ux, uw) };
         let (s0, s1) = (lo + (a.clamp(0.0, 1.0) * len as f64).round() as i32, lo + (b.clamp(0.0, 1.0) * len as f64).round() as i32);
-        for &(x, y, w, h) in zones {
+        for (idx, &(x, y, w, h)) in zones.iter().enumerate() {
             let (w, h) = (w as i32, h as i32);
-            let outer = match side {
-                Side::Left => x == ux,
-                Side::Right => x + w == ux + uw,
-                Side::Top => y == uy,
-                Side::Bottom => y + h == uy + uh,
-            };
-            if !outer {
+            if !is_exposed(zones, idx, side) {
                 continue;
             }
             let (z0, z1) = if side.vertical() { (y, y + h - 1) } else { (x, x + w - 1) };
@@ -80,6 +92,24 @@ pub fn barriers(zones: &[Zone], edges: &[(Side, f64, f64)]) -> Vec<(Side, Line)>
         }
     }
     out
+}
+
+/// Same as [`widen`], using exclusive end coordinates (`y + h` / `x + w`) for portal backends that expect them.
+pub fn widen_exclusive(zones: &[Zone], side: Side, line: Line) -> Option<Line> {
+    let (x1, y1, _, _) = line;
+    zones.iter().find_map(|&(x, y, w, h)| {
+        let (w, h) = (w as i32, h as i32);
+        let on = match side {
+            Side::Left => x1 == x && (y..y + h).contains(&y1),
+            Side::Right => x1 == x + w && (y..y + h).contains(&y1),
+            Side::Top => y1 == y && (x..x + w).contains(&x1),
+            Side::Bottom => y1 == y + h && (x..x + w).contains(&x1),
+        };
+        on.then(|| match side {
+            Side::Left | Side::Right => (x1, y, x1, y + h),
+            Side::Top | Side::Bottom => (x, y1, x + w, y1),
+        })
+    })
 }
 
 /// The whole edge of the display that `line` (one of [`barriers`]) sits on: KDE refuses a barrier that doesn't fill
@@ -220,6 +250,9 @@ mod tests {
         assert_eq!(barriers(&two, &[(Side::Right, 0.0, 1.0)]), vec![(Side::Right, (3200, 0, 3200, 1023))]);
         assert_eq!(barriers(&two, &[(Side::Top, 0.0, 1.0)]).len(), 2);
         assert_eq!(barriers(&two, &[(Side::Left, 0.0, 1.0)]), vec![(Side::Left, (0, 0, 0, 1079))]);
+        // Two displays of different heights: both bottom edges face open space, so both get barriers.
+        assert_eq!(barriers(&two, &[(Side::Bottom, 0.0, 1.0)]), vec![(Side::Bottom, (0, 1080, 1919, 1080)), (Side::Bottom, (1920, 1024, 3199, 1024))]);
+        assert_eq!(widen_exclusive(&two, Side::Right, (3200, 270, 3200, 809)), Some((3200, 0, 3200, 1024)));
         assert!(barriers(&[], &[(Side::Left, 0.0, 1.0)]).is_empty());
     }
 

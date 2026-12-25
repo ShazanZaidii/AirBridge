@@ -682,6 +682,11 @@ export component MainWindow inherits Window {
     /// Snap along the current edge: 0 Start, 1 Middle, 2 End.
     callback align(string, int);
     in property <bool> alt-cross;
+    in property <bool> kde-wayland;
+    in property <bool> kde-notice-muted;
+    callback set-kde-notice-muted(bool);
+    in property <string> edge-status;
+    callback retry-edge();
     in property <string> controlling;
     in property <string> controlled;
     in-out property <bool> preview-space: true;
@@ -1182,6 +1187,25 @@ export component MainWindow inherits Window {
                         color: Ink.secondary;
                         font-size: 12.5px;
                         wrap: word-wrap;
+                    }
+                    if root.kde-wayland: SettingRow {
+                        title: W.t("Hide KDE's Input Capture pop-up");
+                        hint: W.t("Stops KDE from flashing a notification when the cursor touches an edge");
+                        checked: root.kde-notice-muted;
+                        toggled(on) => { root.set-kde-notice-muted(on); }
+                    }
+                    if root.edge-status != "": Card {
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text { height: self.preferred-height + W.deep; text: W.t("Edge crossing isn't active on this desktop"); color: Ink.text; font-size: 13px; font-weight: 500; wrap: word-wrap; }
+                                Text { height: self.preferred-height + W.deep; text: root.edge-status; color: Ink.secondary; font-size: 12px; wrap: word-wrap; }
+                            }
+                            VerticalLayout { alignment: center; Btn { label: W.t("Try again"); clicked => { root.retry-edge(); } } }
+                        }
                     }
                     if root.wayland: Text { height: self.preferred-height + W.deep; text: W.t("Your desktop may ask once to allow this (GNOME 45 or later, KDE Plasma 6.1 or later)."); color: Ink.secondary; font-size: 12.5px; wrap: word-wrap; }
                 }

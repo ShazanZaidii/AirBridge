@@ -193,6 +193,108 @@ pub fn spawn(cmd: &[&str]) -> bool {
         .is_ok()
 }
 
+/// Path to the user's KDE Portal Integration notification config (`xdg-desktop-portal-kde.notifyrc`).
+pub fn kde_notifyrc_path() -> Option<std::path::PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        return Some(std::path::PathBuf::from(xdg).join("xdg-desktop-portal-kde.notifyrc"));
+    }
+    std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config/xdg-desktop-portal-kde.notifyrc"))
+}
+
+/// Pure parser: true when `[Event/inputcapturestarted]` sets `Action=None` (or empty `Action=`).
+pub fn parse_kde_notice_muted(content: &str) -> bool {
+    let mut in_group = false;
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_group = line == "[Event/inputcapturestarted]";
+            continue;
+        }
+        if in_group {
+            if let Some(val) = line.strip_prefix("Action=") {
+                let v = val.trim();
+                return v.is_empty() || v.eq_ignore_ascii_case("none");
+            }
+        }
+    }
+    false
+}
+
+/// Pure updater for `xdg-desktop-portal-kde.notifyrc`: sets `[Event/inputcapturestarted]` `Action=None` or `Action=Popup`
+/// while preserving all other groups and keys.
+pub fn update_kde_notice_config(content: &str, muted: bool) -> String {
+    let value = if muted { "None" } else { "Popup" };
+    let mut out: Vec<String> = Vec::new();
+    let mut in_group = false;
+    let mut seen_group = false;
+    let mut replaced_action = false;
+    for raw in content.lines() {
+        let trimmed = raw.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            if in_group && !replaced_action {
+                out.push(format!("Action={value}"));
+                replaced_action = true;
+            }
+            in_group = trimmed == "[Event/inputcapturestarted]";
+            if in_group {
+                seen_group = true;
+            }
+            out.push(raw.to_string());
+            continue;
+        }
+        if in_group && trimmed.starts_with("Action=") {
+            out.push(format!("Action={value}"));
+            replaced_action = true;
+            continue;
+        }
+        out.push(raw.to_string());
+    }
+    if in_group && !replaced_action {
+        out.push(format!("Action={value}"));
+    } else if !seen_group {
+        if !out.is_empty() && !out.last().is_some_and(|l| l.is_empty()) {
+            out.push(String::new());
+        }
+        out.push("[Event/inputcapturestarted]".into());
+        out.push(format!("Action={value}"));
+    }
+    let mut res = out.join("\n");
+    if !res.ends_with('\n') {
+        res.push('\n');
+    }
+    res
+}
+
+/// Whether KDE's "Input Capture Started" pop-up is currently muted in the user's KDE notification config.
+pub fn kde_input_capture_notice_muted() -> bool {
+    kde_notifyrc_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .is_some_and(|s| parse_kde_notice_muted(&s))
+}
+
+/// Mutes or restores KDE's "Input Capture Started" pop-up (`xdg-desktop-portal-kde.notifyrc`) and asks KDE to re-read it.
+pub fn set_kde_input_capture_notice_muted(muted: bool) -> bool {
+    let Some(path) = kde_notifyrc_path() else { return false };
+    let cur = std::fs::read_to_string(&path).unwrap_or_default();
+    let next = update_kde_notice_config(&cur, muted);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::write(&path, next).is_err() {
+        return false;
+    }
+    // Notify KNotifications / xdg-desktop-portal-kde to reparse the notifyrc immediately without logging out.
+    if installed("gdbus") {
+        spawn(&[
+            "gdbus", "emit", "--session",
+            "--object-path", "/Config",
+            "--signal", "org.kde.KConfig.notifyConfigChanged",
+            "{'xdg-desktop-portal-kde.notifyrc': ['Event/inputcapturestarted']}",
+        ]);
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,5 +336,18 @@ mod tests {
                 assert!(action(d, a, &all).is_some(), "{d:?} {a}");
             }
         }
+    }
+
+    #[test]
+    fn kde_input_capture_notice_config_round_trip() {
+        assert!(!parse_kde_notice_muted(""));
+        let muted = update_kde_notice_config("[Event/other]\nAction=Sound\n", true);
+        assert!(parse_kde_notice_muted(&muted));
+        assert!(muted.contains("[Event/other]\nAction=Sound\n"));
+        assert!(muted.contains("[Event/inputcapturestarted]\nAction=None\n"));
+        let restored = update_kde_notice_config(&muted, false);
+        assert!(!parse_kde_notice_muted(&restored));
+        assert!(restored.contains("[Event/other]\nAction=Sound\n"));
+        assert!(restored.contains("[Event/inputcapturestarted]\nAction=Popup\n"));
     }
 }

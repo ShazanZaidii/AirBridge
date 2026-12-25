@@ -39,6 +39,8 @@ pub enum Ev {
     DragFiles(Vec<crate::xdnd::DragFile>),
     /// §8.8: the carried files were dropped on the strip.
     Dropped(Vec<String>),
+    /// Wayland InputCapture status: `None` = active, `Some(msg)` = couldn't start or was denied.
+    PortalStatus(Option<String>),
 }
 
 pub(crate) enum Cmd {
@@ -48,6 +50,8 @@ pub(crate) enum Cmd {
     Keyboard(bool),
     /// Where devices sit: side, start, end (fractions of the whole edge). Wayland catches the pointer only there.
     Edges(Vec<(crate::edges::Side, f64, f64)>),
+    /// Ask the Wayland InputCapture portal to start again (e.g. after allowing it or clicking Try again).
+    RetryPortal,
     /// §8.8: the drop strip on this part of an edge (pixels along it), or none.
     Strip(Option<(crate::edges::Side, f64, f64)>),
     /// §8.8: carrying: hold the pointer where it is (on the strip) and send the mouse's motion.
@@ -127,6 +131,11 @@ impl EdgeWatch {
     /// The parts of the edges where devices sit (Wayland asks the desktop to catch the pointer there).
     pub fn set_edges(&self, edges: Vec<(crate::edges::Side, f64, f64)>) {
         (self.tx)(Cmd::Edges(edges))
+    }
+
+    /// Retry starting the Wayland InputCapture session.
+    pub fn retry_portal(&self) {
+        (self.tx)(Cmd::RetryPortal)
     }
 }
 
@@ -239,7 +248,7 @@ fn run(conn: RustConnection, root: u32, screen: (f64, f64), hidden: u32, rx: mps
                         lent = false;
                     }
                 }
-                Cmd::Grab | Cmd::Edges(_) => {}
+                Cmd::Grab | Cmd::Edges(_) | Cmd::RetryPortal => {}
             }
         }
         // Drain what's waiting; raw motion is summed into one watching step.

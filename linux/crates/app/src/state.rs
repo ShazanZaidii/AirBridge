@@ -41,6 +41,8 @@ pub struct AppState {
     pub controlled_by: Option<String>,
     /// The device this computer's mouse and keyboard are controlling right now.
     pub controlling: Option<String>,
+    /// Wayland InputCapture failure reason, if any (shown on Displays with a Retry button).
+    pub edge_status: Option<String>,
     /// The phones' notifications, in order.
     pub notifs: Vec<crate::notif::Item>,
     /// The phone's call now.
@@ -134,6 +136,7 @@ impl AppState {
             Notice::Forgotten { id } => self.devices.retain(|d| d.id != *id),
             Notice::Controlled { by } => self.controlled_by = by.clone(),
             Notice::Controlling { to } => self.controlling = to.clone(),
+            Notice::EdgeStatus(msg) => self.edge_status = msg.clone(),
             Notice::Notifs(n) => self.notifs = n.clone(),
             Notice::Call(c) => self.call = c.clone(),
             Notice::Renamed { name } => self.name = name.clone(),

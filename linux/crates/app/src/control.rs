@@ -25,6 +25,8 @@ pub enum ToControl {
     Pointer(Ev),
     /// The layout or the push strength changed in the window: read the settings again.
     Settings,
+    /// Ask the Wayland InputCapture portal to try starting again.
+    RetryPortal,
     /// Active single-monitor mirror bounds `(x, y, w, h)` for `peer`, or `None` when mirroring stops.
     MirrorBounds { peer: String, bounds: Option<(f64, f64, f64, f64)> },
 }
@@ -258,6 +260,10 @@ pub async fn run(
                             }
                             vec![]
                         }
+                        Ev::PortalStatus(status) => {
+                            notify(Notice::EdgeStatus(status));
+                            vec![]
+                        }
                     };
                     carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
                     notify_cross(&lead, &mut prev_capturing, &names_of, &to_unlock);
@@ -289,6 +295,13 @@ pub async fn run(
                     look_around(&mut target, &lead, &caps_of);
                     tell_phones(&lead, &caps_of, &sessions);
                     tell_computers(&old, &lead, &caps_of, &sessions);
+                    continue;
+                }
+                Some(ToControl::RetryPortal) => {
+                    if let Some(w) = watch.as_ref() {
+                        share_edges(&lead, Some(w));
+                        w.retry_portal();
+                    }
                     continue;
                 }
                 Some(ToControl::Message { peer, name, msg }) if msg.get("t").and_then(|t| t.as_str()) == Some("ctl_side") => {

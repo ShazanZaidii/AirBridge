@@ -613,6 +613,16 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
                 draw_displays(&w, &now);
             }
         });
+        let (w, c) = (window.as_weak(), commands.clone());
+        window.on_set_kde_notice_muted(move |on| {
+            platform::desktop::set_kde_input_capture_notice_muted(on);
+            if let Some(w) = w.upgrade() {
+                w.set_kde_notice_muted(platform::desktop::kde_input_capture_notice_muted());
+            }
+        });
+        window.on_retry_edge(move || {
+            let _ = c.send(Command::RetryEdge);
+        });
         window.on_set_autostart(|on| {
             let exe = std::env::var("APPIMAGE").ok().or_else(|| std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
             let _ = platform::autostart::set(&platform::autostart::default_dir(), on, &exe);
@@ -775,7 +785,11 @@ fn draw_displays(w: &MainWindow, s: &AppState) {
     w.set_push(PUSHES.iter().position(|p| *p >= st.push).unwrap_or(1) as i32);
     w.set_alt_cross(st.alt_cross);
     w.set_can_lead(crate::control::can_lead());
-    w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());
+    let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    w.set_wayland(is_wayland);
+    w.set_kde_wayland(is_wayland && platform::desktop::Desktop::detect() == platform::desktop::Desktop::Kde);
+    w.set_kde_notice_muted(platform::desktop::kde_input_capture_notice_muted());
+    w.set_edge_status(s.edge_status.as_deref().unwrap_or("").into());
     w.set_st_hint(crate::screentime::own_hint().into());
     w.set_screen_label(platform::window::screen_size().map_or("".into(), |(sw, sh)| format!("{sw} × {sh}")).into());
 }

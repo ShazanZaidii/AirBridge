@@ -6,7 +6,7 @@
 //! kept: KDE turns the session off for a moment every time barriers are set or the screens change, and asking for a
 //! new one would ask the user again (#37).
 
-use crate::edges::{barriers, span, union, widen, Charge, Line, Side, Step, Zone};
+use crate::edges::{barriers, span, union, widen, widen_exclusive, Charge, Line, Side, Step, Zone};
 use crate::pointer::{Cmd, EdgeWatch, Ev};
 use ashpd::desktop::input_capture::{ActivatedBarrier, Barrier, Capabilities, InputCapture};
 use ashpd::desktop::Session;
@@ -49,11 +49,28 @@ async fn run(mut rx: mpsc::UnboundedReceiver<Cmd>, mut on: On) {
             Ok(()) => return,
             Err(e) => {
                 eprintln!("airbridge: input capture: {e}");
+                on(Ev::PortalStatus(Some(e)));
                 // The desktop has the pointer back by now; if it was on another device, say so, or this computer would
                 // still think it controls that device. Nothing happens when it wasn't.
                 on(Ev::Lost);
-                // Try again when the layout changes (the user may have allowed it meanwhile).
-                edges.clear();
+                // Wait for a layout change or an explicit Retry from the Displays page.
+                loop {
+                    match rx.recv().await {
+                        Some(Cmd::Edges(e)) => {
+                            edges = e;
+                            if !edges.is_empty() {
+                                break;
+                            }
+                        }
+                        Some(Cmd::RetryPortal) => {
+                            if !edges.is_empty() {
+                                break;
+                            }
+                        }
+                        Some(_) => {}
+                        None => return,
+                    }
+                }
             }
         }
     }
@@ -149,7 +166,12 @@ async fn apply(ic: &InputCapture<'_>, s: &Session<'_, InputCapture<'_>>, edges: 
         }
         let r2 = ic.set_pointer_barriers(s, &set_of(&wide), z.zone_set()).await.map_err(|e| e.to_string())?.response().map_err(|e| e.to_string())?;
         if !r2.failed_barriers().is_empty() {
-            eprintln!("airbridge: input capture: barriers refused even on a whole edge: {:?}", r2.failed_barriers());
+            // Some older portal / compositor builds expect exclusive end coordinates (x + w / y + h).
+            let wide_ex: Vec<(Side, Line)> = wide.iter().map(|&(side, line)| (side, widen_exclusive(&list, side, line).unwrap_or(line))).collect();
+            let r3 = ic.set_pointer_barriers(s, &set_of(&wide_ex), z.zone_set()).await.map_err(|e| e.to_string())?.response().map_err(|e| e.to_string())?;
+            if !r3.failed_barriers().is_empty() {
+                eprintln!("airbridge: input capture: barriers refused even on a whole edge: {:?}", r3.failed_barriers());
+            }
         }
         eprintln!("airbridge: input capture: {} barrier(s) only on whole edges", refused.len());
         sides = wide.iter().zip(parts).zip(kept).map(|((w, p), k)| (w.0, if k { None } else { Some(p) })).collect();
@@ -177,6 +199,7 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
     let mut zones_changed = ic.receive_zones_changed().await.map_err(e)?;
     let mut disabled = ic.receive_disabled().await.map_err(e)?;
     let mut desk = apply(&ic, &s, edges).await?;
+    on(Ev::PortalStatus(None));
     on(Ev::Screen { w: desk.size.0 as f64, h: desk.size.1 as f64 });
     eprintln!("airbridge: input capture on, {} barrier(s)", desk.sides.len());
     // When the desktop turned capture off: often (KDE, see the top), so only many in a row mean it means it.
@@ -212,7 +235,7 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                         match &mut state {
                             State::Charging { id, charge } => {
                                 let step = charge.motion(dx, dy, now());
-                                let (x, y) = rel(&desk, charge.position());
+                                let (x, y) = rel(&desk, desk.on_edge(charge.side, charge.position()));
                                 on(Ev::Motion { x, y, dx, dy, button: false, alt });
                                 if let Step::Release(x, y) = step {
                                     let _ = ic.release(&s, latest.or(*id), Some((x, y))).await;
@@ -328,21 +351,14 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                 }
                 match (side, at) {
                     (Some(side), Some((x, y))) => {
-                        // Keep the point exactly on the outer edge, where the controller looks for it.
-                        let (ox, oy, w, h) = (desk.origin.0 as f64, desk.origin.1 as f64, desk.size.0 as f64, desk.size.1 as f64);
-                        let p = match side {
-                            Side::Left => (ox, y),
-                            Side::Right => (ox + w - 1.0, y),
-                            Side::Top => (x, oy),
-                            Side::Bottom => (x, oy + h - 1.0),
-                        };
-                        state = State::Charging { id: a.activation_id(), charge: Charge::new(side, p, now()) };
+                        // Keep the barrier's own coordinate for Release (on staggered monitors it may not lie on the
+                        // global bounding box); on_edge maps it onto the union edge when reporting to the controller.
+                        state = State::Charging { id: a.activation_id(), charge: Charge::new(side, (x, y), now()) };
                     }
                     (None, Some(p)) => match a.barrier_id() {
                         // Where no device sits: held for this push (one capture, one notice), see State::Outside.
                         Some(ActivatedBarrier::Barrier(b)) if desk.side_of(b.get()).is_some() => {
-                            let side = desk.side_of(b.get()).unwrap_or(Side::Right);
-                            state = State::Outside { id: a.activation_id(), barrier: b.get(), at: desk.on_edge(side, p), last: now() };
+                            state = State::Outside { id: a.activation_id(), barrier: b.get(), at: p, last: now() };
                         }
                         _ => {
                             let _ = ic.release(&s, a.activation_id(), at).await;
@@ -418,7 +434,7 @@ async fn session(rx: &mut mpsc::UnboundedReceiver<Cmd>, on: &mut On, edges: &mut
                     *edges = e;
                     desk = apply(&ic, &s, edges).await?;
                 }
-                Some(Cmd::Edges(_)) => {}
+                Some(Cmd::Edges(_)) | Some(Cmd::RetryPortal) => {}
                 // §8.8 carrying is X11 only (Wayland gives a drag to no app but the one under it).
                 Some(Cmd::Keyboard(_)) => {} // not lent here (no `kb_guest`)
                 Some(Cmd::Strip(_)) | Some(Cmd::Carry) => {}

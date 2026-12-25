@@ -133,7 +133,8 @@ fn headless(addr: service::LinkHint) {
         | Notice::AirWeb(_)
         | Notice::ProSetup(_)
         | Notice::ClipboardOff { .. }
-        | Notice::UnlockState { .. } => {}
+        | Notice::UnlockState { .. }
+        | Notice::EdgeStatus(_) => {}
         Notice::ConnectFailed { text } => println!("{text}"),
         Notice::Transfer(t) if t.state == xfer::State::Done => println!("{}: {} ({})", if t.incoming { "Received" } else { "Sent" }, t.title, t.device),
         Notice::PromptDone { .. } | Notice::Forgotten { .. } | Notice::Transfer(_) => {}

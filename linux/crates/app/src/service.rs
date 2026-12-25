@@ -38,6 +38,8 @@ pub enum Notice {
     Controlled { by: Option<String> },
     /// This computer's mouse and keyboard are controlling this device now (`None` = back here).
     Controlling { to: Option<String> },
+    /// Wayland InputCapture status (`None` = active, `Some` = reason it isn't).
+    EdgeStatus(Option<String>),
     /// Every phone notification to list, in order.
     Notifs(Vec<crate::notif::Item>),
     /// Every device's screen time to show (this computer's under the id "").
@@ -78,6 +80,8 @@ pub enum Command {
     Send { peer: String, msg: serde_json::Value },
     /// The layout or the push strength changed in Settings › Displays.
     ControlSettings,
+    /// Ask the Wayland InputCapture portal to start again.
+    RetryEdge,
     /// AirWeb: start it (or keep it), choose files to add, stop sharing one, a new link, a short link, stop.
     AirWebStart,
     AirWebPick,
@@ -645,6 +649,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     }
                     Some(Command::ControlSettings) => {
                         let _ = to_control.send(crate::control::ToControl::Settings);
+                    }
+                    Some(Command::RetryEdge) => {
+                        let _ = to_control.send(crate::control::ToControl::RetryPortal);
                     }
                     Some(Command::Forget { id }) => {
                         // §3.5: tell it first if it is connected, then forget locally.
