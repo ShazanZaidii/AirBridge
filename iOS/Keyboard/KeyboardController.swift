@@ -68,6 +68,7 @@ private struct GlobeKey: UIViewRepresentable {
     func start(fullAccess: Bool) {
         self.fullAccess = fullAccess
         guard fullAccess else { return }
+        PeerStore.shared.reload()
         glance = Glance.load()
         shown = true
         connect()
@@ -89,7 +90,9 @@ private struct GlobeKey: UIViewRepresentable {
         ClipboardSync.onText = { text, peer in onMain { self.received(text, from: peer) } }
         SessionHooks.peers = { list in
             // Ask for what is on their clipboard now: it was probably copied before this keyboard opened (§5).
-            for p in list { PeerManager.shared.send(to: p.id, ["t": "clip_request"]) }
+            for p in list where !PeerStore.shared.isClipboardOff(p.id) {
+                PeerManager.shared.send(to: p.id, ["t": "clip_request"])
+            }
         }
         PeerManager.shared.start(autoConnect: false)
     }
@@ -111,7 +114,7 @@ private struct GlobeKey: UIViewRepresentable {
 
     func sendClipboard() {
         guard let text = UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString, !text.isEmpty else { status = tr("Nothing to send"); return }
-        let to = connected.filter { $0.caps.contains("clip") }
+        let to = connected.filter { $0.caps.contains("clip") && !PeerStore.shared.isClipboardOff($0.id) }
         guard !to.isEmpty else { status = Glance.appIsActive ? tr("Send it from AirBridge") : tr("No device is connected"); return }
         PeerManager.shared.broadcastClip(["t": "clip", "kind": "text", "text": String(text.prefix(Proto.clipMaxBytes / 4)), "ts": Proto.nowMs()])
         status = to.count == 1 ? tr("Sent to {0}", to[0].name) : tr("Sent to {0} devices", to.count)

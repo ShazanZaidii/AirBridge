@@ -88,15 +88,15 @@ struct AirBridgeShortcuts: AppShortcutsProvider {
         let start = Date()
         var firstSeen: Date?
         while Date().timeIntervalSince(start) < 8 {
-            let peers = PeerManager.shared.peers().filter { $0.caps.contains(cap) }
+            let peers = PeerManager.shared.peers().filter { $0.caps.contains(cap) && !PeerStore.shared.isClipboardOff($0.id) }
             if !peers.isEmpty {
                 if firstSeen == nil { firstSeen = Date() }
-                let expected = PeerStore.shared.all().count
+                let expected = PeerStore.shared.all().filter { !$0.clipboardOff }.count
                 if peers.count >= expected || Date().timeIntervalSince(firstSeen!) > 1.2 { return peers }
             }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        let peers = PeerManager.shared.peers().filter { $0.caps.contains(cap) }
+        let peers = PeerManager.shared.peers().filter { $0.caps.contains(cap) && !PeerStore.shared.isClipboardOff($0.id) }
         return peers.isEmpty ? nil : peers
     }
 }

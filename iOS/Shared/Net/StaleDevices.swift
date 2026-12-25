@@ -29,4 +29,13 @@ nonisolated enum StaleDevices {
                 && !connected.contains($0.id) && !dismissed.contains($0.id)
         }
     }
+
+    /// IDs of paired peers whose `lastSeen` (when present) is older than `days` days.
+    static func expired(peers: [StoredPeer], now: Date, days: Int = 30) -> [String] {
+        let cutoff = now.addingTimeInterval(-TimeInterval(days) * 86_400)
+        return peers.compactMap { peer in
+            guard let seen = peer.lastSeen, seen < cutoff else { return nil }
+            return peer.id
+        }
+    }
 }

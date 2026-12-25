@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(Surfaces.liveKey) private var live = true
     @AppStorage(PhotoSaver.key) private var savePhotos = false
     @AppStorage(WakeLink.key) private var wake = false
+    @AppStorage(PeerManager.forgetInactiveKey) private var forgetInactive = false
     @State private var muted: [String] = []
     @ObservedObject private var language = Language.shared
     @State private var clips = 0
@@ -109,7 +110,9 @@ struct SettingsView: View {
                             Button(tr("Forget"), role: .destructive) { PeerManager.shared.forget(peerId: d.id) }
                         }
                     }
+                    Toggle(tr("Forget inactive devices after 30 days"), isOn: $forgetInactive)
                 }
+                .onChange(of: forgetInactive) { _, on in if on { PeerManager.shared.sweepInactive() } }
 
                 Section {
                     LabeledContent(tr("Version"), value: Proto.appVersion)

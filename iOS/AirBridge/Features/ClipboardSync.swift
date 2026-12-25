@@ -50,7 +50,7 @@ import UniformTypeIdentifiers
         guard ClipboardSync.sendOnOpen else { lastChangeCount = pb.changeCount; return }
         // (No applicationState check: when the scene turns active the app still reports .inactive for a moment.)
         guard UIApplication.shared.applicationState != .background else { return }
-        guard PeerManager.shared.peers().contains(where: { $0.caps.contains("clip") }) else { waitingForPeer = true; return }
+        guard PeerManager.shared.peers().contains(where: { $0.caps.contains("clip") && !PeerStore.shared.isClipboardOff($0.id) }) else { waitingForPeer = true; return }
         lastChangeCount = pb.changeCount
         sendCurrent(manual: false)
     }
@@ -72,7 +72,7 @@ import UniformTypeIdentifiers
 
     private func serveWanted(_ peers: [PeerInfo]) {
         guard let w = wanted, w.until > Date(), UIApplication.shared.applicationState != .background,
-              peers.contains(where: { $0.caps.contains("clip") && (w.to == nil || w.to == $0.id) }) else { return }
+              peers.contains(where: { $0.caps.contains("clip") && !PeerStore.shared.isClipboardOff($0.id) && (w.to == nil || w.to == $0.id) }) else { return }
         wanted = nil
         waitingForPeer = false
         sendCurrent(manual: true, to: w.to)
@@ -81,7 +81,7 @@ import UniformTypeIdentifiers
     /// A device connected: a copy made while nothing was connected goes out now.
     func peersChanged(_ peers: [PeerInfo]) {
         serveWanted(peers)
-        guard waitingForPeer, peers.contains(where: { $0.caps.contains("clip") }) else { return }
+        guard waitingForPeer, peers.contains(where: { $0.caps.contains("clip") && !PeerStore.shared.isClipboardOff($0.id) }) else { return }
         waitingForPeer = false
         appBecameActive()
     }
@@ -117,9 +117,15 @@ import UniformTypeIdentifiers
             AppModel.shared.notice(tr("Clipboard too large to sync (over 512 KB)"))
             return
         }
-        let targets = PeerManager.shared.peers().filter { $0.caps.contains("clip") && (only == nil || only == $0.id) }
+        let targets = PeerManager.shared.peers().filter { $0.caps.contains("clip") && !PeerStore.shared.isClipboardOff($0.id) && (only == nil || only == $0.id) }
         guard !targets.isEmpty else {
-            if manual { AppModel.shared.notice(tr("No device is connected")) }
+            if manual {
+                if let only, PeerStore.shared.isClipboardOff(only) {
+                    AppModel.shared.notice(tr("Clipboard sync is off for this device"))
+                } else {
+                    AppModel.shared.notice(tr("No device is connected"))
+                }
+            }
             return
         }
         lastSentHash = h
@@ -136,9 +142,15 @@ import UniformTypeIdentifiers
             AppModel.shared.notice(tr("That image is too big to sync (over 25 MB)"))
             return
         }
-        let targets = PeerManager.shared.peers().filter { $0.caps.contains("clip_media") && (only == nil || only == $0.id) }
+        let targets = PeerManager.shared.peers().filter { $0.caps.contains("clip_media") && !PeerStore.shared.isClipboardOff($0.id) && (only == nil || only == $0.id) }
         guard !targets.isEmpty else {
-            if manual { AppModel.shared.notice(tr("No connected device takes pictures from the clipboard")) }
+            if manual {
+                if let only, PeerStore.shared.isClipboardOff(only) {
+                    AppModel.shared.notice(tr("Clipboard sync is off for this device"))
+                } else {
+                    AppModel.shared.notice(tr("No connected device takes pictures from the clipboard"))
+                }
+            }
             return
         }
         guard let file = ClipboardInbox.outFile(named: name, data: data) else { return }
@@ -156,6 +168,7 @@ import UniformTypeIdentifiers
 
     /// Called on the network queue for an incoming `clip`.
     nonisolated static func receive(_ msg: [String: Any], from peerId: String) {
+        guard !PeerStore.shared.isClipboardOff(peerId) else { return }
         guard msg.str("kind") == "text", let text = msg.str("text"), !text.isEmpty,
               text.utf8.count <= Proto.clipMaxBytes else { return }
         onMain { ClipboardSync.shared.apply(text, from: peerId); Surfaces.received(text, from: peerId) }

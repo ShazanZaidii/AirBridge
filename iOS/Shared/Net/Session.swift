@@ -329,7 +329,11 @@ nonisolated final class Session: @unchecked Sendable {
                 manager?.peerRenamed(self)
             }
         case "clip":
+            guard !PeerStore.shared.isClipboardOff(peerId) else { return }
             ClipboardSync.receive(msg, from: peerId)
+        case "clip_request":
+            guard !PeerStore.shared.isClipboardOff(peerId) else { return }
+            break
         case "dev_battery":
             // §14: another device's battery, listed next to it.
             DeviceBatteries.receive(from: peerId, msg)

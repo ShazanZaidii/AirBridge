@@ -77,13 +77,21 @@ struct RemoteView: View {
             #endif
         }
         .onChange(of: mode) { _, _ in modeChanged() }
-        // Another resolution or frame rate: the screen is asked for again.
-        .onChange(of: resolution) { _, _ in if mode == .screen { hub.open(ScreenSession(peerId: peer.id)) } }
-        .onChange(of: frameRate) { _, _ in if mode == .screen { hub.open(ScreenSession(peerId: peer.id)) } }
+        // Another resolution or frame rate: the screen is asked for again, keeping any chosen display.
+        .onChange(of: resolution) { _, _ in if mode == .screen { restartScreen() } }
+        .onChange(of: frameRate) { _, _ in if mode == .screen { restartScreen() } }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             input.releaseAll()
             hub.close()
+        }
+    }
+
+    private func restartScreen() {
+        if let s = hub.screen, s.peerId == peer.id {
+            s.restart()
+        } else {
+            hub.open(ScreenSession(peerId: peer.id))
         }
     }
 
@@ -124,6 +132,21 @@ struct RemoteView: View {
             }
             Menu {
                 if mode == .screen {
+                    if let session = hub.screen, session.displays.count > 1 {
+                        Menu(tr("Display")) {
+                            ForEach(session.displays) { d in
+                                Button {
+                                    session.selectDisplay(d.id)
+                                } label: {
+                                    if session.currentDisplayId == d.id {
+                                        Label("\(d.name) (\(d.w)×\(d.h))", systemImage: "checkmark")
+                                    } else {
+                                        Text("\(d.name) (\(d.w)×\(d.h))")
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Section(tr("Resolution")) {
                         Picker(tr("Resolution"), selection: $resolution) {
                             ForEach(MirrorQuality.Resolution.allCases) { r in Text(r.label).tag(r.rawValue) }
@@ -199,7 +222,7 @@ struct RemoteView: View {
                 case .stopped(let why):
                     VStack(spacing: 16) {
                         Text(why).font(.system(size: 15)).foregroundStyle(Ink.secondary).multilineTextAlignment(.center)
-                        Button(tr("Try again")) { hub.open(ScreenSession(peerId: peer.id)) }.buttonStyle(PillButtonStyle()).frame(maxWidth: 200)
+                        Button(tr("Try again")) { s.restart() }.buttonStyle(PillButtonStyle()).frame(maxWidth: 200)
                     }
                     .padding(30)
                 }

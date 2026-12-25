@@ -27,6 +27,7 @@ import Observation
 nonisolated enum ClipboardSync {
     nonisolated(unsafe) static var onText: ((String, String) -> Void)?
     static func receive(_ msg: [String: Any], from peerId: String) {
+        guard !PeerStore.shared.isClipboardOff(peerId) else { return }
         guard msg.str("kind") == "text", let t = msg.str("text"), !t.isEmpty, t.utf8.count <= Proto.clipMaxBytes else { return }
         onText?(t, peerId)
     }

@@ -8,6 +8,10 @@ nonisolated struct StoredPeer: Equatable, Sendable {
     var plat: String
     /// The device's hardware fingerprint (`hello.hw`): the same physical device under an older install shares it.
     var hw: String? = nil
+    /// Whether clipboard sync is disabled for this device.
+    var clipboardOff: Bool = false
+    /// When this device was last seen connected.
+    var lastSeen: Date? = nil
 }
 
 /// Long-term peer keys (§3.3). Keychain generic passwords:
@@ -34,19 +38,52 @@ nonisolated final class PeerStore: @unchecked Sendable {
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
               let items = out as? [[String: Any]] else { return }
+        let now = Date()
         for item in items {
             guard let id = item[kSecAttrAccount as String] as? String else { continue }
             var name = "Unknown", plat = ""
-            if let g = item[kSecAttrGeneric as String] as? Data,
-               let meta = try? JSONSerialization.jsonObject(with: g) as? [String: String] {
-                name = meta["name"] ?? name
-                plat = meta["plat"] ?? plat
-            }
             var hw: String?
+            var clipboardOff = false
+            var lastSeen: Date?
             if let g = item[kSecAttrGeneric as String] as? Data,
-               let meta = try? JSONSerialization.jsonObject(with: g) as? [String: String] { hw = meta["hw"] }
-            peers[id] = StoredPeer(id: id, name: name, plat: plat, hw: hw)
+               let meta = try? JSONSerialization.jsonObject(with: g) as? [String: Any] {
+                if let n = meta["name"] as? String { name = n }
+                if let p = meta["plat"] as? String { plat = p }
+                if let h = meta["hw"] as? String, !h.isEmpty { hw = h }
+                if let b = meta["clipboardOff"] as? Bool {
+                    clipboardOff = b
+                } else if let s = meta["clipboardOff"] as? String {
+                    clipboardOff = (s == "1" || s.lowercased() == "true")
+                } else if let n = meta["clipboardOff"] as? NSNumber {
+                    clipboardOff = n.boolValue
+                }
+                if let s = meta["lastSeen"] as? String, let t = Double(s) {
+                    lastSeen = Date(timeIntervalSince1970: t)
+                } else if let n = meta["lastSeen"] as? NSNumber {
+                    lastSeen = Date(timeIntervalSince1970: n.doubleValue)
+                }
+            }
+            var needsMigration = false
+            if lastSeen == nil {
+                // First migration for entries saved before lastSeen existed: start from now so existing devices aren't wiped.
+                lastSeen = now
+                needsMigration = true
+            }
+            let peer = StoredPeer(id: id, name: name, plat: plat, hw: hw, clipboardOff: clipboardOff, lastSeen: lastSeen)
+            peers[id] = peer
+            if needsMigration {
+                SecItemUpdate(baseQuery(id) as CFDictionary, [kSecAttrGeneric as String: meta(peer)] as CFDictionary)
+            }
         }
+    }
+
+    /// Forces a fresh read from the Keychain (e.g. when an extension wakes after the main app changed settings).
+    func reload() {
+        lock.lock(); defer { lock.unlock() }
+        loaded = false
+        peers.removeAll()
+        keys.removeAll()
+        loadIfNeeded()
     }
 
     func all() -> [StoredPeer] {
@@ -62,6 +99,12 @@ nonisolated final class PeerStore: @unchecked Sendable {
     }
 
     func hasKey(_ id: String) -> Bool { peer(id) != nil }
+
+    func isClipboardOff(_ id: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        return peers[id]?.clipboardOff ?? false
+    }
 
     func key(_ id: String) -> Data? {
         lock.lock(); defer { lock.unlock() }
@@ -80,16 +123,19 @@ nonisolated final class PeerStore: @unchecked Sendable {
     func save(id: String, key: Data, name: String, plat: String, hw: String? = nil) {
         lock.lock(); defer { lock.unlock() }
         loadIfNeeded()
+        let existing = peers[id]
+        let peer = StoredPeer(id: id, name: name, plat: plat, hw: hw ?? existing?.hw,
+                              clipboardOff: existing?.clipboardOff ?? false, lastSeen: Date())
         SecItemDelete(baseQuery(id) as CFDictionary)
         var add = baseQuery(id)
         add[kSecValueData as String] = key
-        add[kSecAttrGeneric as String] = meta(name: name, plat: plat, hw: hw)
+        add[kSecAttrGeneric as String] = meta(peer)
         add[kSecAttrLabel as String] = "AirBridge – \(name)"
         // Readable after the first unlock, so a session woken in the background can still authenticate.
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(add as CFDictionary, nil)
         if status != errSecSuccess { NSLog("AirBridge: Keychain save failed (\(status))") }
-        peers[id] = StoredPeer(id: id, name: name, plat: plat, hw: hw)
+        peers[id] = peer
         keys[id] = key
     }
 
@@ -100,7 +146,7 @@ nonisolated final class PeerStore: @unchecked Sendable {
         p.name = name
         peers[id] = p
         let attrs: [String: Any] = [
-            kSecAttrGeneric as String: meta(name: name, plat: p.plat, hw: p.hw),
+            kSecAttrGeneric as String: meta(p),
             kSecAttrLabel as String: "AirBridge – \(name)",
         ]
         SecItemUpdate(baseQuery(id) as CFDictionary, attrs as CFDictionary)
@@ -113,7 +159,25 @@ nonisolated final class PeerStore: @unchecked Sendable {
         guard var p = peers[id], p.hw != hw else { return }
         p.hw = hw
         peers[id] = p
-        SecItemUpdate(baseQuery(id) as CFDictionary, [kSecAttrGeneric as String: meta(name: p.name, plat: p.plat, hw: hw)] as CFDictionary)
+        SecItemUpdate(baseQuery(id) as CFDictionary, [kSecAttrGeneric as String: meta(p)] as CFDictionary)
+    }
+
+    func setClipboardOff(_ off: Bool, for id: String) {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        guard var p = peers[id], p.clipboardOff != off else { return }
+        p.clipboardOff = off
+        peers[id] = p
+        SecItemUpdate(baseQuery(id) as CFDictionary, [kSecAttrGeneric as String: meta(p)] as CFDictionary)
+    }
+
+    func touchLastSeen(_ id: String, at: Date = Date()) {
+        lock.lock(); defer { lock.unlock() }
+        loadIfNeeded()
+        guard var p = peers[id] else { return }
+        p.lastSeen = at
+        peers[id] = p
+        SecItemUpdate(baseQuery(id) as CFDictionary, [kSecAttrGeneric as String: meta(p)] as CFDictionary)
     }
 
     func delete(_ id: String) {
@@ -130,9 +194,11 @@ nonisolated final class PeerStore: @unchecked Sendable {
          kSecAttrAccount as String: id]
     }
 
-    private func meta(name: String, plat: String, hw: String?) -> Data {
-        var m = ["name": name, "plat": plat]
-        if let hw, !hw.isEmpty { m["hw"] = hw }
+    private func meta(_ p: StoredPeer) -> Data {
+        var m = ["name": p.name, "plat": p.plat]
+        if let hw = p.hw, !hw.isEmpty { m["hw"] = hw }
+        if p.clipboardOff { m["clipboardOff"] = "1" }
+        if let lastSeen = p.lastSeen { m["lastSeen"] = String(Int64(lastSeen.timeIntervalSince1970)) }
         return (try? JSONSerialization.data(withJSONObject: m)) ?? Data()
     }
 }

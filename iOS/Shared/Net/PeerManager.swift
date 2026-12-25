@@ -24,6 +24,7 @@ nonisolated struct DeviceRow: Identifiable, Equatable, Sendable {
     let connected: Bool
     let outbound: Bool
     let status: String?
+    var clipboardOff: Bool = false
 }
 
 /// Older entries that look like earlier installs of a device that just connected, offered to the user for removal.
@@ -66,6 +67,7 @@ nonisolated final class PeerManager: @unchecked Sendable {
 
     private static let outboundKey = "AirBridgeOutboundPeers"
     private static let lastAddressKey = "AirBridgeLastAddresses"
+    static let forgetInactiveKey = "ForgetInactiveAfter30Days"
     private static let maxPending = 32
     /// At most this many incoming confirm-mode prompts at once; more get `pair_fail locked`.
     static let maxIncomingPrompts = 3
@@ -82,6 +84,7 @@ nonisolated final class PeerManager: @unchecked Sendable {
         queue.async { [self] in
             guard !started else { return }
             started = true
+            if autoConnect { sweepInactiveOnQueue() }
             discovery.onChange = { [weak self] appeared in self?.discoveryChanged(appeared) }
             discovery.start()
             if autoConnect { for id in outboundIds where PeerStore.shared.hasKey(id) { connector(for: id).kick() } }
@@ -96,11 +99,30 @@ nonisolated final class PeerManager: @unchecked Sendable {
         queue.async { [self] in
             guard started else { return }
             asleep = false
+            sweepInactiveOnQueue()
             discovery.restart()
             for c in connectors.values { c.kick(resetBackoff: true) }
             for id in outboundIds where PeerStore.shared.hasKey(id) && connectors[id] == nil { connector(for: id).kick() }
             publishUI()
         }
+    }
+
+    /// Sweeps paired devices inactive for more than 30 days when enabled in Settings.
+    func sweepInactive() {
+        queue.async { [self] in sweepInactiveOnQueue() }
+    }
+
+    private func sweepInactiveOnQueue() {
+        guard UserDefaults.standard.bool(forKey: Self.forgetInactiveKey) else { return }
+        let connected = Set(ready.keys)
+        for id in StaleDevices.expired(peers: PeerStore.shared.all(), now: Date(), days: 30) where !connected.contains(id) {
+            removePeer(id)
+        }
+    }
+
+    /// Re-publishes the UI rows after a local store change (e.g. toggling per-device clipboard sync).
+    func refreshUI() {
+        queue.async { [self] in publishUI() }
     }
 
     /// iOS is about to suspend the app: say goodbye, so the other devices know at once and hold what they have for later
@@ -175,18 +197,22 @@ nonisolated final class PeerManager: @unchecked Sendable {
     func broadcastClip(_ msg: [String: Any], only: String? = nil) {
         guard let data = Proto.encode(msg) else { return }
         queue.async { [self] in
-            for s in ready.values where s.peerCaps.contains("clip") && (only == nil || only == s.peerId) { s.sendText(data) }
+            for s in ready.values where s.peerCaps.contains("clip") && !PeerStore.shared.isClipboardOff(s.peerId) && (only == nil || only == s.peerId) {
+                s.sendText(data)
+            }
         }
     }
 
     /// True when at least one connected peer can take a clipboard image or files (§5.1).
-    func anyClipMediaPeer() -> Bool { peers().contains { $0.caps.contains("clip_media") } }
+    func anyClipMediaPeer() -> Bool { peers().contains { $0.caps.contains("clip_media") && !PeerStore.shared.isClipboardOff($0.id) } }
 
     /// Sends `urls` as a clipboard transfer (§5.1) to every ready peer that advertised `clip_media`.
     /// `cleanup` runs once the last of those transfers has ended (or at once when there is none).
     func broadcastClipMedia(_ urls: [URL], only: String? = nil, cleanup: @escaping () -> Void) {
         queue.async { [self] in
-            let targets = ready.values.filter { $0.peerCaps.contains("clip_media") && (only == nil || only == $0.peerId) }
+            let targets = ready.values.filter {
+                $0.peerCaps.contains("clip_media") && !PeerStore.shared.isClipboardOff($0.peerId) && (only == nil || only == $0.peerId)
+            }
             guard !targets.isEmpty else { cleanup(); return }
             let left = CountDown(targets.count, then: cleanup)
             for s in targets {
@@ -329,6 +355,7 @@ nonisolated final class PeerManager: @unchecked Sendable {
         }
         if let old = ready[s.peerId], old !== s { old.close(bye: "replaced") }
         ready[s.peerId] = s
+        PeerStore.shared.touchLastSeen(s.peerId)
         if s.role == .client {
             var ids = outboundIds
             if !ids.contains(s.peerId) { ids.append(s.peerId); outboundIds = ids }
@@ -404,6 +431,9 @@ nonisolated final class PeerManager: @unchecked Sendable {
         if !s.peerId.isEmpty, ready[s.peerId] === s {
             ready[s.peerId] = nil
             publishPeers()
+        }
+        if wasReady, !s.peerId.isEmpty {
+            PeerStore.shared.touchLastSeen(s.peerId)
         }
         if let c = connectors[id] {
             c.sessionEnded(s, wasReady: wasReady)
@@ -531,7 +561,8 @@ nonisolated final class PeerManager: @unchecked Sendable {
         let storedIds = Set(stored.map(\.id))
         let devices = stored.map { p in
             DeviceRow(id: p.id, name: ready[p.id]?.peerName ?? p.name, plat: p.plat, connected: ready[p.id] != nil,
-                      outbound: out.contains(p.id), status: ready[p.id] == nil ? connectors[p.id]?.status : nil)
+                      outbound: out.contains(p.id), status: ready[p.id] == nil ? connectors[p.id]?.status : nil,
+                      clipboardOff: p.clipboardOff)
         }.sorted { a, b in // connected ones first everywhere, then by name
             a.connected != b.connected ? a.connected : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }

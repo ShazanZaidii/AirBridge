@@ -209,6 +209,16 @@ struct HomeView: View {
                     } else {
                         Button { PeerManager.shared.connect(peerId: d.id) } label: { Label(tr("Connect"), systemImage: "bolt.horizontal.fill") }
                     }
+                    Button {
+                        PeerStore.shared.setClipboardOff(!d.clipboardOff, for: d.id)
+                        PeerManager.shared.refreshUI()
+                    } label: {
+                        if !d.clipboardOff {
+                            Label(tr("Sync Clipboard"), systemImage: "checkmark")
+                        } else {
+                            Text(tr("Sync Clipboard"))
+                        }
+                    }
                     Button(role: .destructive) { PeerManager.shared.forget(peerId: d.id) } label: { Label(tr("Forget"), systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.secondary)

@@ -3,6 +3,14 @@ import CoreMedia
 import Observation
 import UIKit
 
+/// One display advertised by a multi-display source (§8.7 `mirror_info.displays`).
+nonisolated struct MirrorDisplay: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let w: Int
+    let h: Int
+}
+
 /// Shows another device's screen on this iPhone (§8.7, this iPhone as `mirror_sink`): asks for the stream, decodes it in
 /// hardware and acks every frame, so a slow link makes the source skip frames instead of queueing them. Network callbacks
 /// arrive on any thread; decoding runs on `queue`; what the screen shows lives on the main actor.
@@ -16,20 +24,29 @@ import UIKit
     /// A phone says whether it takes input right now (§8.7 `mirror_state`); computers always do when they advertise it.
     private(set) var control = true
     private(set) var locked = false
+    /// Available displays when the source has more than one (§8.7 `mirror_info.displays`).
+    private(set) var displays: [MirrorDisplay] = []
+    /// The display currently being mirrored (§8.7 `mirror_info.displayId`).
+    private(set) var currentDisplayId: String? = nil
+    /// The display the user asked for, kept across quality and size restarts.
+    private(set) var requestedDisplayId: String? = nil
 
     let peerId: String
     let layer = AVSampleBufferDisplayLayer()
     private let core: ScreenCore
     private var watchdog: DispatchWorkItem?
 
-    init(peerId: String) {
+    init(peerId: String, displayId: String? = nil) {
         self.peerId = peerId
+        self.requestedDisplayId = displayId
         core = ScreenCore(peerId: peerId, layer: layer)
         layer.videoGravity = .resize
         core.onPicture = { [weak self] in onMain { self?.hasPicture = true } }
     }
 
     func start() {
+        watchdog?.cancel()
+        watchdog = nil
         phase = .connecting
         hasPicture = false
         let px = Identity.screenPixels
@@ -38,8 +55,10 @@ import UIKit
         let side = min(2560, max(px.w, px.h), MirrorQuality.resolution.longSide ?? .max)
         let fps = MirrorQuality.fps
         core.begin()
-        let ok = PeerManager.shared.send(to: peerId, ["t": "mirror_start", "codecs": ["h264", "hevc"], "maxW": side, "maxH": side,
-                                                      "fps": fps, "bitrate": MirrorQuality.bitrate(side: side, fps: fps), "ackEvery": 1])
+        var msg: [String: Any] = ["t": "mirror_start", "codecs": ["h264", "hevc"], "maxW": side, "maxH": side,
+                                  "fps": fps, "bitrate": MirrorQuality.bitrate(side: side, fps: fps), "ackEvery": 1]
+        if let displayId = requestedDisplayId { msg["displayId"] = displayId }
+        let ok = PeerManager.shared.send(to: peerId, msg)
         guard ok else { phase = .stopped(tr("This device isn't connected")); return }
         let w = DispatchWorkItem { [weak self] in
             guard let self, self.phase == .connecting else { return }
@@ -48,6 +67,19 @@ import UIKit
         }
         watchdog = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: w)
+    }
+
+    func restart() {
+        watchdog?.cancel()
+        watchdog = nil
+        core.end()
+        start()
+    }
+
+    func selectDisplay(_ id: String) {
+        guard requestedDisplayId != id || currentDisplayId != id else { return }
+        requestedDisplayId = id
+        restart()
     }
 
     func stop() {
@@ -72,8 +104,25 @@ import UIKit
             phase = .waitingForConsent
         case "mirror_info":
             guard let w = m.int("w"), let h = m.int("h"), w > 0, h > 0 else { return }
+            watchdog?.cancel()
+            watchdog = nil
             let d = m["display"] as? [String: Any]
             display = CGSize(width: d?.int("w") ?? w, height: d?.int("h") ?? h)
+            if let raw = m["displays"] as? [[String: Any]] {
+                displays = raw.compactMap { item in
+                    guard let id = item.str("id"), !id.isEmpty,
+                          let dw = item.int("w"), let dh = item.int("h"), dw > 0, dh > 0 else { return nil }
+                    let rawName = item.str("name")?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let name = (rawName?.isEmpty == false) ? rawName! : id
+                    return MirrorDisplay(id: id, name: name, w: dw, h: dh)
+                }
+            } else {
+                displays = []
+            }
+            currentDisplayId = m.str("displayId")
+            if let req = requestedDisplayId, !displays.contains(where: { $0.id == req }) {
+                requestedDisplayId = nil
+            }
             phase = .streaming
             core.configure(codec: MirrorCodec(rawValue: m.str("codec") ?? "") ?? .h264)
         case "mirror_state":
