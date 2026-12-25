@@ -3,8 +3,10 @@ package com.shazan.airbridge.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
 import com.shazan.airbridge.R
 import com.shazan.airbridge.connection.Identity
@@ -15,9 +17,9 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /**
- * Cross-device Screen Time home-screen widget rendered end-to-end as a matching frosted dark-glass
- * card with luminous trend curve, vs-average delta pill, and height-adaptive top apps list that
- * adapts smoothly across every launcher resize without clipping or dead space.
+ * Cross-device Screen Time home-screen widget showing combined screen time across this phone
+ * and paired AirBridge devices, a smooth AirBridge-blue trend chart, vs-average delta, and
+ * top 3 combined apps in a two-tone dark card.
  */
 class ScreenTimeWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -61,83 +63,144 @@ class ScreenTimeWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val TAG = "AirBridge.ScreenTimeWidget"
         private const val REQ_OPEN = 4002
-        private const val DEFAULT_WIDTH_DP = 320f
-        private const val DEFAULT_HEIGHT_DP = 196f
+        private const val DEFAULT_CHART_WIDTH_DP = 296
+        private const val CHART_HEIGHT_DP = 56
+        private const val COLOR_DELTA_DOWN = 0xFF30D158.toInt()
+        private const val COLOR_DELTA_UP = 0xFFFF9F0A.toInt()
+        private const val COLOR_DELTA_EVEN = 0xFF98989F.toInt()
+
+        private val ROW_IDS = intArrayOf(
+            R.id.screentime_app_row_1,
+            R.id.screentime_app_row_2,
+            R.id.screentime_app_row_3,
+        )
+        private val NAME_IDS = intArrayOf(
+            R.id.screentime_app_name_1,
+            R.id.screentime_app_name_2,
+            R.id.screentime_app_name_3,
+        )
+        private val DUR_IDS = intArrayOf(
+            R.id.screentime_app_dur_1,
+            R.id.screentime_app_dur_2,
+            R.id.screentime_app_dur_3,
+        )
+        private val BAR_IDS = intArrayOf(
+            R.id.screentime_app_bar_1,
+            R.id.screentime_app_bar_2,
+            R.id.screentime_app_bar_3,
+        )
 
         internal fun buildViews(ctx: Context, options: Bundle? = null): RemoteViews {
             val views = RemoteViews(ctx.packageName, R.layout.widget_screentime)
             views.setOnClickPendingIntent(R.id.widget_screentime_root, AirBridgeWidgets.openAppIntent(ctx, REQ_OPEN))
 
-            val (wDp, hDp) = AirBridgeWidgets.resolveWidgetSizeDp(ctx, options, DEFAULT_WIDTH_DP, DEFAULT_HEIGHT_DP)
-            val density = ctx.resources.displayMetrics.density
-            val wPx = (wDp * density).roundToInt().coerceAtLeast(180)
-            val hPx = (hDp * density).roundToInt().coerceAtLeast(100)
-
             val hasLocalPerm = ScreenTimeReporter.hasPermission(ctx)
             val peerSnapshots = PeerScreenTimeStore.readSnapshots(ctx)
 
-            val todayLabel = ctx.getString(R.string.widget_screentime_today)
-            val allDevicesLabel = ctx.getString(R.string.widget_screentime_all_devices)
-            val vsAvgLabel = ctx.getString(R.string.widget_screentime_vs_avg)
-            val titleLabel = ctx.getString(R.string.widget_screentime_title)
-            val noPermLabel = ctx.getString(R.string.widget_screentime_no_permission)
-            val emptyLabel = ctx.getString(R.string.widget_screentime_empty)
+            if (!hasLocalPerm && peerSnapshots.isEmpty()) {
+                views.setViewVisibility(R.id.screentime_no_permission, View.VISIBLE)
+                views.setViewVisibility(R.id.screentime_header_row, View.GONE)
+                views.setViewVisibility(R.id.screentime_chart, View.GONE)
+                views.setViewVisibility(R.id.screentime_divider, View.GONE)
+                views.setViewVisibility(R.id.screentime_lower_band, View.GONE)
+                return views
+            }
 
             val zone = ZoneId.systemDefault()
             val todayKey = LocalDate.now(zone).toString()
             val currentHour = LocalTime.now(zone).hour
 
-            val combined: CombinedScreenTimeSummary? = if (!hasLocalPerm && peerSnapshots.isEmpty()) {
-                null
-            } else {
-                val localDays = if (hasLocalPerm) {
-                    ScreenTimeReporter.recentDays(ctx, maxDays = WidgetFormat.MAX_SCREEN_TIME_DAYS, maxApps = 12)
-                        .map { WidgetFormat.fromDayOut(it) }
-                } else emptyList()
+            val localDays = if (hasLocalPerm) {
+                ScreenTimeReporter.recentDays(ctx, maxDays = WidgetFormat.MAX_SCREEN_TIME_DAYS, maxApps = 12)
+                    .map { WidgetFormat.fromDayOut(it) }
+            } else emptyList()
 
-                val localName = try {
-                    Identity.name.takeIf { it.isNotBlank() }
-                } catch (_: Throwable) { null } ?: ctx.getString(R.string.widget_battery_this_phone)
+            val localName = try {
+                Identity.name.takeIf { it.isNotBlank() }
+            } catch (_: Throwable) { null } ?: ctx.getString(R.string.widget_battery_this_phone)
 
-                WidgetFormat.combineScreenTime(
-                    localName = localName,
-                    localDays = localDays,
-                    peerSnapshots = peerSnapshots,
-                    todayKey = todayKey,
-                    maxApps = WidgetFormat.MAX_APP_ROWS,
-                    maxDays = WidgetFormat.MAX_SCREEN_TIME_DAYS,
-                )
-            }
-
-            val bitmap = WidgetRenderer.renderScreenTimeWidget(
-                summary = combined,
-                widthDp = wDp,
-                heightDp = hDp,
-                widthPx = wPx,
-                heightPx = hPx,
-                currentHour = currentHour,
-                todayLabel = todayLabel,
-                allDevicesLabel = allDevicesLabel,
-                vsAvgLabel = vsAvgLabel,
-                titleLabel = titleLabel,
-                noPermissionLabel = noPermLabel,
-                emptyLabel = emptyLabel,
+            val combined = WidgetFormat.combineScreenTime(
+                localName = localName,
+                localDays = localDays,
+                peerSnapshots = peerSnapshots,
+                todayKey = todayKey,
+                maxApps = WidgetFormat.MAX_APP_ROWS,
+                maxDays = WidgetFormat.MAX_SCREEN_TIME_DAYS,
             )
-            views.setImageViewBitmap(R.id.widget_screentime_image, bitmap)
 
-            val a11y = if (combined == null) {
-                "$titleLabel: $noPermLabel"
-            } else {
-                val total = WidgetFormat.formatDuration(combined.todaySeconds)
-                val subtitle = WidgetFormat.formatDeviceSubtitle(todayLabel, allDevicesLabel, combined.deviceNames)
-                val appsSummary = combined.topApps.take(3).joinToString(", ") {
-                    "${it.name} ${WidgetFormat.formatDuration(it.seconds)}"
+            views.setViewVisibility(R.id.screentime_no_permission, View.GONE)
+            views.setViewVisibility(R.id.screentime_header_row, View.VISIBLE)
+            views.setViewVisibility(R.id.screentime_chart, View.VISIBLE)
+            views.setViewVisibility(R.id.screentime_divider, View.VISIBLE)
+            views.setViewVisibility(R.id.screentime_lower_band, View.VISIBLE)
+
+            views.setTextViewText(R.id.screentime_total, WidgetFormat.formatDuration(combined.todaySeconds))
+            views.setTextViewText(
+                R.id.screentime_subtitle,
+                WidgetFormat.formatDeviceSubtitle(
+                    todayLabel = ctx.getString(R.string.widget_screentime_today),
+                    allDevicesLabel = ctx.getString(R.string.widget_screentime_all_devices),
+                    deviceNames = combined.deviceNames,
+                ),
+            )
+
+            val delta = combined.deltaPercent
+            if (delta != null) {
+                views.setViewVisibility(R.id.screentime_delta_container, View.VISIBLE)
+                views.setTextViewText(R.id.screentime_delta_badge, WidgetFormat.formatDelta(delta))
+                val deltaColor = when {
+                    delta < 0 -> COLOR_DELTA_DOWN
+                    delta > 0 -> COLOR_DELTA_UP
+                    else -> COLOR_DELTA_EVEN
                 }
-                if (appsSummary.isBlank()) "$titleLabel $total, $subtitle"
-                else "$titleLabel $total, $subtitle. $appsSummary"
+                views.setTextColor(R.id.screentime_delta_badge, deltaColor)
+            } else {
+                views.setViewVisibility(R.id.screentime_delta_container, View.GONE)
             }
-            views.setContentDescription(R.id.widget_screentime_image, a11y)
+
+            val density = ctx.resources.displayMetrics.density
+            val chartWidthPx = resolveChartWidthPx(ctx, options, density)
+            val chartHeightPx = (CHART_HEIGHT_DP * density).roundToInt().coerceAtLeast(80)
+            val chartBmp = WidgetRenderer.renderScreenTimeChart(
+                widthPx = chartWidthPx,
+                heightPx = chartHeightPx,
+                dailySeconds = combined.dailySeconds,
+                hourlySeconds = combined.hourlySeconds,
+                averageSeconds = combined.averageSeconds,
+                currentHour = currentHour,
+                density = density,
+            )
+            views.setImageViewBitmap(R.id.screentime_chart, chartBmp)
+
+            if (combined.topApps.isEmpty()) {
+                views.setViewVisibility(R.id.screentime_apps_container, View.GONE)
+                views.setViewVisibility(R.id.screentime_empty, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.screentime_empty, View.GONE)
+                views.setViewVisibility(R.id.screentime_apps_container, View.VISIBLE)
+                for (i in ROW_IDS.indices) {
+                    val appRow = combined.topApps.getOrNull(i)
+                    if (appRow == null) {
+                        views.setViewVisibility(ROW_IDS[i], View.GONE)
+                        continue
+                    }
+                    views.setViewVisibility(ROW_IDS[i], View.VISIBLE)
+                    views.setTextViewText(NAME_IDS[i], appRow.name)
+                    views.setTextViewText(DUR_IDS[i], WidgetFormat.formatDuration(appRow.seconds))
+                    views.setProgressBar(BAR_IDS[i], 100, appRow.barPercent, false)
+                }
+            }
             return views
+        }
+
+        private fun resolveChartWidthPx(ctx: Context, options: Bundle?, density: Float): Int {
+            val isLand = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
+            val maxW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) ?: 0
+            val widgetWDp = (if (isLand) maxW.takeIf { it > 0 } ?: minW else minW.takeIf { it > 0 } ?: maxW)
+                .takeIf { it > 0 } ?: (DEFAULT_CHART_WIDTH_DP + 32)
+            val chartWDp = (widgetWDp - 32).coerceAtLeast(160)
+            return (chartWDp * density).roundToInt()
         }
     }
 }

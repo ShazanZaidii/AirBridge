@@ -3,14 +3,14 @@
     android:id="@+id/widget_battery_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent">
+    android:background="@drawable/widget_bg">
 
     <ImageView
         android:id="@+id/widget_battery_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@string/widget_battery_desc"
-        android:scaleType="fitXY"
+        android:scaleType="fitCenter"
         android:src="@drawable/widget_battery_preview" />
 
 </FrameLayout>

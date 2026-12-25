@@ -114,7 +114,7 @@ data class ScreenTimeLayout(
  */
 object WidgetFormat {
     const val MAX_BATTERY_ROWS = 8
-    const val MAX_APP_ROWS = 5
+    const val MAX_APP_ROWS = 3
     const val MAX_SCREEN_TIME_DAYS = 7
     /** Keep recently-seen paired devices visible for up to 24 hours after disconnect. */
     const val RECENT_PEER_TTL_MS = 24L * 60 * 60 * 1000

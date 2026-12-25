@@ -410,7 +410,7 @@ class WidgetFormatTest {
     }
 
     @Test fun computeScreenTimeLayoutNeverClipsAcrossWidgetHeights() {
-        assertEquals(5, WidgetFormat.MAX_APP_ROWS)
+        assertEquals(3, WidgetFormat.MAX_APP_ROWS)
 
         val heights = listOf(100f, 115f, 130f, 145f, 165f, 200f, 220f, 260f, 300f)
         var prevRows = 0
