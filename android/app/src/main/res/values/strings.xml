@@ -8,7 +8,7 @@
     <string name="pp_usage">Usage access</string>
     <string name="pp_usage_sub">Lets AirBridge see which app is in front, only to notice a payment app. Without it AirBridge can\'t tell when you open one, and your payment may be blocked.</string>
     <string name="pp_secure">Turn control back on automatically</string>
-    <string name="pp_secure_sub">Android only lets AirBridge switch remote control back on by itself if you give it a special permission, and only a computer can give it. It takes a one-time setup, about 10 minutes. Without it, you turn remote control on again yourself after each payment, and AirBridge can\'t switch it off when no computer is connected.</string>
+    <string name="pp_secure_sub">Android only lets AirBridge switch remote control back on by itself if you give it a special permission, and only a computer can give it. It takes a one-time setup, about 10 minutes. Without it, AirBridge leaves its accessibility services alone so it never turns off something it can\'t turn back on.</string>
     <string name="pp_copy">Copy command</string>
     <string name="pp_copied">Command copied</string>
     <string name="pp_notif_title">AirBridge control is off</string>

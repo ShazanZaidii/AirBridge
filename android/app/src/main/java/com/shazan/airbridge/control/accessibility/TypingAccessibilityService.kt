@@ -68,14 +68,19 @@ class TypingAccessibilityService : AccessibilityService() {
             serviceInfo = serviceInfo.apply {
                 eventTypes = eventTypes or AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
                 flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+                // Deliver click and window events immediately instead of batching for 100 ms (faster banking-app pause).
+                notificationTimeout = 0
             }
         } catch (t: Throwable) { Log.w(TAG, "service info", t) }
         ClipboardSync.onTypingServiceOn()
+        com.shazan.airbridge.payment.PaymentPause.onTypingServiceConnected(this)
         changed(true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        // Fast path first: switch off accessibility services the instant a banking app icon is tapped or its window opens.
+        try { com.shazan.airbridge.payment.PaymentPause.onAccessibilityEvent(this, event) } catch (_: Throwable) {}
         try { ClipboardSync.onAccessibilityEvent(event) } catch (t: Throwable) { Log.w(TAG, "clipboard signal", t) }
         // §13.4: only "the user did something now" (type and package), for where calls ring.
         try { com.shazan.airbridge.phone.PhonePresence.onAccessibilityEvent(event.eventType, event.packageName) } catch (_: Throwable) {}

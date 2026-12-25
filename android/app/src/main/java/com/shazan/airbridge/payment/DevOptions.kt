@@ -27,7 +27,8 @@ object DevOptions {
         val cr = ctx.contentResolver
         val on = KEYS.filter { Settings.Global.getInt(cr, it, 0) == 1 }
         if (on.isEmpty()) return
-        prefs(ctx).edit().putString(PREF_SAVED, on.joinToString(",")).commit()
+        // apply() updates the in-memory prefs immediately (no blocking fsync in the launch race) and queues disk write.
+        prefs(ctx).edit().putString(PREF_SAVED, on.joinToString(",")).apply()
         // Debugging first, developer options last: with developer options off Android hides the others.
         for (k in on.reversed()) try { Settings.Global.putInt(cr, k, 0) } catch (t: Throwable) { Log.w(TAG, "off $k", t) }
         Log.i(TAG, "developer options off for a payment app: $on")

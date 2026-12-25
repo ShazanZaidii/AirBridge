@@ -500,7 +500,7 @@
     <string name="pp_usage">Accès aux données d\'utilisation</string>
     <string name="pp_usage_sub">Permet à AirBridge de voir quelle app est au premier plan, uniquement pour repérer une app de paiement. Sans cela, AirBridge ne sait pas quand vous en ouvrez une, et votre paiement peut être bloqué.</string>
     <string name="pp_secure">Réactiver le contrôle automatiquement</string>
-    <string name="pp_secure_sub">Android n\'autorise AirBridge à réactiver lui-même le contrôle à distance qu\'avec une autorisation spéciale, que seul un ordinateur peut donner. Cela demande une configuration unique, environ 10 minutes. Sans elle, vous réactivez le contrôle à distance vous-même après chaque paiement, et AirBridge ne peut pas le désactiver quand aucun ordinateur n\'est connecté.</string>
+    <string name="pp_secure_sub">Android ne laisse AirBridge réactiver le contrôle à distance tout seul que si tu lui donnes une autorisation spéciale, et seul un ordinateur peut la lui donner. C\'est à faire une seule fois, en 10 minutes environ. Sans elle, AirBridge ne touche pas à ses services d\'accessibilité pour ne jamais couper ce qu\'il ne peut pas rallumer.</string>
     <string name="pp_copy">Copier la commande</string>
     <string name="pp_copied">Commande copiée</string>
     <string name="pp_notif_title">Le contrôle AirBridge est coupé</string>

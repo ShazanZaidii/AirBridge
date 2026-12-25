@@ -23,4 +23,13 @@ class PaymentFrontTest {
         assertEquals(Front(null, null), PaymentFront.next(chrome, 2, chrome.pkg, chrome.cls))
         assertEquals("com.android.systemui", PaymentFront.next(chrome, 1, "com.android.systemui", "X").pkg)
     }
+
+    @Test fun earlyShortcutAndInteractionEventsBringPaymentAppForward() {
+        val launcher = Front("com.google.android.apps.nexuslauncher", "Launcher")
+        assertEquals(paytm.pkg, PaymentFront.next(launcher, 8, paytm.pkg, null).pkg)
+        assertEquals(paytm.pkg, PaymentFront.next(launcher, 7, paytm.pkg, null).pkg)
+        // Non-payment apps do not change foreground on interaction/shortcut events.
+        assertEquals(launcher, PaymentFront.next(launcher, 7, "com.whatsapp", null))
+        assertEquals(launcher, PaymentFront.next(launcher, 8, "com.whatsapp", null))
+    }
 }

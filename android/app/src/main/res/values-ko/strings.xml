@@ -8,7 +8,7 @@
     <string name="pp_usage">사용 정보 접근</string>
     <string name="pp_usage_sub">어떤 앱이 앞에 있는지 AirBridge가 볼 수 있게 해요. 결제 앱을 알아채는 데만 써요. 이 권한이 없으면 결제 앱을 열었는지 알 수 없어서 결제가 막힐 수 있어요.</string>
     <string name="pp_secure">제어 자동으로 다시 켜기</string>
-    <string name="pp_secure_sub">Android는 특별한 권한을 줘야만 AirBridge가 원격 제어를 스스로 다시 켤 수 있게 하고, 그 권한은 컴퓨터로만 줄 수 있어요. 한 번만 설정하면 되고 10분 정도 걸려요. 이 권한이 없으면 결제할 때마다 원격 제어를 직접 다시 켜야 하고, 연결된 컴퓨터가 없을 때 AirBridge가 원격 제어를 끌 수도 없어요.</string>
+    <string name="pp_secure_sub">특별 권한을 부여해야만 Android에서 AirBridge가 원격 제어를 스스로 다시 켤 수 있으며, 이 권한은 컴퓨터에서만 부여할 수 있습니다. 약 10분 걸리는 한 번의 설정입니다. 이 권한이 없으면 AirBridge는 스스로 다시 켤 수 없는 접근성 서비스를 끄지 않고 그대로 둡니다.</string>
     <string name="pp_copy">명령어 복사</string>
     <string name="pp_copied">명령어를 복사했어요</string>
     <string name="pp_notif_title">AirBridge 제어가 꺼져 있어요</string>

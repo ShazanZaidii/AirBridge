@@ -500,7 +500,7 @@
     <string name="pp_usage">Acceso a datos de uso</string>
     <string name="pp_usage_sub">Permite que AirBridge vea qué app está en primer plano, solo para detectar una app de pago. Sin esto, AirBridge no sabe cuándo abres una y tu pago podría bloquearse.</string>
     <string name="pp_secure">Volver a activar el control automáticamente</string>
-    <string name="pp_secure_sub">Android solo permite que AirBridge vuelva a activar el control remoto por sí solo si le das un permiso especial, y solo una computadora puede darlo. Se configura una sola vez y toma unos 10 minutos. Sin él, tendrás que activar el control remoto tú mismo después de cada pago, y AirBridge no podrá desactivarlo cuando no haya ninguna computadora conectada.</string>
+    <string name="pp_secure_sub">Android solo deja que AirBridge vuelva a activar el control remoto por sí solo si le das un permiso especial, y solo un ordenador puede dárselo. Es una configuración de una sola vez, unos 10 minutos. Sin él, AirBridge deja sus servicios de accesibilidad tal cual para no desactivar algo que no puede volver a activar.</string>
     <string name="pp_copy">Copiar comando</string>
     <string name="pp_copied">Comando copiado</string>
     <string name="pp_notif_title">El control de AirBridge está desactivado</string>

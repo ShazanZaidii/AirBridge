@@ -490,7 +490,7 @@
     <string name="pp_usage">Nutzungszugriff</string>
     <string name="pp_usage_sub">Lässt AirBridge sehen, welche App vorne ist, nur um eine Zahlungs-App zu erkennen. Ohne das merkt AirBridge nicht, wenn du eine öffnest, und deine Zahlung kann blockiert werden.</string>
     <string name="pp_secure">Steuerung automatisch wieder einschalten</string>
-    <string name="pp_secure_sub">Android erlaubt AirBridge, die Fernsteuerung selbst wieder einzuschalten, nur mit einer besonderen Berechtigung, und die kann nur ein Computer erteilen. Dafür ist eine einmalige Einrichtung nötig, etwa 10 Minuten. Ohne sie schaltest du die Fernsteuerung nach jeder Zahlung selbst wieder ein, und AirBridge kann sie nicht ausschalten, wenn kein Computer verbunden ist.</string>
+    <string name="pp_secure_sub">Android erlaubt AirBridge nur dann, die Fernsteuerung selbst wieder einzuschalten, wenn du eine besondere Berechtigung erteilst – und das geht nur über einen Computer. Die Einrichtung ist einmalig und dauert etwa 10 Minuten. Ohne sie lässt AirBridge seine Bedienungshilfen unangetastet, damit nichts abgeschaltet wird, was es nicht selbst wieder einschalten kann.</string>
     <string name="pp_copy">Befehl kopieren</string>
     <string name="pp_copied">Befehl kopiert</string>
     <string name="pp_notif_title">AirBridge-Steuerung ist aus</string>

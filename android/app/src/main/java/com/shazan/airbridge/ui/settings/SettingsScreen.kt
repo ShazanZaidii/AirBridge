@@ -249,12 +249,15 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
             if (!tv) AbCard {
                 var ppOn by remember { mutableStateOf(com.shazan.airbridge.payment.PaymentPause.isEnabled(ctx)) }
                 val usageOk = remember(resumeTick) { com.shazan.airbridge.payment.PaymentPause.hasUsageAccess(ctx) }
+                val secureOk = remember(resumeTick) { com.shazan.airbridge.payment.PaymentPause.canSwitchSecurely(ctx) }
+                androidx.compose.runtime.LaunchedEffect(secureOk) { com.shazan.airbridge.payment.PaymentPause.refresh(ctx) }
                 SwitchRow(
-                    stringResource(R.string.pp_switch), stringResource(R.string.pp_switch_sub), ppOn,
+                    stringResource(R.string.pp_switch), stringResource(R.string.pp_switch_sub), ppOn && secureOk,
                     { on -> ppOn = on; com.shazan.airbridge.payment.PaymentPause.setEnabled(ctx, on) },
+                    enabled = secureOk,
                 )
                 // Without usage access the switch can't do its job: say so right here, only while that is true.
-                if (ppOn && !usageOk) {
+                if (ppOn && secureOk && !usageOk) {
                     RowDivider()
                     AccessRow(stringResource(R.string.pp_usage), stringResource(R.string.pp_usage_sub), false) {
                         open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
@@ -262,7 +265,6 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                 }
                 // The one-time step that needs a computer. Its natural home: right under the switch it makes work properly.
                 RowDivider()
-                val secureOk = remember(resumeTick) { com.shazan.airbridge.payment.PaymentPause.canSwitchSecurely(ctx) }
                 InfoRow(title = stringResource(R.string.pp_secure), subtitle = stringResource(R.string.pp_secure_sub), onClick = if (secureOk) null else onOpenGuide, trailing = {
                     if (secureOk) StatusChip(stringResource(R.string.allowed), ChipTone.SUCCESS)
                     else TextButton(onClick = onOpenGuide, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.auto_show_how)) }

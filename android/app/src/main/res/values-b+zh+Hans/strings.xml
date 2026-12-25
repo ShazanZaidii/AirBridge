@@ -8,7 +8,7 @@
     <string name="pp_usage">使用情况访问权限</string>
     <string name="pp_usage_sub">让 AirBridge 查看哪个应用在前台，仅用于察觉支付应用。没有此权限，AirBridge 无法得知你何时打开支付应用，你的付款可能会被阻止。</string>
     <string name="pp_secure">自动重新开启控制</string>
-    <string name="pp_secure_sub">只有在你授予一项特殊权限后，Android 才允许 AirBridge 自动重新开启远程控制，而这项权限只能由电脑授予。需要一次性设置，大约 10 分钟。没有它，每次付款后你都需要自己重新开启远程控制，而且在没有电脑连接时，AirBridge 也无法将其关闭。</string>
+    <string name="pp_secure_sub">Android 仅在授予特殊权限后才允许 AirBridge 自动重新开启远程控制，且该权限只能通过电脑授予。只需一次性设置，大约 10 分钟。没有此权限时，AirBridge 不会改动其无障碍服务，避免关闭后无法自动恢复。</string>
     <string name="pp_copy">复制命令</string>
     <string name="pp_copied">命令已复制</string>
     <string name="pp_notif_title">AirBridge 控制已关闭</string>

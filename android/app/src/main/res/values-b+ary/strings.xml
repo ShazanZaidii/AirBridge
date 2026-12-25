@@ -9,7 +9,7 @@
     <string name="pp_usage">الوصول إلى الاستخدام</string>
     <string name="pp_usage_sub">كايخلي AirBridge يعرف شمن تطبيق لي قدامك، غير باش يرد البال لتطبيق الخلاص. بلا بيه AirBridge ما يعرفش إمتى كاتحل شي واحد، ويقدر الخلاص ديالك يتبلوكا.</string>
     <string name="pp_secure">رجّع التحكم يتشعل بوحدو</string>
-    <string name="pp_secure_sub">Android ما كايخليش AirBridge يرجع التحكم عن بُعد بوحدو غير إلا عطيتيه إذن خاص، وغير الكمبيوتر لي يقدر يعطيه ليه. هادشي خاصو توجيد مرة وحدة، تقريبًا 10 دقايق. بلا بيه، غادي ترجع التحكم عن بُعد بيدك من بعد كل خلاص، وAirBridge ما يقدرش يطفيه ملي ما يكون حتى كمبيوتر متاصل.</string>
+    <string name="pp_secure_sub">Android ما كايخليش AirBridge يرجع التحكم عن بُعد بوحدو غير إلا عطيتيه إذن خاص، وغير الكمبيوتر لي يقدر يعطيه ليه. هادشي خاصو توجيد مرة وحدة، تقريبًا 10 دقايق. بلا بيه، AirBridge كايخلّي خدمات إمكانية الوصول كيف ما هي باش ما يطفيش شي حاجة ما يقدرش يرجعها.</string>
     <string name="pp_copy">نسخ الأمر</string>
     <string name="pp_copied">تم نسخ الأمر</string>
     <string name="pp_notif_title">التحكم ديال AirBridge مطفي</string>

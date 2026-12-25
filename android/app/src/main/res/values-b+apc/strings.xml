@@ -9,7 +9,7 @@
     <string name="pp_usage">الوصول إلى الاستخدام</string>
     <string name="pp_usage_sub">بيخلّي AirBridge يعرف شو التطبيق يلي قدامك، بس لينتبه لتطبيق الدفع. بلاه AirBridge ما بيعرف إيمتى بتفتح واحد، وممكن دفعتك تنمنع.</string>
     <string name="pp_secure">رجّع التحكم يشتغل لحالو</string>
-    <string name="pp_secure_sub">Android ما بيسمح لـ AirBridge يرجّع التحكم عن بُعد لحالو إلا إذا عطيتو إذن خاص، وبس الكمبيوتر فيه يعطيه ياه. هاد بدو ضبط مرة وحدة، شي 10 دقايق. بلاه، بترجّع التحكم عن بُعد إنت بإيدك بعد كل دفعة، وAirBridge ما فيه يطفيه لما ما يكون في كمبيوتر متصل.</string>
+    <string name="pp_secure_sub">Android ما بيسمح لـ AirBridge يرجّع التحكم عن بُعد لحالو إلا إذا عطيتو إذن خاص، وبس الكمبيوتر فيه يعطيه ياه. هاد بدو ضبط مرة وحدة، شي 10 دقايق. بلاه، AirBridge بيترك خدمات إمكانية الوصول بحالها حتى ما يطفي شي ما فيه يرجّعو.</string>
     <string name="pp_copy">نسخ الأمر</string>
     <string name="pp_copied">تم نسخ الأمر</string>
     <string name="pp_notif_title">تحكم AirBridge مطفي</string>
