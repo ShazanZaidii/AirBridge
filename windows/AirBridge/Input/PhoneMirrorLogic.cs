@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 
 namespace AirBridge.Input
 {
     /// <summary>What the phone mirror window shows (docs/protocol.md §8.7, phone as source).</summary>
     public enum PhoneMirrorPhase { Connecting, WaitingForConsent, Streaming, Stopped }
+
+    /// <summary>A display the other computer can show (§8.7 mirror_info "displays").</summary>
+    public sealed record MirrorDisplayChoice(string Id, string Name, int W, int H);
 
     /// <summary>Snapshot of one phone mirror. Immutable; <see cref="PhoneMirrorReducer"/> produces the next one.</summary>
     public sealed record PhoneMirrorState
@@ -27,6 +31,10 @@ namespace AirBridge.Input
         /// <summary>§8.7 <c>mirror_cursor</c>: the shape of a computer's own cursor right now, shown as this PC's pointer
         /// over the picture; null = none sent (phones), the round touch pointer.</summary>
         public string? CursorShape { get; init; }
+        /// <summary>The displays to choose from, left to right; empty when there is only one or the source doesn't say.</summary>
+        public IReadOnlyList<MirrorDisplayChoice> Displays { get; init; } = Array.Empty<MirrorDisplayChoice>();
+        /// <summary>The one shown now.</summary>
+        public string? DisplayId { get; init; }
     }
 
     /// <summary>
@@ -101,6 +109,18 @@ namespace AirBridge.Input
             _ => Words.T("The phone stopped sharing its screen"),
         };
 
+        private static IReadOnlyList<MirrorDisplayChoice> Choices(JsonArray? list)
+        {
+            var all = new List<MirrorDisplayChoice>();
+            foreach (var n in list ?? new JsonArray())
+                if (all.Count < 16 && n is JsonObject o && Msg.Str(o, "id") is { Length: > 0 and <= 128 } id)
+                {
+                    string name = Msg.Str(o, "name") ?? "";
+                    all.Add(new MirrorDisplayChoice(id, name.Length > 64 ? name[..64] : name, (int)(Msg.Num(o, "w") ?? 0), (int)(Msg.Num(o, "h") ?? 0)));
+                }
+            return all.Count > 1 ? all : Array.Empty<MirrorDisplayChoice>();
+        }
+
         /// <summary>Next state for a control message from the phone; returns the same instance when nothing changed.</summary>
         public static PhoneMirrorState Apply(PhoneMirrorState s, JsonObject m)
         {
@@ -121,6 +141,8 @@ namespace AirBridge.Input
                         DisplayW = d != null ? (int)(Msg.Num(d, "w") ?? w) : w,
                         DisplayH = d != null ? (int)(Msg.Num(d, "h") ?? h) : h,
                         Corner = d != null ? (int)(Msg.Num(d, "corner") ?? 0) : 0,
+                        Displays = Choices(m["displays"] as JsonArray),
+                        DisplayId = Msg.Str(m, "displayId"),
                     };
                 }
                 case "mirror_cursor":

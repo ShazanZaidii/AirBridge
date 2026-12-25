@@ -74,6 +74,19 @@ namespace AirBridge.Input
             if (ProActive?.Invoke(Peer) != true) SendStart();
         }
 
+        private string? _wantDisplay;
+
+        /// <summary>Shows another of the computer's displays, and stays on it when the window is resized or started again.</summary>
+        public void ShowDisplay(string id)
+        {
+            lock (_lock)
+            {
+                if (!_active || (_wantDisplay ?? _state.DisplayId) == id) return; // shown, or on its way
+                _wantDisplay = id;
+            }
+            SendStart();
+        }
+
         public void Start()
         {
             lock (_lock)
@@ -91,15 +104,19 @@ namespace AirBridge.Input
         private void SendStart()
         {
             int w, h;
-            lock (_lock) { w = _wantW; h = _wantH; }
+            string? display;
+            // Without the display the source picks the one its pointer is on, which another window size must not change.
+            lock (_lock) { w = _wantW; h = _wantH; display = _wantDisplay ?? _state.DisplayId; }
             (w, h) = MirrorQuality.Fit(w, h, Resolution);
             int fps = MirrorQuality.Fps(ChosenFps, DisplayHz);
-            PeerBus.Send(Peer, new JsonObject
+            var start = new JsonObject
             {
                 ["t"] = "mirror_start",
                 ["codecs"] = new JsonArray("h264", "hevc"),
                 ["maxW"] = w, ["maxH"] = h, ["fps"] = fps, ["bitrate"] = MirrorQuality.Bitrate(w, h, fps), ["ackEvery"] = MirrorAckPolicy.Every,
-            });
+            };
+            if (display != null) start["displayId"] = display;
+            PeerBus.Send(Peer, start);
         }
 
         public void Stop()
@@ -136,6 +153,7 @@ namespace AirBridge.Input
                 if (t == "mirror_stop") { _active = false; DisposeDecoder(); }
                 if (t == "mirror_info" && next.Phase == PhoneMirrorPhase.Streaming)
                 {
+                    if (next.Displays.All(d => d.Id != _wantDisplay)) _wantDisplay = null; // unplugged: the source chose another
                     if (_decoder == null || next.Codec != _state.Codec)
                     {
                         DisposeDecoder();

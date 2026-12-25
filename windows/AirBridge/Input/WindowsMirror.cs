@@ -519,12 +519,19 @@ namespace AirBridge.Input
         /// see <see cref="MirrorDisplay.Hz"/>). The slower GDI capture gives what it can, at most 60.</summary>
         public int MaxFps => FastCapture.Allowed ? 120 : 60;
 
-        public MirrorDisplay PickDisplay()
+        public MirrorDisplay PickDisplay(string? id)
         {
             var mons = Monitors.Enumerate();
             Gdi.GetCursorPos(out var p);
-            var m = mons.FirstOrDefault(x => x.Bounds.Contains(p.x, p.y)) ?? mons.FirstOrDefault(x => x.Primary) ?? mons[0];
-            return Of(m);
+            return Of(mons.FirstOrDefault(x => id != null && x.Device == id) ?? mons.FirstOrDefault(x => x.Bounds.Contains(p.x, p.y))
+                      ?? mons.FirstOrDefault(x => x.Primary) ?? mons[0]);
+        }
+
+        public IReadOnlyList<MirrorDisplay> Displays()
+        {
+            var names = MonitorNames.Read();
+            return Monitors.Enumerate().OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top)
+                .Select(m => Of(m) with { Name = names.GetValueOrDefault(m.Device, "") }).ToList();
         }
 
         /// <summary>The refresh rate of the display named <paramref name="device"/> (\\.\DISPLAY1), 0 when Windows doesn't say.</summary>
@@ -573,7 +580,7 @@ namespace AirBridge.Input
                 var start = MediaFactory.MFStartup(false);
                 if (start.Failure) return Fail($"Media Foundation did not start (0x{start.Code:X8})");
                 var platform = new WindowsMirrorPlatform();
-                var d = platform.PickDisplay();
+                var d = platform.PickDisplay(null);
                 if (d.Width < 2 || d.Height < 2) return Fail("no display found");
                 var (w, h) = MirrorSourceCore.Fit(d.PixelW, d.PixelH, 640, 360);
                 var got = new List<EncodedFrame>();
@@ -606,7 +613,7 @@ namespace AirBridge.Input
             try
             {
                 DpiBootstrap.EnterThread();
-                var d = new WindowsMirrorPlatform().PickDisplay();
+                var d = new WindowsMirrorPlatform().PickDisplay(null);
                 if (d.Width < 2 || d.Height < 2) return Fail("no display found");
                 var (w, h) = MirrorSourceCore.Fit(d.PixelW, d.PixelH, 640, 360);
                 using var grab = new DxgiGrabber(d.Id, w, h, null);

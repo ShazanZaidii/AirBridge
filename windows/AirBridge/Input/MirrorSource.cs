@@ -105,7 +105,8 @@ namespace AirBridge.Input
         public MirrorUnavailable? Unavailable { get; }
         public UnavailableMirrorPlatform(string code, string message) { Unavailable = new MirrorUnavailable(code, message); }
         public int MaxFps => 30;
-        public MirrorDisplay PickDisplay() => new(0, 0, 0, 0, 0, 0);
+        public MirrorDisplay PickDisplay(string? id) => new(0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<MirrorDisplay> Displays() => Array.Empty<MirrorDisplay>();
         public IMirrorEncoder? CreateEncoder(IReadOnlyList<string> codecs, int w, int h, int fps, int bitrate, Action<EncodedFrame> output) => null;
         public IMirrorCapture? CreateCapture(MirrorDisplay display, int w, int h, int fps, Action<ICapturedFrame> onFrame, Action<string> onStopped, Action<string>? onCursorShape = null) => null;
     }
