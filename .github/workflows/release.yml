@@ -157,7 +157,7 @@ jobs:
       - name: Libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q build-essential clang file pkg-config libdbus-1-dev libfontconfig-dev libgl1-mesa-dev libpipewire-0.3-dev libssl-dev libudev-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrandr-dev xvfb openbox imagemagick xdotool x11-utils x11-apps
+          sudo apt-get install -y -q build-essential clang file nasm pkg-config libdbus-1-dev libfontconfig-dev libgl1-mesa-dev libpipewire-0.3-dev libssl-dev libudev-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxrandr-dev xvfb openbox imagemagick xdotool x11-utils x11-apps
       - uses: actions/cache@v4
         with:
           path: |
@@ -167,7 +167,7 @@ jobs:
           restore-keys: linux-${{ matrix.runner }}-
       - name: Test
         working-directory: linux
-        run: cargo test -p app -p features -p protocol -p crypto -p session
+        run: cargo test -p app -p features -p media -p protocol -p crypto -p session
       - name: Build
         working-directory: linux
         run: packaging/appimage.sh "$GITHUB_WORKSPACE/out"
