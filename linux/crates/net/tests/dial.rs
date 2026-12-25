@@ -52,3 +52,39 @@ async fn dial_pairs_then_reconnects_with_the_key() {
         other => panic!("expected ready, got {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn remote_cancel_ends_the_other_sides_prompt() {
+    let (hd, cd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (host, me) = (cfg("host", hd.path()), cfg("dialer", cd.path()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (htx, mut hev) = mpsc::unbounded_channel();
+    let hs = Sessions::default();
+    tokio::spawn(serve(listener, host.clone(), htx, hs.clone()));
+
+    // 1. Client cancels -> host prompt ends immediately.
+    let (ctx, mut cev) = mpsc::unbounded_channel();
+    let cs = Sessions::default();
+    let first = tokio::spawn(dial("127.0.0.1", port, me.clone(), ctx.clone(), cs.clone()));
+    let Some(Event::PairRequest { conn: hc, .. }) = hev.recv().await else { panic!("no host prompt") };
+    let Some(Event::PairRequest { conn: cc, .. }) = cev.recv().await else { panic!("no dialer prompt") };
+    cs.decide(cc, false);
+    match tokio::time::timeout(std::time::Duration::from_secs(3), hev.recv()).await {
+        Ok(Some(Event::PairEnded { conn })) => assert_eq!(conn, hc),
+        other => panic!("expected host PairEnded after client cancel, got {other:?}"),
+    }
+    let _ = first.await;
+    while let Ok(Some(_)) = tokio::time::timeout(std::time::Duration::from_millis(50), cev.recv()).await {}
+
+    // 2. Host rejects -> client prompt ends immediately.
+    let second = tokio::spawn(dial("127.0.0.1", port, me.clone(), ctx, cs.clone()));
+    let Some(Event::PairRequest { conn: hc2, .. }) = hev.recv().await else { panic!("no host prompt 2") };
+    let Some(Event::PairRequest { conn: cc2, .. }) = cev.recv().await else { panic!("no dialer prompt 2") };
+    hs.decide(hc2, false);
+    match tokio::time::timeout(std::time::Duration::from_secs(3), cev.recv()).await {
+        Ok(Some(Event::PairEnded { conn })) => assert_eq!(conn, cc2),
+        other => panic!("expected dialer PairEnded after host reject, got {other:?}"),
+    }
+    let _ = second.await;
+}

@@ -322,6 +322,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                 let Some(ev) = ev else { break };
                 match ev {
                     Event::PairRequest { conn, peer, digits } => notify(Notice::Prompt { conn, name: peer.name, plat: peer.plat, digits }),
+                    Event::PairEnded { conn } => notify(Notice::PromptDone { conn }),
                     Event::Ready { peer, .. } => {
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());

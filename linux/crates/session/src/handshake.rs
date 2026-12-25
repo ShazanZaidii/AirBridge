@@ -240,6 +240,9 @@ impl Host {
                 _ => vec![Step::Failed(Fail::Protocol("unexpected message before ready"))],
             },
             HostState::Confirming { peer, shared, accepted, .. } => {
+                if m.t() == Some("bye") {
+                    return vec![Step::Failed(Fail::Refused("cancelled".into()))];
+                }
                 if m.t() != Some("pair") || m.s("mode").unwrap_or("qr") != "confirm" {
                     return vec![Step::Failed(Fail::Protocol("unexpected message while confirming"))];
                 }
@@ -380,11 +383,13 @@ impl Client {
                 }
                 Some("pair_ok") => vec![Step::Failed(Fail::Protocol("host failed mutual authentication"))],
                 Some("pair_fail") | Some("auth_fail") => vec![Step::Failed(Fail::Refused(m.s("reason").unwrap_or("").into()))],
+                Some("bye") => vec![Step::Failed(Fail::Refused("cancelled".into()))],
                 _ => vec![Step::Failed(Fail::Protocol("unexpected message during pairing"))],
             },
             ClientState::ConfirmUser { peer, shared } => match m.t() {
-                // The host's user rejected before ours answered.
+                // The host's user rejected or closed before ours answered.
                 Some("pair_fail") => vec![Step::Failed(Fail::Refused(m.s("reason").unwrap_or("").into()))],
+                Some("bye") => vec![Step::Failed(Fail::Refused("cancelled".into()))],
                 _ => {
                     self.state = ClientState::ConfirmUser { peer, shared };
                     vec![]
@@ -398,7 +403,10 @@ impl Client {
     pub fn decide(&mut self, accept: bool) -> Vec<Step> {
         let ClientState::ConfirmUser { peer, shared } = std::mem::replace(&mut self.state, ClientState::Done) else { return vec![] };
         if !accept {
-            return vec![Step::Failed(Fail::Refused("rejected".into()))];
+            return vec![
+                Step::Send(msg("bye").str("reason", "user").build()),
+                Step::Failed(Fail::Refused("rejected".into())),
+            ];
         }
         let k = shared.confirm_key();
         let pair = msg("pair").str("mode", "confirm").str("proof", B64.encode(hs::pair_proof(&k, &shared.t))).build();

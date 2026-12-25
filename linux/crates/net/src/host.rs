@@ -29,6 +29,8 @@ use tokio_tungstenite::WebSocketStream;
 pub enum Event {
     /// A device wants to pair by numeric comparison: show `digits`, answer with [`Sessions::decide`].
     PairRequest { conn: u64, peer: PeerInfo, digits: String },
+    /// A pending pairing prompt ended (remote cancelled, timed out, failed, or finished).
+    PairEnded { conn: u64 },
     /// A session is ready (encrypted). `paired_now` = this connection just paired.
     Ready { peer: PeerInfo, paired_now: bool },
     /// A decrypted JSON message (pings are answered here and never reach the app).
@@ -162,6 +164,24 @@ async fn connection(conn: u64, tcp: TcpStream, addr: SocketAddr, cfg: HostConfig
     run(ws, ready, peer, cfg, events, sessions).await
 }
 
+/// Ensures a shown pairing prompt is always cleared (and `Event::PairEnded` sent) on any exit path
+/// of `handshake` / `dial`: remote cancel, disconnect, timeout, failure, or completion.
+struct PromptGuard<'a> {
+    conn: u64,
+    shown: bool,
+    sessions: &'a Sessions,
+    events: &'a mpsc::UnboundedSender<Event>,
+}
+
+impl Drop for PromptGuard<'_> {
+    fn drop(&mut self) {
+        if self.shown {
+            self.sessions.prompts.lock().unwrap().remove(&self.conn);
+            let _ = self.events.send(Event::PairEnded { conn: self.conn });
+        }
+    }
+}
+
 /// The handshake: `Some` once ready, `None` when it failed (the socket is closed).
 async fn handshake(conn: u64, ws: &mut Ws, cfg: &HostConfig, events: &mpsc::UnboundedSender<Event>, sessions: &Sessions) -> Result<Option<(Channel, PeerInfo)>, BoxError> {
     let pairing = cfg.pairing.lock().unwrap().clone();
@@ -169,6 +189,7 @@ async fn handshake(conn: u64, ws: &mut Ws, cfg: &HostConfig, events: &mpsc::Unbo
     let mut host = Host::new(me, pairing);
     let mut deadline = Instant::now() + Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
     let mut prompt: Option<oneshot::Receiver<bool>> = None;
+    let mut guard = PromptGuard { conn, shown: false, sessions, events };
     loop {
         let steps = tokio::select! {
             frame = timeout_at(deadline, ws.next()) => {
@@ -191,10 +212,12 @@ async fn handshake(conn: u64, ws: &mut Ws, cfg: &HostConfig, events: &mpsc::Unbo
                     let (tx, rx) = oneshot::channel();
                     sessions.prompts.lock().unwrap().insert(conn, tx);
                     prompt = Some(rx);
+                    guard.shown = true;
                     deadline = Instant::now() + Duration::from_secs(PAIR_TIMEOUT_SECS);
                     let _ = events.send(Event::PairRequest { conn, peer, digits });
                 }
                 Step::Ready(r) => {
+                    guard.shown = false;
                     sessions.prompts.lock().unwrap().remove(&conn);
                     if let Some(k) = r.new_key {
                         cfg.store.lock().unwrap().save_peer(&r.peer.id, Peer::new(&r.peer.name, &r.peer.plat, k, r.peer.hw.clone()))?;
@@ -228,59 +251,64 @@ pub async fn dial(addr: &str, port: u16, cfg: HostConfig, events: mpsc::Unbounde
     let mut deadline = Instant::now() + Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
     let mut prompt: Option<oneshot::Receiver<bool>> = None;
     let mut steps = client.start();
-    let (ch, peer) = 'hs: loop {
-        for step in std::mem::take(&mut steps) {
-            match step {
-                Step::Send(v) => ws.send(Message::Text(v.to_string())).await?,
-                Step::ShowDigits { peer, digits } => {
-                    let (tx, rx) = oneshot::channel();
-                    sessions.prompts.lock().unwrap().insert(conn, tx);
-                    prompt = Some(rx);
-                    deadline = Instant::now() + Duration::from_secs(PAIR_TIMEOUT_SECS);
-                    let _ = events.send(Event::PairRequest { conn, peer, digits });
-                }
-                Step::Ready(r) => {
-                    sessions.prompts.lock().unwrap().remove(&conn);
-                    let mut store = cfg.store.lock().unwrap();
-                    let mut p = match (r.new_key, store.peer(&r.peer.id)) {
-                        (Some(k), _) => Peer::new(&r.peer.name, &r.peer.plat, k, r.peer.hw.clone()),
-                        (None, Some(old)) => old.clone(),
-                        (None, None) => return Err("no key".into()),
-                    };
-                    p.addr = Some(format!("{addr}:{port}"));
-                    store.save_peer(&r.peer.id, p)?;
-                    drop(store);
-                    tidy(&cfg, &sessions, &r.peer);
-                    let _ = events.send(Event::Ready { peer: r.peer.clone(), paired_now: r.new_key.is_some() });
-                    break 'hs (r.channel, r.peer);
-                }
-                Step::Failed(f) => {
-                    sessions.prompts.lock().unwrap().remove(&conn);
-                    let _ = ws.close(None).await;
-                    return Err(match f {
-                        session::Fail::Refused(r) if r == "rejected" => "pairing was declined".into(),
-                        session::Fail::Refused(r) => format!("refused ({r})").into(),
-                        session::Fail::Protocol(p) => p.into(),
-                    });
+    let (ch, peer) = {
+        let mut guard = PromptGuard { conn, shown: false, sessions: &sessions, events: &events };
+        'hs: loop {
+            for step in std::mem::take(&mut steps) {
+                match step {
+                    Step::Send(v) => ws.send(Message::Text(v.to_string())).await?,
+                    Step::ShowDigits { peer, digits } => {
+                        let (tx, rx) = oneshot::channel();
+                        sessions.prompts.lock().unwrap().insert(conn, tx);
+                        prompt = Some(rx);
+                        guard.shown = true;
+                        deadline = Instant::now() + Duration::from_secs(PAIR_TIMEOUT_SECS);
+                        let _ = events.send(Event::PairRequest { conn, peer, digits });
+                    }
+                    Step::Ready(r) => {
+                        guard.shown = false;
+                        sessions.prompts.lock().unwrap().remove(&conn);
+                        let mut store = cfg.store.lock().unwrap();
+                        let mut p = match (r.new_key, store.peer(&r.peer.id)) {
+                            (Some(k), _) => Peer::new(&r.peer.name, &r.peer.plat, k, r.peer.hw.clone()),
+                            (None, Some(old)) => old.clone(),
+                            (None, None) => return Err("no key".into()),
+                        };
+                        p.addr = Some(format!("{addr}:{port}"));
+                        store.save_peer(&r.peer.id, p)?;
+                        drop(store);
+                        tidy(&cfg, &sessions, &r.peer);
+                        let _ = events.send(Event::Ready { peer: r.peer.clone(), paired_now: r.new_key.is_some() });
+                        break 'hs (r.channel, r.peer);
+                    }
+                    Step::Failed(f) => {
+                        sessions.prompts.lock().unwrap().remove(&conn);
+                        let _ = ws.close(None).await;
+                        return Err(match f {
+                            session::Fail::Refused(r) if r == "rejected" => "pairing was declined".into(),
+                            session::Fail::Refused(r) => format!("refused ({r})").into(),
+                            session::Fail::Protocol(p) => p.into(),
+                        });
+                    }
                 }
             }
+            steps = tokio::select! {
+                frame = timeout_at(deadline, ws.next()) => {
+                    let Some(Ok(frame)) = frame? else { return Err("closed during the handshake".into()) };
+                    let Message::Text(text) = frame else { continue };
+                    let Some(m) = message::parse(&text) else { continue };
+                    if m.t() == Some("hello") {
+                        let key = m.s("id").and_then(|id| cfg.store.lock().unwrap().key(id));
+                        client.set_stored_key(key);
+                    }
+                    client.on_message(&m)
+                }
+                answer = async { prompt.as_mut().unwrap().await }, if prompt.is_some() => {
+                    prompt = None;
+                    client.decide(answer.unwrap_or(false))
+                }
+            };
         }
-        steps = tokio::select! {
-            frame = timeout_at(deadline, ws.next()) => {
-                let Some(Ok(frame)) = frame? else { return Err("closed during the handshake".into()) };
-                let Message::Text(text) = frame else { continue };
-                let Some(m) = message::parse(&text) else { continue };
-                if m.t() == Some("hello") {
-                    let key = m.s("id").and_then(|id| cfg.store.lock().unwrap().key(id));
-                    client.set_stored_key(key);
-                }
-                client.on_message(&m)
-            }
-            answer = async { prompt.as_mut().unwrap().await }, if prompt.is_some() => {
-                prompt = None;
-                client.decide(answer.unwrap_or(false))
-            }
-        };
     };
     run(ws, ch, peer, cfg, events, sessions).await
 }
