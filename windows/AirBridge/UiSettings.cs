@@ -32,6 +32,10 @@ namespace AirBridge
             /// <summary>A shown screen's resolution ("auto", "1080p", "720p", "480p") and pictures a second (0 = Auto), see MirrorQuality.</summary>
             public string MirrorResolution { get; set; } = "auto";
             public int MirrorFps { get; set; }
+            /// <summary>Offer Windows Hello automatically when the cursor crosses onto a locked phone (§16).</summary>
+            public bool UnlockOnCross { get; set; } = true;
+            /// <summary>Automatically forget paired devices that haven't connected for 30 days.</summary>
+            public bool ForgetInactiveAfter30Days { get; set; }
         }
 
         /// <summary>The resolution or frame rate of shown screens changed (open mirror windows ask again).</summary>
@@ -141,6 +145,23 @@ namespace AirBridge
         {
             get { lock (Gate) return Load().SetupShown; }
             set { lock (Gate) { Load().SetupShown = value; Save(); } }
+        }
+
+        /// <summary>Offer Windows Hello automatically when crossing onto a locked phone (§16). Default true.</summary>
+        public static bool UnlockOnCross
+        {
+            get { lock (Gate) return Load().UnlockOnCross; }
+            set { lock (Gate) { Load().UnlockOnCross = value; Save(); } }
+        }
+
+        /// <summary>Raised when <see cref="ForgetInactiveAfter30Days"/> changes.</summary>
+        public static event Action? ForgetInactiveChanged;
+
+        /// <summary>Automatically forget paired devices after 30 days without a connection. Default false.</summary>
+        public static bool ForgetInactiveAfter30Days
+        {
+            get { lock (Gate) return Load().ForgetInactiveAfter30Days; }
+            set { lock (Gate) { Load().ForgetInactiveAfter30Days = value; Save(); } ForgetInactiveChanged?.Invoke(); }
         }
 
         private static Stored Load()

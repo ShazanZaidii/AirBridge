@@ -203,24 +203,7 @@ namespace AirBridge.Net
         }
     }
 
-    public sealed class PeerRecord
-    {
-        public string Id { get; set; } = "";
-        public string Name { get; set; } = "";
-        public string Plat { get; set; } = "";
-        /// <summary>K protected with DPAPI (CurrentUser), base64.</summary>
-        public string Key { get; set; } = "";
-        /// <summary>True if this peer is a host we dial (we paired with it as a client).</summary>
-        public bool Dial { get; set; }
-        public string? Addr { get; set; }
-        public int Port { get; set; }
-        public long PairedAt { get; set; }
-        /// <summary>The device's hardware fingerprint (<c>hello.hw</c>): the same physical device under an older install shares it.</summary>
-        public string? Hw { get; set; }
-        /// <summary>Set while the user disconnected this host on purpose (§4.1): "self" (our Disconnect) or "peer" (its
-        /// <c>bye user</c>). We do not dial it, also after a restart, until the user presses Connect or pairs again.</summary>
-        public string? PausedBy { get; set; }
-    }
+    // PeerRecord is defined in Net/PeerRecord.cs (pure POCO, shared with StaleTests without DPAPI).
 
     /// <summary>Paired peers in %LOCALAPPDATA%\AirBridge\peers.json; keys protected with DPAPI.</summary>
     public sealed class PeerStore
@@ -270,6 +253,7 @@ namespace AirBridge.Net
                     Dial = dial || (old?.Dial ?? false),
                     Addr = addr ?? old?.Addr, Port = port != 0 ? port : old?.Port ?? 0,
                     PairedAt = Protocol.NowMs(),
+                    LastSeenUtc = DateTime.UtcNow,
                     Hw = hw ?? old?.Hw,
                 };
                 SaveLocked();
@@ -286,6 +270,17 @@ namespace AirBridge.Net
                 SaveLocked();
             }
             Changed?.Invoke();
+        }
+
+        /// <summary>Updates <see cref="PeerRecord.LastSeenUtc"/> to now (UTC) and persists peers.json.</summary>
+        public void TouchLastSeen(string peerId)
+        {
+            lock (_gate)
+            {
+                if (!_peers.TryGetValue(peerId, out var p)) return;
+                p.LastSeenUtc = DateTime.UtcNow;
+                SaveLocked();
+            }
         }
 
         public bool Remove(string id)
@@ -314,7 +309,8 @@ namespace AirBridge.Net
 
         private static PeerRecord Clone(PeerRecord p) => new()
         {
-            Id = p.Id, Name = p.Name, Plat = p.Plat, Key = p.Key, Dial = p.Dial, Addr = p.Addr, Port = p.Port, PairedAt = p.PairedAt, Hw = p.Hw, PausedBy = p.PausedBy,
+            Id = p.Id, Name = p.Name, Plat = p.Plat, Key = p.Key, Dial = p.Dial, Addr = p.Addr, Port = p.Port,
+            PairedAt = p.PairedAt, LastSeenUtc = p.LastSeenUtc, Hw = p.Hw, PausedBy = p.PausedBy,
         };
     }
 }

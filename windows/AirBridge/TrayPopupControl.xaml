@@ -312,6 +312,13 @@
                     <CheckBox Grid.Column="1" x:Name="UpdateSwitch" Style="{StaticResource AB.Switch}" VerticalAlignment="Center"
                               AutomationProperties.Name="{w:T 'Tell me about new versions'}"/>
                 </Grid>
+                <Grid Margin="1,0,0,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,10,0"><TextBlock Style="{StaticResource AB.Text}" Text="{w:T 'Forget inactive devices after 30 days'}"/>
+                        <TextBlock Style="{StaticResource AB.Text.Caption}" TextWrapping="Wrap" Text="{w:T 'Automatically remove paired devices that haven\'t connected for 30 days'}"/></StackPanel>
+                    <CheckBox Grid.Column="1" x:Name="ForgetInactiveSwitch" Style="{StaticResource AB.Switch}" Click="ToggleForgetInactive_Click" VerticalAlignment="Center"
+                              AutomationProperties.Name="{w:T 'Forget inactive devices after 30 days'}"/>
+                </Grid>
                 <Button Style="{StaticResource AB.Button.Pill}" Margin="0,0,0,6" Click="OpenNetworkCheck_Click" HorizontalAlignment="Stretch"
                         AutomationProperties.Name="{w:T 'Can\'t find a device? Network check'}">
                     <StackPanel Orientation="Horizontal">
@@ -351,6 +358,13 @@
                         <TextBlock Style="{StaticResource AB.Text.Caption}" Text="{w:T 'Calls you answer here use this PC\'s mic and speakers (Bluetooth)'}"/></StackPanel>
                     <CheckBox Grid.Column="1" x:Name="TalkSwitch" Style="{StaticResource AB.Switch}" Click="ToggleTalkHere_Click" VerticalAlignment="Center"
                               AutomationProperties.Name="{w:T 'Talk on this PC'}"/>
+                </Grid>
+                <Grid x:Name="UnlockOnCrossRow" Margin="1,0,0,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,10,0"><TextBlock Style="{StaticResource AB.Text}" Text="{w:T 'Unlock phone on edge cross'}"/>
+                        <TextBlock Style="{StaticResource AB.Text.Caption}" TextWrapping="Wrap" Text="{w:T 'Offer Windows Hello automatically when your cursor crosses onto a locked phone'}"/></StackPanel>
+                    <CheckBox Grid.Column="1" x:Name="UnlockOnCrossSwitch" Style="{StaticResource AB.Switch}" Click="ToggleUnlockOnCross_Click" VerticalAlignment="Center"
+                              AutomationProperties.Name="{w:T 'Unlock phone on edge cross'}"/>
                 </Grid>
                 <Grid x:Name="IPhoneRow" Margin="1,0,0,14">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

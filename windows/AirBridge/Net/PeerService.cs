@@ -44,6 +44,7 @@ namespace AirBridge.Net
         private readonly ConcurrentDictionary<Session, byte> _pendingInbound = new();
         private int _pending;
         private Timer? _serverRetry;
+        private Timer? _staleSweep;
         private readonly Timer _netDebounce;
         private PcBatterySharer? _battery;
         private ScreenTimeTracker? _screenTime;
@@ -98,6 +99,8 @@ namespace AirBridge.Net
             _client = new Client(this);
             _netDebounce = new Timer(_ => OnNetworkChanged(), null, Timeout.Infinite, Timeout.Infinite);
             DeviceBatteryStore.Changed += RaiseState;
+            Phone.PhoneUnlocker.Changed += RaiseState;
+            UiSettings.ForgetInactiveChanged += OnForgetInactiveChanged;
         }
 
         // ================================================================== lifecycle
@@ -108,9 +111,16 @@ namespace AirBridge.Net
             _started = true;
             HandshakeCrypto.SelfTest();
             Links.Settings.Probe(); // wfd_host caps probe (activation only) before the first hello
+            // §16: probe Windows Hello availability before the first hello so caps include unlock_source.
+            var helloProbe = Phone.PhoneUnlocker.RefreshAvailabilityAsync();
+            try { helloProbe.Wait(TimeSpan.FromSeconds(2)); } catch { }
+            if (!helloProbe.IsCompleted)
+                _ = helloProbe.ContinueWith(t => { if (t.IsCompletedSuccessfully && t.Result) RaiseState(); }, TaskScheduler.Default);
             _screen = Win32.PrimaryScreenPixels();
             _bestAddress = NetUtil.BestAddress();
             PeerBus.Transport = this;
+            SweepExpiredPeers();
+            _staleSweep = new Timer(_ => SweepExpiredPeers(), null, TimeSpan.FromHours(24), TimeSpan.FromHours(24));
             // Screen placements left behind by devices that are no longer paired (every reinstall used to leave one).
             var paired = Store.All().Select(p => p.Id).ToHashSet();
             if (paired.Count > 0) Layout.Prune(paired);
@@ -180,6 +190,10 @@ namespace AirBridge.Net
         public void Dispose()
         {
             Stop();
+            DeviceBatteryStore.Changed -= RaiseState;
+            Phone.PhoneUnlocker.Changed -= RaiseState;
+            UiSettings.ForgetInactiveChanged -= OnForgetInactiveChanged;
+            _staleSweep?.Dispose();
             _netDebounce.Dispose();
             _screenTime?.Dispose(); // saves today's numbers
             Links.Dispose();
@@ -263,6 +277,7 @@ namespace AirBridge.Net
                 if (s.Role == SessionRole.Outbound) { r.Addr = s.RemoteAddress; r.Port = s.RemotePort; }
                 if (s.PeerHw != null) r.Hw = s.PeerHw;
             });
+            Store.TouchLastSeen(id);
             TidyOlderEntries(s);
             _battery?.SendTo(s.ToPeerInfo());
             _screenTime?.SendTo(s.ToPeerInfo());
@@ -362,6 +377,8 @@ namespace AirBridge.Net
             catch (Exception ex) { Log.Error("LinkManager.OnSessionEnded threw", ex); }
             if (changed)
             {
+                Store.TouchLastSeen(s.PeerId!);
+                Phone.PhoneUnlocker.OnPeerDisconnected(s.PeerId!);
                 Log.Info($"Session closed: {s}");
                 NotifyPeers();
             }
@@ -385,6 +402,39 @@ namespace AirBridge.Net
         {
             Store.Remove(id);
             ScreenTimeShown.Forget(id);
+        }
+
+        /// <summary>Session: an <c>unlock_state</c> or <c>unlock_result</c> message from a ready peer (§16).</summary>
+        internal void OnUnlockMessage(Session s, string t, System.Text.Json.Nodes.JsonObject o)
+        {
+            if (s.PeerId == null) return;
+            if (t == "unlock_state") Phone.PhoneUnlocker.OnUnlockState(s.PeerId, o);
+            else if (t == "unlock_result") Phone.PhoneUnlocker.OnUnlockResult(s.PeerId, o);
+        }
+
+        private void OnForgetInactiveChanged()
+        {
+            if (UiSettings.ForgetInactiveAfter30Days) _ = Task.Run(SweepExpiredPeers);
+        }
+
+        /// <summary>When enabled in Settings, forgets paired peers that have not connected for 30+ days (never connected ones).</summary>
+        private void SweepExpiredPeers()
+        {
+            if (!UiSettings.ForgetInactiveAfter30Days) return;
+            try
+            {
+                var connected = ReadySessions().Where(x => x.PeerId != null).Select(x => x.PeerId!).ToHashSet();
+                var expired = StaleDevices.FindExpired(Store.All(), DateTime.UtcNow, days: 30);
+                foreach (var id in expired)
+                {
+                    if (connected.Contains(id)) continue;
+                    _client.StopLoop(id);
+                    RemovePairing(id);
+                    Layout.Remove(id);
+                    Log.Info($"Forgot inactive peer {id} (no connection for 30+ days)");
+                }
+            }
+            catch (Exception ex) { Log.Error("Inactive device sweep failed", ex); }
         }
 
         /// <summary>Session: a <c>screen_time*</c> message from a ready peer (§15).</summary>

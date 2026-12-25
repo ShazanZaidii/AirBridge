@@ -25,5 +25,6 @@
 		<Compile Include="../AirBridge/Input/DragCarry.cs" Link="Shared/DragCarry.cs" />
 		<Compile Include="../AirBridge/Input/PhoneMirrorLogic.cs" Link="Shared/PhoneMirrorLogic.cs" />
 		<Compile Include="../AirBridge/Input/PhoneMirrorSession.cs" Link="Shared/PhoneMirrorSession.cs" />
+		<Compile Include="../AirBridge/Phone/PhoneUnlockerCore.cs" Link="Shared/PhoneUnlockerCore.cs" />
 	</ItemGroup>
 </Project>

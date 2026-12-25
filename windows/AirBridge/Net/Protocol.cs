@@ -31,7 +31,8 @@ namespace AirBridge.Net
         /// "battery_sink": shows a phone's battery in the device list (§14).
         /// "clip_media": puts a received clipboard image or file list on the clipboard (§5.1).
         /// "notif_source": this PC's own notifications for other devices (packaged build only, Phone/PcNotifSource.cs).
-        public static readonly string[] Caps = BuildCaps();
+        /// "unlock_source": can verify the local user with Windows Hello to unlock a phone (§16).
+        public static string[] Caps => BuildCaps();
 
         private static string[] BuildCaps()
         {
@@ -46,6 +47,8 @@ namespace AirBridge.Net
             if (Phone.CallAudio.Supported) c.Add(Phone.CallAudio.Cap);
             // §8.10: can grant a phone "Mirror without asking" once, when adb (platform-tools) is installed here.
             if (Phone.MirrorTrust.Available) c.Add(Phone.MirrorTrust.Cap);
+            // §16: unlock Android phone / app lock via Windows Hello.
+            if (Phone.PhoneUnlocker.IsAvailable) c.Add(Phone.PhoneUnlocker.Cap);
             return c.ToArray();
         }
 

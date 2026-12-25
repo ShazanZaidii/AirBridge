@@ -59,6 +59,7 @@ namespace AirBridge
             }
             AirBridge.AirWeb.AirWebHost.StateChanged += QueueRefresh;
             App.PairRequestsChanged += QueueRefresh;
+            Phone.PhoneUnlocker.Changed += QueueRefresh;
             Update.Updater.Changed += QueueUpdate;
             UpdateSwitch.IsChecked = UiSettings.UpdateCheck;
             LanguageNow.Text = LanguageName(Words.Chosen);
@@ -215,6 +216,7 @@ namespace AirBridge
             if (App.Peers != null) { App.Peers.StateChanged -= QueueRefresh; App.Peers.TransfersChanged -= QueueRefresh; }
             AirBridge.AirWeb.AirWebHost.StateChanged -= QueueRefresh;
             App.PairRequestsChanged -= QueueRefresh;
+            Phone.PhoneUnlocker.Changed -= QueueRefresh;
             Update.Updater.Changed -= QueueUpdate;
         }
 
@@ -283,6 +285,9 @@ namespace AirBridge
             IPhoneSwitch.IsChecked = Phone.PhoneSettings.IPhoneAlerts;
             IPhoneRow.Visibility = App.Peers?.PairedPeers().Any(p => p.Plat == "ios") == true ? Visibility.Visible : Visibility.Collapsed;
             TalkRow.Visibility = Phone.PhoneSettings.ShowCalls && Phone.CallAudio.Supported ? Visibility.Visible : Visibility.Collapsed;
+            UnlockOnCrossRow.Visibility = Phone.PhoneUnlocker.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+            UnlockOnCrossSwitch.IsChecked = UiSettings.UnlockOnCross;
+            ForgetInactiveSwitch.IsChecked = UiSettings.ForgetInactiveAfter30Days;
             StartupRow.Visibility = Startup.Supported ? Visibility.Visible : Visibility.Collapsed;
             if (Startup.Supported) StartupSwitch.IsChecked = Startup.Enabled;
             GlassRow.Visibility = UiKit.GlassSupported ? Visibility.Visible : Visibility.Collapsed;
@@ -431,6 +436,8 @@ namespace AirBridge
             void Add(string header, Action run) { var m = new MenuItem { Header = header }; m.Click += (_, _) => run(); menu.Items.Add(m); }
             void Line() { if (menu.Items.Count > 0 && menu.Items[^1] is not Separator) menu.Items.Add(new Separator()); }
             var peer = p.Connected ? PeerDirectory.Find(p.Id) : null;
+            if (p.Connected && Phone.PhoneUnlocker.CanUnlock(p.Id))
+                Add(Words.T("Unlock phone"), () => { ClosePopup(); Phone.PhoneUnlocker.UnlockNow(p.Id, p.Name); });
             if (peer != null && (PhoneMirrorHub.CanMirror(peer) || PhoneMirrorHub.CanShowScreen(peer)))
                 Add(PhoneMirrorHub.IsComputer(peer) ? Words.T("Show Screen") : Words.T("Mirror Screen"), () => { ClosePopup(); PhoneMirrorWindows.Show(peer); });
             if (peer != null) Add(Words.T("Send Files…"), PickFiles);
@@ -724,6 +731,8 @@ namespace AirBridge
         private void ToggleGlass_Click(object sender, RoutedEventArgs e) => UiSettings.Glass = GlassSwitch.IsChecked == true;
         private void ToggleCaptureKeys_Click(object sender, RoutedEventArgs e) => UiSettings.CaptureKeyboard = CaptureKeysSwitch.IsChecked == true;
         private void ToggleHomeKeys_Click(object sender, RoutedEventArgs e) => UiSettings.ShortcutsLikeThisPc = HomeKeysSwitch.IsChecked == true;
+        private void ToggleUnlockOnCross_Click(object sender, RoutedEventArgs e) => UiSettings.UnlockOnCross = UnlockOnCrossSwitch.IsChecked == true;
+        private void ToggleForgetInactive_Click(object sender, RoutedEventArgs e) => UiSettings.ForgetInactiveAfter30Days = ForgetInactiveSwitch.IsChecked == true;
 
         private void ToggleStartup_Click(object sender, RoutedEventArgs e)
         {

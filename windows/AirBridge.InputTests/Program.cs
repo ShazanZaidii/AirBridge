@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using AirBridge.Input;
+using AirBridge.Phone;
 
 // Checks for the platform-free control logic in AirBridge/Input/ControlLogic.cs (docs/protocol.md §8.1, §8.6).
 internal static class Program
@@ -34,6 +35,7 @@ internal static class Program
         PassingOn();
         Swapping();
         AlignmentPresets();
+        PhoneUnlockMachine();
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
     }
@@ -581,6 +583,105 @@ internal static class Program
         Check(MirrorQuality.Fps(0, 144) == 120 && MirrorQuality.Fps(0, 60) == 60 && MirrorQuality.Fps(0, 0) == 60 && MirrorQuality.Fps(30, 144) == 30, "quality: Auto is the display's rate, up to 120; a choice wins");
         Check(MirrorQuality.Bitrate(1920, 1080, 60) == 30_000_000 && MirrorQuality.Bitrate(1920, 1080, 120) == 60_000_000 && MirrorQuality.Bitrate(854, 480, 30) == 4_000_000, "quality: bitrate follows size and rate");
         Check(MirrorQuality.Resolution("8k") == "auto" && MirrorQuality.Rate(75) == 0, "quality: unknown stored values mean Auto");
+    }
+
+    private static void PhoneUnlockMachine()
+    {
+        static JsonObject J(string s) => JsonNode.Parse(s)!.AsObject();
+        var t0 = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+
+        // Wire parsing: unlock_state
+        var screen = PhoneLockState.Parse(J("{\"t\":\"unlock_state\",\"locked\":true,\"allowed\":true,\"enrolled\":true,\"ready\":true,\"what\":\"screen\"}"));
+        var app = PhoneLockState.Parse(J("{\"t\":\"unlock_state\",\"locked\":true,\"allowed\":true,\"enrolled\":true,\"ready\":true,\"what\":\"app\"}"));
+        var off = PhoneLockState.Parse(J("{\"t\":\"unlock_state\",\"locked\":true,\"allowed\":true,\"enrolled\":true,\"ready\":true,\"what\":\"off\"}"));
+        var dark = PhoneLockState.Parse(J("{\"t\":\"unlock_state\",\"locked\":true,\"allowed\":true,\"enrolled\":true,\"ready\":true,\"what\":\"dark\"}"));
+        var open = PhoneLockState.Parse(J("{\"t\":\"unlock_state\",\"locked\":false,\"allowed\":true,\"enrolled\":true,\"ready\":true}"));
+        var enabledAlias = PhoneLockState.Parse(J("{\"t\":\"unlock_state\",\"locked\":true,\"enabled\":true,\"ready\":true,\"what\":\"screen\"}"));
+        Check(screen.Openable && app.Openable, "unlock: lit screen and app lock are openable");
+        Check(!off.Openable && !dark.Openable && !open.Openable, "unlock: dark/off screen and unlocked phone are not openable in place");
+        Check(enabledAlias.Allowed && enabledAlias.Openable, "unlock: enabled alias accepted when allowed absent");
+
+        // In-place trigger rules
+        Check(UnlockDecision.ShouldOfferInPlace(open, app, cursorOnIt: true), "unlock: app lock arriving while cursor on phone triggers in-place");
+        Check(!UnlockDecision.ShouldOfferInPlace(open, app, cursorOnIt: false), "unlock: no in-place trigger when cursor is elsewhere");
+        Check(!UnlockDecision.ShouldOfferInPlace(open, off, cursorOnIt: true), "unlock: screen going dark never triggers in-place");
+        Check(!UnlockDecision.ShouldOfferInPlace(app, app, cursorOnIt: true), "unlock: repeated identical app lock state does not re-trigger");
+        Check(UnlockDecision.ShouldOfferInPlace(screen, app, cursorOnIt: true), "unlock: transition from screen to app lock triggers in-place");
+
+        // Outcome parsing & user text
+        Check(UnlockOutcome.ParseResult(J("{\"ok\":true}")).Kind == UnlockOutcomeKind.Opened, "unlock: ok=true -> Opened");
+        Check(UnlockOutcome.ParseResult(J("{\"ok\":false,\"reason\":\"not_allowed\"}")).Kind == UnlockOutcomeKind.NotAllowed, "unlock: not_allowed");
+        Check(UnlockOutcome.ParseResult(J("{\"ok\":false,\"reason\":\"needs_enroll_app\"}")).Kind == UnlockOutcomeKind.NeedsEnroll, "unlock: needs_enroll_app");
+        Check(UnlockOutcome.ParseResult(J("{\"ok\":false,\"reason\":\"rejected\"}")).Kind == UnlockOutcomeKind.Rejected, "unlock: rejected");
+        Check(UnlockOutcome.ParseResult(J("{\"ok\":false,\"reason\":\"service_off\"}")).Detail!.Contains("accessibility"), "unlock: service_off detail");
+        Check(UnlockOutcome.Text(new UnlockOutcome(UnlockOutcomeKind.Opened), "Pixel") == null, "unlock: opened has no error text");
+        Check(UnlockOutcome.Text(new UnlockOutcome(UnlockOutcomeKind.Cancelled), "Pixel") == null, "unlock: cancelled has no error text");
+        Check(UnlockOutcome.Text(new UnlockOutcome(UnlockOutcomeKind.Rejected), "Pixel")!.Contains("Pixel"), "unlock: rejected names phone");
+
+        // State machine: CanUnlock, ShouldOfferOnCross, backoff, cancel cooldown, request lifecycle
+        var d = new UnlockDecision();
+        Check(!d.CanUnlock("p1", helloAvailable: true), "unlock: unknown peer cannot unlock");
+        d.UpdateState("p1", screen);
+        Check(d.CanUnlock("p1", helloAvailable: true), "unlock: locked + allowed + Hello available -> CanUnlock");
+        Check(!d.CanUnlock("p1", helloAvailable: false), "unlock: Hello unavailable -> cannot unlock");
+        Check(d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t0), "unlock: cross offer allowed when ready");
+        Check(!d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: false, t0), "unlock: respects UnlockOnCross=false");
+
+        // Dark screen still offers on intentional edge cross (phone wakes + unlocks)
+        d.UpdateState("p1", off);
+        Check(d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t0), "unlock: crossing onto dark locked phone offers unlock");
+
+        // Busy guard + cancel 4 s cooldown
+        Check(d.TryBeginUnlock("p1", out var err1) && err1 == null && d.IsBusy("p1"), "unlock: TryBeginUnlock marks busy");
+        Check(!d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t0), "unlock: busy peer not re-offered");
+        Check(!d.TryBeginUnlock("p1", out var errBusy) && errBusy == null, "unlock: duplicate TryBeginUnlock rejected while busy");
+        d.CompleteBeforeSend("p1", new UnlockOutcome(UnlockOutcomeKind.Cancelled), t0);
+        Check(!d.IsBusy("p1"), "unlock: cancel clears busy");
+        Check(!d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t0.AddSeconds(3)), "unlock: cancel cooldown suppresses within 4 s");
+        Check(d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t0.AddSeconds(4)), "unlock: cancel cooldown ends at 4 s");
+
+        // Biometric failure backoff: 20 s after 1st fail, 90 s after 2nd fail, reset on Opened
+        var t1 = t0.AddSeconds(10);
+        Check(d.TryBeginUnlock("p1", out _), "unlock: begin attempt before hello fail 1");
+        d.CompleteBeforeSend("p1", new UnlockOutcome(UnlockOutcomeKind.HelloFailed, "fail"), t1);
+        Check(!d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t1.AddSeconds(19)), "unlock: 1st fail backs off for 20 s");
+        Check(d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t1.AddSeconds(20)), "unlock: 1st fail backoff clears at 20 s");
+
+        var t2 = t1.AddSeconds(25);
+        Check(d.TryBeginUnlock("p1", out _), "unlock: begin attempt before hello fail 2");
+        d.CompleteBeforeSend("p1", new UnlockOutcome(UnlockOutcomeKind.HelloFailed, "fail"), t2);
+        Check(!d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t2.AddSeconds(89)), "unlock: 2nd fail backs off for 90 s");
+        Check(d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t2.AddSeconds(90)), "unlock: 2nd fail backoff clears at 90 s");
+
+        // Request/result matching and reset on Opened
+        var t3 = t2.AddSeconds(95);
+        Check(d.TryBeginUnlock("p1", out _), "unlock: begin request");
+        var req = UnlockDecision.BuildRequest("req-1");
+        Check((string?)req["t"] == "unlock_request" && (string?)req["id"] == "req-1", "unlock: request wire format");
+        d.RegisterRequest("p1", "req-1");
+        Check(!d.TryCompleteResult("p1", "wrong-id", new UnlockOutcome(UnlockOutcomeKind.Opened), t3), "unlock: mismatched result id ignored");
+        Check(d.TryCompleteResult("p1", "req-1", new UnlockOutcome(UnlockOutcomeKind.Opened), t3), "unlock: matching result completes");
+        Check(!d.IsBusy("p1"), "unlock: completed request clears busy");
+
+        // After Opened, next fail backs off 20 s (not 90 s)
+        Check(d.TryBeginUnlock("p1", out _), "unlock: begin after reset");
+        d.CompleteBeforeSend("p1", new UnlockOutcome(UnlockOutcomeKind.HelloFailed, "fail"), t3);
+        Check(d.ShouldOfferOnCross("p1", helloAvailable: true, unlockOnCross: true, t3.AddSeconds(20)), "unlock: Opened resets bio fail count");
+
+        // Feature off on phone -> immediate NotAllowed
+        d.UpdateState("p2", new PhoneLockState(Locked: true, Allowed: false, Enrolled: false, Ready: false, What: "screen"));
+        Check(!d.CanUnlock("p2", helloAvailable: true), "unlock: allowed=false -> CanUnlock false");
+        Check(!d.TryBeginUnlock("p2", out var notAllowed) && notAllowed?.Kind == UnlockOutcomeKind.NotAllowed, "unlock: allowed=false returns immediate NotAllowed");
+
+        // Timeout & disconnect cleanup
+        d.UpdateState("p1", screen);
+        Check(d.TryBeginUnlock("p1", out _), "unlock: begin before timeout");
+        d.RegisterRequest("p1", "req-t");
+        Check(!d.TryTimeout("p1", "other"), "unlock: timeout of wrong id ignored");
+        Check(d.TryTimeout("p1", "req-t") && !d.IsBusy("p1"), "unlock: timeout clears busy");
+        Check(d.TryBeginUnlock("p1", out _), "unlock: begin before disconnect");
+        d.RegisterRequest("p1", "req-d");
+        Check(d.OnPeerDisconnected("p1") && !d.HasState("p1") && !d.IsBusy("p1"), "unlock: disconnect clears state and pending request");
     }
 }
 

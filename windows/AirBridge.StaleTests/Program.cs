@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AirBridge.Net;
 
@@ -58,6 +59,38 @@ internal static class Program
         Check("discharging at 63%", PcBatteryStatus.From(0, 63) == new BatteryLevel(63, false));
         Check("charging (flag 8) at 42%", PcBatteryStatus.From(8, 42) == new BatteryLevel(42, true));
         Check("high + charging flags combine", PcBatteryStatus.From(1 | 8, 99) == new BatteryLevel(99, true));
+
+        // inactive device expiration (30-day rule + LastSeenUtc fallback to PairedAt)
+        var now = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+        long Ms(DateTime dt) => new DateTimeOffset(dt).ToUnixTimeMilliseconds();
+        var records = new List<PeerRecord>
+        {
+            new() { Id = "fresh-seen", PairedAt = Ms(now.AddDays(-90)), LastSeenUtc = now.AddDays(-5) },
+            new() { Id = "exact-30d", PairedAt = Ms(now.AddDays(-90)), LastSeenUtc = now.AddDays(-30) },
+            new() { Id = "expired-seen", PairedAt = Ms(now.AddDays(-90)), LastSeenUtc = now.AddDays(-30).AddSeconds(-1) },
+            new() { Id = "legacy-fresh", PairedAt = Ms(now.AddDays(-10)), LastSeenUtc = null },
+            new() { Id = "legacy-expired", PairedAt = Ms(now.AddDays(-31)), LastSeenUtc = null },
+            new() { Id = "no-timestamps", PairedAt = 0, LastSeenUtc = null },
+        };
+        var expired = StaleDevices.FindExpired(records, now);
+        Check("only peers older than 30 days expire", expired.ToHashSet().SetEquals(new[] { "expired-seen", "legacy-expired" }));
+        Check("recent LastSeenUtc overrides old PairedAt", !expired.Contains("fresh-seen"));
+        Check("exactly 30 days is not yet expired", !expired.Contains("exact-30d"));
+        Check("null LastSeenUtc falls back to fresh PairedAt", !expired.Contains("legacy-fresh"));
+        Check("null LastSeenUtc falls back to old PairedAt", expired.Contains("legacy-expired"));
+        Check("zero timestamps never expire blindly", !expired.Contains("no-timestamps"));
+        Check("custom days threshold (7 days) works",
+              StaleDevices.FindExpired(records, now, days: 7).ToHashSet().SetEquals(new[] { "exact-30d", "expired-seen", "legacy-fresh", "legacy-expired" }));
+        Check("non-positive days threshold returns empty", StaleDevices.FindExpired(records, now, days: 0).Count == 0);
+
+        // backward-compatible peers.json deserialization (missing LastSeenUtc field)
+        string legacyJson = $"{{\"Id\":\"old-json\",\"Name\":\"Pixel\",\"Plat\":\"android\",\"PairedAt\":{Ms(now.AddDays(-15))}}}";
+        var parsedLegacy = JsonSerializer.Deserialize<PeerRecord>(legacyJson)!;
+        Check("legacy peers.json deserializes with null LastSeenUtc", parsedLegacy.LastSeenUtc is null);
+        Check("legacy peers.json effective timestamp falls back to PairedAt",
+              StaleDevices.EffectiveLastSeenUtc(parsedLegacy) == now.AddDays(-15));
+        Check("legacy peers.json paired 15 days ago does not expire",
+              StaleDevices.FindExpired(new[] { parsedLegacy }, now).Count == 0);
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;

@@ -34,5 +34,38 @@ namespace AirBridge.Net
             return among.Where(e => e.Id != current.Id && e.Hw == null && e.Plat == current.Plat && e.Name == current.Name
                                     && !connected.Contains(e.Id) && !dismissed.Contains(e.Id)).ToList();
         }
+
+        /// <summary>
+        /// Effective last-seen timestamp (UTC) for a paired peer: <see cref="PeerRecord.LastSeenUtc"/> if recorded,
+        /// otherwise <see cref="PeerRecord.PairedAt"/> (Unix epoch ms) for backward compatibility with older peers.json files.
+        /// Returns null when neither timestamp is present.
+        /// </summary>
+        public static DateTime? EffectiveLastSeenUtc(PeerRecord peer)
+        {
+            if (peer.LastSeenUtc is DateTime dt)
+                return dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
+            if (peer.PairedAt > 0)
+                return DateTimeOffset.FromUnixTimeMilliseconds(peer.PairedAt).UtcDateTime;
+            return null;
+        }
+
+        /// <summary>
+        /// Returns IDs of paired peers whose effective last-seen time (<c>LastSeenUtc ?? PairedAt</c>) is older than
+        /// <paramref name="days"/> days before <paramref name="nowUtc"/>.
+        /// </summary>
+        public static List<string> FindExpired(IEnumerable<PeerRecord> peers, DateTime nowUtc, int days = 30)
+        {
+            if (days <= 0) return new List<string>();
+            DateTime now = nowUtc.Kind == DateTimeKind.Utc ? nowUtc : nowUtc.ToUniversalTime();
+            DateTime cutoff = now - TimeSpan.FromDays(days);
+            var expired = new List<string>();
+            foreach (var p in peers)
+            {
+                if (string.IsNullOrEmpty(p.Id)) continue;
+                if (EffectiveLastSeenUtc(p) is DateTime seen && seen < cutoff)
+                    expired.Add(p.Id);
+            }
+            return expired;
+        }
     }
 }

@@ -10,6 +10,7 @@
 		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 	</PropertyGroup>
 	<ItemGroup>
+		<Compile Include="../AirBridge/Net/PeerRecord.cs" Link="Shared/PeerRecord.cs" />
 		<Compile Include="../AirBridge/Net/StaleDevices.cs" Link="Shared/StaleDevices.cs" />
 		<Compile Include="../AirBridge/Net/DeviceBatteryCore.cs" Link="Shared/DeviceBatteryCore.cs" />
 	</ItemGroup>

@@ -870,6 +870,13 @@ namespace AirBridge.Input
             }
             Enqueue(new Ev(K.Enter, p.PeerId, A: rel, I: _anchor.x, J: _anchor.y, F: _capsOn,
                 Edge: p.PcEdge.Opposite(), Vks: synth.Distinct().ToArray(), Mon: mon));
+            // §16: if crossing onto a locked phone set up for Windows Hello unlock, offer right away (off hook thread).
+            if (info == null || info.Platform == "android")
+            {
+                string unlockId = p.PeerId;
+                string unlockName = info?.Name ?? ControlState.NameOf(p.PeerId);
+                ThreadPool.QueueUserWorkItem(_ => Phone.PhoneUnlocker.TryOfferOnCross(unlockId, unlockName));
+            }
             if (carryFiles is { Length: > 0 })
             {
                 // §8.8: the held left button stays local (it never becomes ptr_btn); the target shows a ghost.
@@ -911,6 +918,12 @@ namespace AirBridge.Input
             for (int b = 0; b < 3; b++)
                 if (_remoteBtn[b]) { _remoteBtn[b] = false; _suppressBtnUp[b] = true; }
             Enqueue(new Ev(K.Hop, peer, A: rel, I: sendLeave ? 1 : 0, J: again ? 1 : 0, F: _capsOn, Edge: outEdge.Opposite(), S: was.PeerId));
+            if (info == null || info.Platform == "android")
+            {
+                string unlockId = peer;
+                string unlockName = info?.Name ?? ControlState.NameOf(peer);
+                ThreadPool.QueueUserWorkItem(_ => Phone.PhoneUnlocker.TryOfferOnCross(unlockId, unlockName));
+            }
         }
 
         private MonitorInfo? MonitorOf(IRect bounds)

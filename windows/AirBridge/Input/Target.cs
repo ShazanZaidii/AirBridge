@@ -595,6 +595,9 @@ namespace AirBridge.Input
                 leave["to"] = exit.To;
                 if (_placements.TryGetValue(exit.To!, out var pl) && pl.Edge == e.ToWire()) rel = Math.Clamp((rel - pl.Offset) / pl.Size, 0, 1);
                 leave["rel"] = Math.Round(rel, 4);
+                string passTo = exit.To!;
+                string passName = ControlState.NameOf(passTo);
+                ThreadPool.QueueUserWorkItem(_ => Phone.PhoneUnlocker.TryOfferOnCross(passTo, passName));
             }
             else
             {

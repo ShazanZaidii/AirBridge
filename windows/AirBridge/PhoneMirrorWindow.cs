@@ -59,6 +59,8 @@ namespace AirBridge
         private readonly StackPanel _center = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         private readonly Border _hintPill = new();
         private readonly Button _retry = new() { Content = Words.T("Try Again") };
+        private readonly Button _unlockButton = new() { Visibility = Visibility.Collapsed };
+        private readonly TextBlock _unlockLabel = new();
         private readonly Border _bar = new();
         private readonly Ellipse _pointer = new() { Width = 22, Height = 22, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         private readonly Canvas _pointerLayer = new() { IsHitTestVisible = false };
@@ -69,8 +71,10 @@ namespace AirBridge
         private long _lastAbs;
         private readonly HashSet<int> _heldHids = new();
         private DispatcherTimer? _hintTimer;
+        private DispatcherTimer? _unlockOfferTimer;
         private readonly Grid _root = new();
         private Button? _maxButton;
+        private Button? _unlockBarButton;
         /// <summary>The frame before maximising, to go back to; null = not maximised.</summary>
         private Rect? _restore;
         /// <summary>Picture edge to edge: no room for the bar, which floats over the top while the pointer is near it.</summary>
@@ -103,10 +107,34 @@ namespace AirBridge
             SizeChanged += (_, _) => KeepAspect();
             _picture.SizeChanged += (_, _) => { _sizeSettled.Stop(); _sizeSettled.Start(); };
             _sizeSettled.Tick += (_, _) => { _sizeSettled.Stop(); AskForSize(); };
-            Loaded += (_, _) => { AskForSize(); _session.Start(); Focus(); };
+            Loaded += (_, _) =>
+            {
+                AskForSize();
+                _session.Start();
+                Focus();
+                if (!PhoneMirrorHub.IsComputer(peer) && Phone.PhoneUnlocker.StateOf(peer.Id)?.Locked == true)
+                    OfferMirrorUnlock(appLockOnly: false);
+            };
+            Activated += (_, _) =>
+            {
+                if (!PhoneMirrorHub.IsComputer(peer) && Phone.PhoneUnlocker.StateOf(peer.Id)?.Locked == true)
+                    OfferMirrorUnlock(appLockOnly: false);
+            };
             Deactivated += (_, _) => ReleaseAll();
-            Closed += (_, _) => { CompositionTarget.Rendering -= OnRenderTick; UiSettings.MirrorQualityChanged -= OnQualityChanged; ReleaseAll(); _session.Stop(); PhoneMirrorHub.Unregister(_session); };
+            Closed += (_, _) =>
+            {
+                _unlockOfferTimer?.Stop();
+                Phone.PhoneUnlocker.Changed -= OnUnlockChanged;
+                Phone.PhoneUnlocker.LockStateChanged -= OnUnlockStateChanged;
+                CompositionTarget.Rendering -= OnRenderTick;
+                UiSettings.MirrorQualityChanged -= OnQualityChanged;
+                ReleaseAll();
+                _session.Stop();
+                PhoneMirrorHub.Unregister(_session);
+            };
             UiSettings.MirrorQualityChanged += OnQualityChanged;
+            Phone.PhoneUnlocker.Changed += OnUnlockChanged;
+            Phone.PhoneUnlocker.LockStateChanged += OnUnlockStateChanged;
             _session.StateChanged += s => Dispatcher.BeginInvoke(() => Apply(s));
             // Paced: each picture waits for its moment on the display's refresh instead of showing the instant a Wi-Fi
             // burst delivers it (decoder thread → queue → WPF's render tick).
@@ -179,6 +207,9 @@ namespace AirBridge
                 right.Children.Add(BarButton("\uE765", Words.T("Keyboard"), ShowKeyboardMenu));
             else if (_peer.Platform != "ios") // a computer has its own; these are an Android phone's
             {
+                _unlockBarButton = BarButton("\uE785", Words.T("Unlock phone"), () => TriggerUnlock(_state.Phase == PhoneMirrorPhase.Stopped));
+                _unlockBarButton.Visibility = Visibility.Collapsed;
+                right.Children.Add(_unlockBarButton);
                 right.Children.Add(BarButton("", Words.T("Back"), () => SendAction("back")));
                 right.Children.Add(BarButton("", Words.T("Home"), () => SendAction("home")));
                 right.Children.Add(BarButton("", Words.T("Recent apps"), () => SendAction("recents")));
@@ -197,12 +228,39 @@ namespace AirBridge
             _picture.Children.Add(_image);
             _title.Foreground = Brushes.White; _title.FontSize = 14; _title.FontWeight = FontWeights.SemiBold; _title.TextAlignment = TextAlignment.Center; _title.TextWrapping = TextWrapping.Wrap;
             _sub.Foreground = new SolidColorBrush(Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF)); _sub.FontSize = 12; _sub.TextAlignment = TextAlignment.Center; _sub.TextWrapping = TextWrapping.Wrap; _sub.Margin = new Thickness(0, 4, 0, 0);
+            _unlockLabel.Text = Words.T("Unlock with Windows Hello");
+            _unlockLabel.Foreground = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16));
+            _unlockLabel.FontSize = 12.5;
+            _unlockLabel.FontWeight = FontWeights.SemiBold;
+            _unlockLabel.VerticalAlignment = VerticalAlignment.Center;
+            var unlockContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            unlockContent.Children.Add(new TextBlock
+            {
+                Text = "\uE785",
+                FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16)),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 7, 0),
+            });
+            unlockContent.Children.Add(_unlockLabel);
+            _unlockButton.Content = unlockContent;
+            _unlockButton.Background = new SolidColorBrush(Color.FromArgb(0xEB, 0xF4, 0xF4, 0xF6));
+            _unlockButton.BorderThickness = new Thickness(0);
+            _unlockButton.Padding = new Thickness(16, 7, 16, 7);
+            _unlockButton.Margin = new Thickness(0, 14, 0, 0);
+            _unlockButton.HorizontalAlignment = HorizontalAlignment.Center;
+            _unlockButton.Cursor = Cursors.Hand;
+            _unlockButton.Focusable = false;
+            _unlockButton.Template = BuildMonochromePillTemplate();
+            _unlockButton.Click += (_, _) => TriggerUnlock(_state.Phase == PhoneMirrorPhase.Stopped);
+            AutomationProperties_SetName(_unlockButton, Words.T("Unlock with Windows Hello"));
             _retry.Margin = new Thickness(0, 14, 0, 0);
             _retry.Padding = new Thickness(16, 6, 16, 6);
             _retry.HorizontalAlignment = HorizontalAlignment.Center;
             _retry.Click += (_, _) => Restart();
             _center.Margin = new Thickness(24);
-            _center.Children.Add(_title); _center.Children.Add(_sub); _center.Children.Add(_retry);
+            _center.Children.Add(_title); _center.Children.Add(_sub); _center.Children.Add(_unlockButton); _center.Children.Add(_retry);
             _picture.Children.Add(_center);
             _hint.Foreground = Brushes.White; _hint.FontSize = 11.5; _hint.TextWrapping = TextWrapping.Wrap; _hint.TextAlignment = TextAlignment.Center;
             _hintPill.Child = _hint;
@@ -275,6 +333,31 @@ namespace AirBridge
 
         private static void AutomationProperties_SetName(DependencyObject d, string name) => System.Windows.Automation.AutomationProperties.SetName(d, name);
 
+        private static ControlTemplate BuildMonochromePillTemplate()
+        {
+            var template = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "Bd";
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(15));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(content);
+            template.VisualTree = border;
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF)), "Bd"));
+            var pressed = new Trigger { Property = System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty, Value = true };
+            pressed.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xD8, 0xD8, 0xDC)), "Bd"));
+            var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55, "Bd"));
+            template.Triggers.Add(hover);
+            template.Triggers.Add(pressed);
+            template.Triggers.Add(disabled);
+            return template;
+        }
+
         private void Restart()
         {
             _bitmap = null;
@@ -323,9 +406,76 @@ namespace AirBridge
             _center.Visibility = overlay ? Visibility.Visible : Visibility.Collapsed;
             _picture.Background = overlay && !s.Locked ? new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)) : Brushes.Black;
             _image.Opacity = s.Locked ? 0.45 : 1;
+            UpdateUnlockUi();
             UpdateHint();
             if (!CanControl) ReleaseAll();
         }
+
+        private void OnUnlockChanged() => Dispatcher.BeginInvoke(new Action(UpdateUnlockUi));
+
+        private void OnUnlockStateChanged(string peerId, Phone.PhoneLockState? oldState, Phone.PhoneLockState newState)
+        {
+            if (peerId != _peer.Id || PhoneMirrorHub.IsComputer(_peer)) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateUnlockUi();
+                if (newState.Openable && (oldState?.Openable != true || oldState.What != newState.What))
+                    OfferMirrorUnlock(appLockOnly: true);
+            }));
+        }
+
+        private void UpdateUnlockUi()
+        {
+            if (PhoneMirrorHub.IsComputer(_peer) || _peer.Platform == "ios") return;
+            bool canUnlock = Phone.PhoneUnlocker.CanUnlock(_peer.Id);
+            bool busy = Phone.PhoneUnlocker.IsBusy(_peer.Id);
+            if (_unlockBarButton != null)
+            {
+                _unlockBarButton.Visibility = canUnlock ? Visibility.Visible : Visibility.Collapsed;
+                _unlockBarButton.IsEnabled = !busy;
+            }
+            bool stoppedLocked = _state.Phase == PhoneMirrorPhase.Stopped && _state.StopText == Words.T("Phone is locked");
+            bool showOverlay = (_state.Phase == PhoneMirrorPhase.Streaming && _state.Locked && canUnlock)
+                || (stoppedLocked && (canUnlock || (Phone.PhoneUnlocker.IsAvailable && Phone.PhoneUnlocker.HasState(_peer.Id))));
+            _unlockButton.Visibility = showOverlay ? Visibility.Visible : Visibility.Collapsed;
+            _unlockButton.IsEnabled = !busy;
+            _unlockLabel.Text = busy ? Words.T("Unlocking…") : Words.T("Unlock with Windows Hello");
+        }
+
+        private void OfferMirrorUnlock(bool appLockOnly)
+        {
+            if (PhoneMirrorHub.IsComputer(_peer) || _peer.Platform == "ios") return;
+            _unlockOfferTimer?.Stop();
+            _unlockOfferTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(appLockOnly ? 600 : 200) };
+            _unlockOfferTimer.Tick += (_, _) =>
+            {
+                _unlockOfferTimer?.Stop();
+                if (!IsLoaded || !IsActive) return;
+                var st = Phone.PhoneUnlocker.StateOf(_peer.Id);
+                if (st is not { Locked: true }) return;
+                if (appLockOnly && (!st.Openable || _state.Phase != PhoneMirrorPhase.Streaming || !_state.HasPicture || _state.Locked)) return;
+                bool thenRetry = _state.Phase == PhoneMirrorPhase.Stopped;
+                Phone.PhoneUnlocker.TryOfferOnCross(_peer.Id, _peer.Name, o => OnUnlockAttemptDone(o, thenRetry));
+            };
+            _unlockOfferTimer.Start();
+        }
+
+        private void TriggerUnlock(bool thenRetry) =>
+            Phone.PhoneUnlocker.UnlockNow(_peer.Id, _peer.Name, o => OnUnlockAttemptDone(o, thenRetry));
+
+        private void OnUnlockAttemptDone(Phone.UnlockOutcome outcome, bool thenRetry) =>
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateUnlockUi();
+                if (outcome.Kind == Phone.UnlockOutcomeKind.Opened)
+                {
+                    if (thenRetry && _state.Phase == PhoneMirrorPhase.Stopped) Restart();
+                }
+                else if (Phone.UnlockOutcome.Text(outcome, _peer.Name) is string msg)
+                {
+                    Flash(msg);
+                }
+            }));
 
         private void UpdateHint(string? transient = null)
         {
