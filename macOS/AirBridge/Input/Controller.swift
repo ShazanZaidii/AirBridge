@@ -453,6 +453,11 @@ nonisolated final class Controller: @unchecked Sendable {
         return true
     }
 
+    private static func anyButtonDown() -> Bool {
+        // Every source together: a trackpad's three-finger drag and tap-to-drag are made by its software, not the hardware.
+        [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
+    }
+
     private static func buttonNumber(_ type: CGEventType, _ e: CGEvent) -> Int {
         switch type {
         case .leftMouseDown, .leftMouseUp, .leftMouseDragged: return 0
@@ -594,6 +599,13 @@ nonisolated final class Controller: @unchecked Sendable {
         guard !peers.isEmpty, let c = candidate(at: p, dx: dx, dy: dy, cfg) else {
             resetCharge()
             return nil
+        }
+        // A release seen elsewhere (while the cursor was on another device, or missed by the tap) left the drag or button
+        // marked down, and every push was held back, glow and all, until the next local click. Ask the system instead.
+        if (dragging || !localButtons.isEmpty) && !Self.anyButtonDown() {
+            if dragging { lastDragEnd = now }
+            dragging = false
+            localButtons.removeAll()
         }
         let held = dragging || !localButtons.isEmpty || now - lastDragEnd < CaptureSettings.dragCooldown
         guard !held else {

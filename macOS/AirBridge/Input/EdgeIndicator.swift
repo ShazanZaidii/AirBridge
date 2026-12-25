@@ -11,6 +11,7 @@ final class EdgeIndicator {
 
     private var panel: NSPanel?
     private var flashSerial = 0
+    private var screensWatch: NSObjectProtocol?
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
@@ -21,7 +22,23 @@ final class EdgeIndicator {
         p.setFrame(Self.cocoaRect(rect), display: false)
         applyColor(p)
         setAlpha(p, CGFloat(0.12 + 0.68 * max(0, min(1, level))))
+        show(p)
+    }
+
+    /// Puts the bar up. If macOS says it isn't shown right after, the panel is made again: the glow once stayed away
+    /// until the Displays window was opened, and couldn't be made to happen again; this mends it and leaves a trace.
+    private func show(_ p: NSPanel) {
         p.orderFrontRegardless()
+        if p.isVisible { return }
+        InputLog.shared.log("edge glow: macOS didn't show the bar, made it again")
+        let frame = p.frame, alpha = p.alphaValue
+        p.orderOut(nil)
+        panel = nil
+        let q = ensurePanel()
+        q.setFrame(frame, display: false)
+        applyColor(q)
+        q.alphaValue = alpha
+        q.orderFrontRegardless()
     }
 
     /// Sets the alpha now and cancels any fade still running: a fade-out that was started a moment ago would otherwise
@@ -47,7 +64,7 @@ final class EdgeIndicator {
         p.setFrame(Self.cocoaRect(rect), display: false)
         applyColor(p)
         setAlpha(p, 1)
-        p.orderFrontRegardless()
+        show(p)
         if reduceMotion {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 guard let self, self.flashSerial == serial else { return }
@@ -88,6 +105,16 @@ final class EdgeIndicator {
 
     private func ensurePanel() -> NSPanel {
         if let panel { return panel }
+        // A panel made for the screens as they were (before sleep, a display plugged in or out) is made again.
+        if screensWatch == nil {
+            screensWatch = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let old = self.panel else { return }
+                    old.orderOut(nil)
+                    self.panel = nil
+                }
+            }
+        }
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 4, height: 4),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         p.isFloatingPanel = true
