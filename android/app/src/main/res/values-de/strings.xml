@@ -542,11 +542,13 @@
     <string name="nudge_title">AirBridge fertig einrichten</string>
     <string name="nudge_body">%1$d von %2$d Schritten erledigt. Der Rest sorgt dafür, dass Mitteilungen, Zahlungen und Fernsteuerung funktionieren.</string>
     <string name="not_now">Nicht jetzt</string>
-    <string name="coach_next">%1$d von %2$d erledigt. Als Nächstes: %3$s Tippe auf die Karte.</string>
     <string name="coach_tap">Tippe darauf, um diesen Schritt zu erledigen.</string>
     <string name="coach_do_quick">ein paar schnelle Berechtigungen erlauben (Anrufe, Kontakte, Mitteilungen, Geräte in der Nähe).</string>
     <string name="coach_do_page">„%1$s“ in den Android-Einstellungen einschalten.</string>
     <string name="coach_do_auto">der einmalige Schritt am Computer, damit die Fernsteuerung nach einer Zahlung von selbst zurückkommt.</string>
     <string name="coach_do_idle">entscheiden, ob die Fernsteuerung ruht, solange kein Computer verbunden ist.</string>
-    <string name="coach_to_settings">%1$d von %2$d erledigt. Als Nächstes: %3$s Öffne dafür die Einstellungen.</string>
+    <string name="coach_count">%1$d von %2$d erledigt.</string>
+    <string name="coach_next_label">Als Nächstes:</string>
+    <string name="coach_tail_card">Tippe auf die Karte.</string>
+    <string name="coach_tail_settings">Öffne dafür die Einstellungen.</string>
 </resources>

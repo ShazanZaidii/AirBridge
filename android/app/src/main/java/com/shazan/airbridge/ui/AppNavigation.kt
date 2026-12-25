@@ -303,7 +303,8 @@ internal fun AirBridgeRoot() {
         if (screen == Screen.DEVICES && !toSettingsGone && ready < total && action != null) com.shazan.airbridge.ui.common.Coachmark(
             target = settingsTarget,
             title = androidx.compose.ui.res.stringResource(R.string.nudge_title),
-            body = androidx.compose.ui.res.stringResource(R.string.coach_to_settings, ready, total, action),
+            body = com.shazan.airbridge.ui.common.coachNext(androidx.compose.ui.res.stringResource(R.string.coach_count, ready, total),
+                androidx.compose.ui.res.stringResource(R.string.coach_next_label), action, androidx.compose.ui.res.stringResource(R.string.coach_tail_settings)),
             dismiss = androidx.compose.ui.res.stringResource(R.string.not_now),
             onTap = { toSettingsGone = true; screen = Screen.SETTINGS },
             onDismiss = { toSettingsGone = true },

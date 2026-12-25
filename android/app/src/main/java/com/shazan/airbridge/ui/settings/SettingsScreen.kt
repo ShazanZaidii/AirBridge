@@ -327,7 +327,8 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
     if (!coachGone && setupReady < setupTotal && nextStep != null) com.shazan.airbridge.ui.common.Coachmark(
         target = setupTarget,
         title = stringResource(R.string.nudge_title),
-        body = stringResource(R.string.coach_next, setupReady, setupTotal, PermissionPlan.nextAction(ctx) ?: stringResource(nextStep)),
+        body = com.shazan.airbridge.ui.common.coachNext(stringResource(R.string.coach_count, setupReady, setupTotal), stringResource(R.string.coach_next_label),
+            PermissionPlan.nextAction(ctx) ?: stringResource(nextStep), stringResource(R.string.coach_tail_card)),
         dismiss = stringResource(R.string.not_now),
         onTap = { coachGone = true; onOpenSetup() },
         onDismiss = { coachGone = true },

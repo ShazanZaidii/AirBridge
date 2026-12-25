@@ -116,11 +116,13 @@
     <string name="nudge_title">أكمل إعداد AirBridge</string>
     <string name="nudge_body">اكتملت %1$d من %2$d خطوات. البقية تضمن عمل الإشعارات والمدفوعات والتحكم عن بُعد.</string>
     <string name="not_now">ليس الآن</string>
-    <string name="coach_next">اكتملت %1$d من %2$d. التالي: %3$s اضغط على البطاقة لإتمامه.</string>
     <string name="coach_tap">اضغط عليه لإتمام هذه الخطوة.</string>
     <string name="coach_do_quick">اسمح ببعض الأذونات السريعة (المكالمات، جهات الاتصال، الإشعارات، الأجهزة القريبة).</string>
     <string name="coach_do_page">فعّل «%1$s» في إعدادات Android.</string>
     <string name="coach_do_auto">الخطوة لمرة واحدة على كمبيوتر، ليعود التحكم عن بُعد بنفسه بعد الدفع.</string>
     <string name="coach_do_idle">اختر ما إذا كان التحكم عن بُعد يستريح عندما لا يكون أي كمبيوتر متصلًا.</string>
-    <string name="coach_to_settings">اكتملت %1$d من %2$d. التالي: %3$s افتح الإعدادات لإتمامه.</string>
+    <string name="coach_count">اكتملت %1$d من %2$d.</string>
+    <string name="coach_next_label">التالي:</string>
+    <string name="coach_tail_card">اضغط على البطاقة لإتمامه.</string>
+    <string name="coach_tail_settings">افتح الإعدادات لإتمامه.</string>
 </resources>

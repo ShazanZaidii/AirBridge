@@ -38,8 +38,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+/** "8 of 9 done.", then on its own line **Next:** and what to do, then the [tail] ("Tap the card to do it."). */
+@Composable
+fun coachNext(count: String, label: String, action: String, tail: String) = androidx.compose.ui.text.buildAnnotatedString {
+    append(count); append("\n")
+    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) { append(label) }
+    append(" "); append(action.trimEnd()); append(" "); append(tail)
+}
 
 /** Where a coach mark points: put [Modifier.coachTarget] on the thing to tap, then show [Coachmark] with this. */
 class CoachTarget {
@@ -59,7 +68,7 @@ fun Modifier.coachTarget(t: CoachTarget): Modifier =
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun Coachmark(target: CoachTarget, title: String, body: String, dismiss: String, onTap: () -> Unit, onDismiss: () -> Unit) {
+fun Coachmark(target: CoachTarget, title: String, body: androidx.compose.ui.text.AnnotatedString, dismiss: String, onTap: () -> Unit, onDismiss: () -> Unit) {
     // The thing to tap may be below the fold (the last step of the setup list): scroll it into view first.
     androidx.compose.runtime.LaunchedEffect(target) { try { target.scrollTo.bringIntoView() } catch (_: Throwable) {} }
     val minSide = with(LocalDensity.current) { 24.dp.toPx() }

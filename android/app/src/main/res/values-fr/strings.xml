@@ -552,11 +552,13 @@
     <string name="nudge_title">Terminez la configuration d’AirBridge</string>
     <string name="nudge_body">%1$d étapes sur %2$d faites. Le reste garantit que les notifications, les paiements et le contrôle à distance fonctionnent.</string>
     <string name="not_now">Pas maintenant</string>
-    <string name="coach_next">%1$d sur %2$d faits. Ensuite : %3$s Touchez la carte pour le faire.</string>
     <string name="coach_tap">Touchez-la pour faire cette étape.</string>
     <string name="coach_do_quick">autoriser quelques permissions rapides (appels, contacts, notifications, appareils à proximité).</string>
     <string name="coach_do_page">activer « %1$s » dans les réglages d’Android.</string>
     <string name="coach_do_auto">l’étape unique sur un ordinateur, pour que le contrôle à distance revienne seul après un paiement.</string>
     <string name="coach_do_idle">choisir si le contrôle à distance se met en veille quand aucun ordinateur n’est connecté.</string>
-    <string name="coach_to_settings">%1$d sur %2$d faits. Ensuite : %3$s Ouvrez les Réglages pour le faire.</string>
+    <string name="coach_count">%1$d sur %2$d faits.</string>
+    <string name="coach_next_label">Ensuite :</string>
+    <string name="coach_tail_card">Touchez la carte pour le faire.</string>
+    <string name="coach_tail_settings">Ouvrez les Réglages pour le faire.</string>
 </resources>

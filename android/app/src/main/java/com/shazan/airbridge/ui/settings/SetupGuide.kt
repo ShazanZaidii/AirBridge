@@ -378,7 +378,7 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
             "idle" -> stringResource(R.string.idle_short); else -> stringResource((k as PermissionPlan.Page).why)
         }
         com.shazan.airbridge.ui.common.Coachmark(
-            target = rowTarget, title = stringResource(next.second), body = why + "\n\n" + stringResource(R.string.coach_tap),
+            target = rowTarget, title = stringResource(next.second), body = androidx.compose.ui.text.AnnotatedString(why + "\n\n" + stringResource(R.string.coach_tap)),
             dismiss = stringResource(R.string.not_now),
             onTap = { coachGone = true; steps = listOf(stepOf(next.first)); index = 0 },
             onDismiss = { coachGone = true },

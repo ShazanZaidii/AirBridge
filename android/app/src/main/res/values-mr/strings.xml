@@ -542,11 +542,13 @@
     <string name="nudge_title">AirBridge चा सेटअप पूर्ण करा</string>
     <string name="nudge_body">%2$d पैकी %1$d पायऱ्या झाल्या. उरलेल्यांमुळे नोटिफिकेशन, पेमेंट आणि रिमोट कंट्रोल सर्व काम करतात.</string>
     <string name="not_now">आता नाही</string>
-    <string name="coach_next">%2$d पैकी %1$d झाले. पुढे: %3$s करण्यासाठी कार्डवर टॅप करा.</string>
     <string name="coach_tap">ही पायरी करण्यासाठी त्यावर टॅप करा.</string>
     <string name="coach_do_quick">काही झटपट परवानग्या द्या (कॉल, संपर्क, नोटिफिकेशन, जवळची डिव्हाइस).</string>
     <string name="coach_do_page">Android च्या सेटिंग्जमध्ये “%1$s” सुरू करा.</string>
     <string name="coach_do_auto">कॉम्प्युटरवरची एकदाची पायरी, म्हणजे पेमेंटनंतर रिमोट कंट्रोल आपोआप परत येईल.</string>
     <string name="coach_do_idle">कॉम्प्युटर जोडलेला नसताना रिमोट कंट्रोलने विश्रांती घ्यावी का ते निवडा.</string>
-    <string name="coach_to_settings">%2$d पैकी %1$d झाले. पुढे: %3$s करण्यासाठी सेटिंग्ज उघडा.</string>
+    <string name="coach_count">%2$d पैकी %1$d झाले.</string>
+    <string name="coach_next_label">पुढे:</string>
+    <string name="coach_tail_card">करण्यासाठी कार्डवर टॅप करा.</string>
+    <string name="coach_tail_settings">करण्यासाठी सेटिंग्ज उघडा.</string>
 </resources>

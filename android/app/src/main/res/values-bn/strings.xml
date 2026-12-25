@@ -542,11 +542,13 @@
     <string name="nudge_title">AirBridge-এর সেটআপ শেষ করুন</string>
     <string name="nudge_body">%2$d-এর মধ্যে %1$dটি ধাপ হয়েছে। বাকিগুলো নোটিফিকেশন, পেমেন্ট ও রিমোট কন্ট্রোল ঠিকমতো চালায়।</string>
     <string name="not_now">এখন না</string>
-    <string name="coach_next">%2$d-এর মধ্যে %1$dটি হয়েছে। এরপর: %3$s করতে কার্ডে ট্যাপ করুন।</string>
     <string name="coach_tap">এই ধাপটি করতে এতে ট্যাপ করুন।</string>
     <string name="coach_do_quick">কয়েকটি দ্রুত অনুমতি দিন (কল, পরিচিতি, নোটিফিকেশন, কাছের ডিভাইস)।</string>
     <string name="coach_do_page">Android-এর সেটিংসে “%1$s” চালু করুন।</string>
     <string name="coach_do_auto">কম্পিউটারে একবারের ধাপ, যাতে পেমেন্টের পর রিমোট কন্ট্রোল নিজেই ফিরে আসে।</string>
     <string name="coach_do_idle">বেছে নিন কোনো কম্পিউটার যুক্ত না থাকলে রিমোট কন্ট্রোল বিশ্রাম নেবে কি না।</string>
-    <string name="coach_to_settings">%2$d-এর মধ্যে %1$dটি হয়েছে। এরপর: %3$s করতে সেটিংস খুলুন।</string>
+    <string name="coach_count">%2$d-এর মধ্যে %1$dটি হয়েছে।</string>
+    <string name="coach_next_label">এরপর:</string>
+    <string name="coach_tail_card">করতে কার্ডে ট্যাপ করুন।</string>
+    <string name="coach_tail_settings">করতে সেটিংস খুলুন।</string>
 </resources>

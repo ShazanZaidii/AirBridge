@@ -121,11 +121,13 @@
     <string name="nudge_title">Finish setting up AirBridge</string>
     <string name="nudge_body">%1$d of %2$d steps done. The rest makes sure notifications, payments and remote control all work.</string>
     <string name="not_now">Not now</string>
-    <string name="coach_next">%1$d of %2$d done. Next: %3$s Tap the card to do it.</string>
     <string name="coach_tap">Tap it to do this step.</string>
     <string name="coach_do_quick">allow a few quick permissions (calls, contacts, notifications, nearby devices).</string>
     <string name="coach_do_page">switch on “%1$s” in Android’s settings.</string>
     <string name="coach_do_auto">the one-time step on a computer, so remote control comes back by itself after a payment.</string>
     <string name="coach_do_idle">choose whether remote control rests while no computer is connected.</string>
-    <string name="coach_to_settings">%1$d of %2$d done. Next: %3$s Open Settings to do it.</string>
+    <string name="coach_count">%1$d of %2$d done.</string>
+    <string name="coach_next_label">Next:</string>
+    <string name="coach_tail_card">Tap the card to do it.</string>
+    <string name="coach_tail_settings">Open Settings to do it.</string>
 </resources>
