@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,19 +42,32 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /** Where a coach mark points: put [Modifier.coachTarget] on the thing to tap, then show [Coachmark] with this. */
-class CoachTarget { var bounds by mutableStateOf<Rect?>(null) }
+class CoachTarget {
+    var bounds by mutableStateOf<Rect?>(null)
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    internal val scrollTo = androidx.compose.foundation.relocation.BringIntoViewRequester()
+}
 
-fun Modifier.coachTarget(t: CoachTarget): Modifier = onGloballyPositioned { t.bounds = it.boundsInWindow() }
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.coachTarget(t: CoachTarget): Modifier =
+    this.then(Modifier.bringIntoViewRequester(t.scrollTo)).onGloballyPositioned { t.bounds = it.boundsInWindow() }
 
 /**
  * The guided arrow a game shows: the screen dims except [target], a card says what to tap and why, and an arrow points
  * from the card to it. Tapping the lit spot does [onTap]; [onDismiss] ("Not now") lets the user carry on without it.
  * Draw it last, over the whole screen.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Coachmark(target: CoachTarget, title: String, body: String, dismiss: String, onTap: () -> Unit, onDismiss: () -> Unit) {
-    val hole = target.bounds ?: return
+    // The thing to tap may be below the fold (the last step of the setup list): scroll it into view first.
+    androidx.compose.runtime.LaunchedEffect(target) { try { target.scrollTo.bringIntoView() } catch (_: Throwable) {} }
+    val minSide = with(LocalDensity.current) { 24.dp.toPx() }
+    // Not laid out yet, or still off screen (Android then reports it a sliver): nothing to point at yet.
+    val hole = target.bounds?.takeIf { it.width >= minSide && it.height >= minSide } ?: return
     var origin by remember { mutableStateOf(Offset.Zero) }
+    var boxH by remember { mutableStateOf(0) }
+    var cardH by remember { mutableStateOf(0) }
     var cardRect by remember { mutableStateOf<Rect?>(null) }
     val density = LocalDensity.current
     val pad = with(density) { 6.dp.toPx() }
@@ -61,7 +75,7 @@ fun Coachmark(target: CoachTarget, title: String, body: String, dismiss: String,
     val fg = MaterialTheme.colorScheme.onSurface
     Box(
         Modifier.fillMaxSize()
-            .onGloballyPositioned { origin = it.positionInWindow() }
+            .onGloballyPositioned { origin = it.positionInWindow(); boxH = it.size.height }
             // Taps on the dim part do nothing; the lit spot does what it says.
             .pointerInput(lit) {
                 awaitPointerEventScope {
@@ -83,7 +97,8 @@ fun Coachmark(target: CoachTarget, title: String, body: String, dismiss: String,
             val c = cardRect ?: return@Canvas
             val below = c.top > lit.bottom
             val from = Offset(c.center.x, if (below) c.top - 6.dp.toPx() else c.bottom + 6.dp.toPx())
-            val to = Offset(lit.center.x.coerceIn(lit.left + 24.dp.toPx(), lit.right - 24.dp.toPx()), if (below) lit.bottom + 8.dp.toPx() else lit.top - 8.dp.toPx())
+            val inset = minOf(24.dp.toPx(), lit.width / 2)
+            val to = Offset(lit.center.x.coerceIn(lit.left + inset, maxOf(lit.left + inset, lit.right - inset)), if (below) lit.bottom + 8.dp.toPx() else lit.top - 8.dp.toPx())
             val mid = Offset((from.x + to.x) / 2 + 30.dp.toPx(), (from.y + to.y) / 2)
             val path = Path().apply { moveTo(from.x, from.y); quadraticTo(mid.x, mid.y, to.x, to.y) }
             drawPath(path, fg, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
@@ -95,13 +110,15 @@ fun Coachmark(target: CoachTarget, title: String, body: String, dismiss: String,
             drawLine(fg, to, a, 2.5.dp.toPx(), StrokeCap.Round)
             drawLine(fg, to, b, 2.5.dp.toPx(), StrokeCap.Round)
         }
-        // The card sits below the lit spot when there is room, else above it.
+        // The card sits below the lit spot when it fits there, else above it (the last row of a list, a tab bar).
         val gap = with(density) { 56.dp.toPx() }
-        val cardY = (lit.bottom + gap).roundToInt()
+        val margin = with(density) { 16.dp.toPx() }
+        val fitsBelow = boxH == 0 || lit.bottom + gap + cardH <= boxH - margin
+        val cardY = (if (fitsBelow) lit.bottom + gap else (lit.top - gap - cardH).coerceAtLeast(margin)).roundToInt()
         Column(
             Modifier.offset { IntOffset(with(density) { 24.dp.roundToPx() }, cardY) }
                 .widthIn(max = 340.dp)
-                .onGloballyPositioned { val p = it.positionInWindow(); cardRect = Rect(p - origin, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+                .onGloballyPositioned { val p = it.positionInWindow(); cardH = it.size.height; cardRect = Rect(p - origin, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(16.dp),
