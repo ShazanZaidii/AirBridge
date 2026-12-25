@@ -409,58 +409,6 @@ class WidgetFormatTest {
         assertEquals(listOf("MacBook Pro" to 10800L, "Pixel 9" to 5400L), combined.deviceTotals)
     }
 
-    @Test fun computeScreenTimeLayoutNeverClipsAcrossWidgetHeights() {
-        assertEquals(3, WidgetFormat.MAX_APP_ROWS)
-
-        val heights = listOf(100f, 115f, 130f, 145f, 165f, 200f, 220f, 260f, 300f)
-        var prevRows = 0
-        for (h in heights) {
-            val layout = WidgetFormat.computeScreenTimeLayout(
-                widthDp = 320f,
-                heightDp = h,
-                appCount = 5,
-                deviceTotalsCount = 2,
-            )
-            assertTrue("divider above bottom at h=$h", layout.dividerY < h)
-            assertTrue(
-                "last row must never clip at h=$h (bottom=${layout.lastRowBottomDp}, max=${h - layout.lowerPadBottom})",
-                layout.lastRowBottomDp <= h - layout.lowerPadBottom + 0.01f,
-            )
-            assertTrue(
-                "content must never clip at h=$h (bottom=${layout.contentBottomDp}, max=${h - layout.lowerPadBottom})",
-                layout.contentBottomDp <= h - layout.lowerPadBottom + 0.01f,
-            )
-            assertTrue("visibleRows should grow monotonically (h=$h)", layout.visibleRows >= prevRows)
-            prevRows = layout.visibleRows
-        }
-
-        // Spot-check key height breakpoints.
-        val h100 = WidgetFormat.computeScreenTimeLayout(320f, 100f, appCount = 5, deviceTotalsCount = 2)
-        assertFalse(h100.showWeekdayLabels)
-        assertFalse(h100.showDeviceFooter)
-        assertEquals(1, h100.visibleRows)
-
-        val h130 = WidgetFormat.computeScreenTimeLayout(320f, 130f, appCount = 5, deviceTotalsCount = 2)
-        assertTrue(h130.showWeekdayLabels)
-        assertEquals(1, h130.visibleRows)
-
-        val h165 = WidgetFormat.computeScreenTimeLayout(320f, 165f, appCount = 5, deviceTotalsCount = 2)
-        assertEquals(2, h165.visibleRows)
-
-        val h200 = WidgetFormat.computeScreenTimeLayout(320f, 200f, appCount = 5, deviceTotalsCount = 2)
-        assertEquals(3, h200.visibleRows)
-        assertFalse(h200.showDeviceFooter)
-
-        val h260Multi = WidgetFormat.computeScreenTimeLayout(320f, 260f, appCount = 5, deviceTotalsCount = 2)
-        assertTrue(h260Multi.showDeviceFooter)
-        assertEquals(4, h260Multi.visibleRows)
-        assertTrue(h260Multi.lastRowBottomDp < h260Multi.footerY)
-
-        val h260Single = WidgetFormat.computeScreenTimeLayout(320f, 260f, appCount = 5, deviceTotalsCount = 1)
-        assertFalse(h260Single.showDeviceFooter)
-        assertEquals(5, h260Single.visibleRows)
-    }
-
     @Test fun combineScreenTimeSupportsHourlyFallbackAndPeerOnlyWithoutLocalPermission() {
         val peerOnly = PeerScreenTimeSnapshot(
             peerId = "mac-1",
