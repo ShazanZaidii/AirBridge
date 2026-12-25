@@ -116,4 +116,10 @@
     <string name="nudge_title">AirBridge 설정 마치기</string>
     <string name="nudge_body">%2$d단계 중 %1$d단계 완료. 나머지는 알림, 결제, 원격 제어가 모두 작동하게 합니다.</string>
     <string name="not_now">나중에</string>
+    <string name="coach_next">%2$d개 중 %1$d개 완료. 다음: %3$s 카드를 눌러 진행하세요.</string>
+    <string name="coach_tap">이 단계를 하려면 누르세요.</string>
+    <string name="coach_do_quick">간단한 권한 몇 가지를 허용하세요(전화, 연락처, 알림, 주변 기기).</string>
+    <string name="coach_do_page">Android 설정에서 “%1$s”을(를) 켜세요.</string>
+    <string name="coach_do_auto">결제 후 원격 제어가 스스로 돌아오도록 컴퓨터에서 한 번만 하는 단계.</string>
+    <string name="coach_do_idle">연결된 컴퓨터가 없을 때 원격 제어를 쉬게 할지 고르세요.</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.shazan.airbridge.ui.settings
 
+import com.shazan.airbridge.ui.common.coachTarget
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -136,20 +137,16 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
     }
 
     // Long-press the title: hidden Wi-Fi Direct test screen (device tests S-W2/S-W3/S-W4).
+    // Setup unfinished: the screen dims and an arrow points at the card, the way a game shows which button to press.
+    val setupTarget = remember { com.shazan.airbridge.ui.common.CoachTarget() }
+    var coachGone by remember { mutableStateOf(false) }
+    val (setupReady, setupTotal) = remember(resumeTick) { PermissionPlan.progress(ctx) }
+    val nextStep = remember(resumeTick) { PermissionPlan.nextStepTitle(ctx) }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     AbScaffold(title = stringResource(R.string.settings), onBack = if (tab) null else onBack, onTitleLongPress = onOpenLinkDebug) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = com.shazan.airbridge.ui.theme.LocalBarRoom.current)) {
             Spacer(Modifier.height(Dimens.sm))
-            SetupEntryCard(onOpenSetup)
-            // Setup unfinished: say what is left each time Settings opens, as a game does; "Not now" until the next time.
-            var nudged by remember { mutableStateOf(false) }
-            val (setupReady, setupTotal) = remember(resumeTick) { PermissionPlan.progress(ctx) }
-            if (!nudged && setupReady < setupTotal) androidx.compose.material3.AlertDialog(
-                onDismissRequest = { nudged = true },
-                title = { Text(stringResource(R.string.nudge_title)) },
-                text = { Text(stringResource(R.string.nudge_body, setupReady, setupTotal)) },
-                confirmButton = { TextButton(onClick = { nudged = true; onOpenSetup() }) { Text(stringResource(R.string.setup_continue)) } },
-                dismissButton = { TextButton(onClick = { nudged = true }) { Text(stringResource(R.string.not_now)) } },
-            )
+            androidx.compose.foundation.layout.Box(Modifier.coachTarget(setupTarget)) { SetupEntryCard(onOpenSetup) }
 
             SectionHeader(stringResource(R.string.this_phone))
             AbCard {
@@ -326,6 +323,15 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
             }
             Spacer(Modifier.height(Dimens.xl))
         }
+    }
+    if (!coachGone && setupReady < setupTotal && nextStep != null) com.shazan.airbridge.ui.common.Coachmark(
+        target = setupTarget,
+        title = stringResource(R.string.nudge_title),
+        body = stringResource(R.string.coach_next, setupReady, setupTotal, PermissionPlan.nextAction(ctx) ?: stringResource(nextStep)),
+        dismiss = stringResource(R.string.not_now),
+        onTap = { coachGone = true; onOpenSetup() },
+        onDismiss = { coachGone = true },
+    )
     }
 }
 @Composable

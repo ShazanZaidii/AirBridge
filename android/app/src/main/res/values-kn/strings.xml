@@ -542,4 +542,10 @@
     <string name="nudge_title">AirBridge ಸೆಟಪ್ ಪೂರ್ಣಗೊಳಿಸಿ</string>
     <string name="nudge_body">%2$d ರಲ್ಲಿ %1$d ಹಂತಗಳು ಮುಗಿದಿವೆ. ಉಳಿದವು ಅಧಿಸೂಚನೆಗಳು, ಪಾವತಿಗಳು ಮತ್ತು ರಿಮೋಟ್ ಕಂಟ್ರೋಲ್ ಕೆಲಸ ಮಾಡುವಂತೆ ಮಾಡುತ್ತವೆ.</string>
     <string name="not_now">ಈಗ ಬೇಡ</string>
+    <string name="coach_next">%2$d ರಲ್ಲಿ %1$d ಮುಗಿದಿವೆ. ಮುಂದೆ: %3$s ಮಾಡಲು ಕಾರ್ಡ್ ಟ್ಯಾಪ್ ಮಾಡಿ.</string>
+    <string name="coach_tap">ಈ ಹಂತ ಮಾಡಲು ಇದನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ.</string>
+    <string name="coach_do_quick">ಕೆಲವು ತ್ವರಿತ ಅನುಮತಿಗಳನ್ನು ನೀಡಿ (ಕರೆಗಳು, ಸಂಪರ್ಕಗಳು, ಅಧಿಸೂಚನೆಗಳು, ಹತ್ತಿರದ ಸಾಧನಗಳು).</string>
+    <string name="coach_do_page">Android ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ “%1$s” ಆನ್ ಮಾಡಿ.</string>
+    <string name="coach_do_auto">ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಒಮ್ಮೆಯ ಹಂತ, ಪಾವತಿಯ ನಂತರ ರಿಮೋಟ್ ಕಂಟ್ರೋಲ್ ತಾನೇ ಮರಳುವಂತೆ.</string>
+    <string name="coach_do_idle">ಕಂಪ್ಯೂಟರ್ ಸಂಪರ್ಕವಿಲ್ಲದಾಗ ರಿಮೋಟ್ ಕಂಟ್ರೋಲ್ ವಿಶ್ರಮಿಸಬೇಕೇ ಎಂದು ಆರಿಸಿ.</string>
 </resources>

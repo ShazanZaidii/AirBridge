@@ -116,4 +116,10 @@
     <string name="nudge_title">完成 AirBridge 設定</string>
     <string name="nudge_body">已完成 %2$d 步中的 %1$d 步。其餘步驟確保通知、支付和遠端控制都能正常運作。</string>
     <string name="not_now">以後再說</string>
+    <string name="coach_next">已完成 %1$d/%2$d。下一步：%3$s點按卡片來完成。</string>
+    <string name="coach_tap">點按它來完成這一步。</string>
+    <string name="coach_do_quick">允許幾個快速權限（電話、聯絡人、通知、附近裝置）。</string>
+    <string name="coach_do_page">在 Android 設定中開啟「%1$s」。</string>
+    <string name="coach_do_auto">在電腦上做一次的步驟，讓遠端控制在付款後自動回來。</string>
+    <string name="coach_do_idle">選擇沒有電腦連線時遠端控制是否休息。</string>
 </resources>

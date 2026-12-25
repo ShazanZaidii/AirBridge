@@ -120,4 +120,10 @@
     <string name="nudge_title">Завершите настройку AirBridge</string>
     <string name="nudge_body">Готово шагов: %1$d из %2$d. Остальные нужны, чтобы работали уведомления, платежи и удалённое управление.</string>
     <string name="not_now">Не сейчас</string>
+    <string name="coach_next">Готово %1$d из %2$d. Дальше: %3$s Нажмите на карточку.</string>
+    <string name="coach_tap">Нажмите, чтобы выполнить этот шаг.</string>
+    <string name="coach_do_quick">разрешите несколько быстрых разрешений (звонки, контакты, уведомления, устройства рядом).</string>
+    <string name="coach_do_page">включите «%1$s» в настройках Android.</string>
+    <string name="coach_do_auto">одноразовый шаг на компьютере, чтобы удалённое управление само возвращалось после оплаты.</string>
+    <string name="coach_do_idle">выберите, засыпает ли удалённое управление, пока компьютер не подключён.</string>
 </resources>

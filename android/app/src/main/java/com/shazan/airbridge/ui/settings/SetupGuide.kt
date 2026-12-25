@@ -63,6 +63,7 @@ import com.shazan.airbridge.control.accessibility.ControlAccessibilityService
 import com.shazan.airbridge.payment.PaymentPause
 import com.shazan.airbridge.phone.PhoneRelay
 import com.shazan.airbridge.phone.PhoneRelaySettings
+import com.shazan.airbridge.ui.common.coachTarget
 import com.shazan.airbridge.ui.common.granted
 import com.shazan.airbridge.ui.common.rememberPolledCheck
 import com.shazan.airbridge.ui.common.rememberResumeTick
@@ -169,6 +170,26 @@ internal object PermissionPlan {
     /** Resting remote control without a computer: explained once, kept or turned off. A TV has no payment apps. */
     val hasIdle: Boolean get() = !tv
     fun idleDone(ctx: Context): Boolean = PaymentPause.idleSeen(ctx)
+
+    /** The first step still to do, in the guide's order: what the guided arrow points at. */
+    internal fun next(ctx: Context): Pair<Any, Int>? = when {
+        runtimeMissing(ctx).isNotEmpty() -> "quick" to R.string.setup_quick_title
+        else -> pagesMissing(ctx).firstOrNull()?.let { it to it.title }
+            ?: if (hasAuto && !autoGranted(ctx)) "auto" to R.string.setup_auto_title
+            else if (hasIdle && !idleDone(ctx)) "idle" to R.string.idle_title
+            else null
+    }
+
+    fun nextStepTitle(ctx: Context): Int? = next(ctx)?.second
+
+    /** What to do next, said as a thing to do (not the step's title): for the guided arrow in Settings. */
+    fun nextAction(ctx: Context): String? = when (val k = next(ctx)?.first) {
+        null -> null
+        "quick" -> ctx.getString(R.string.coach_do_quick)
+        "auto" -> ctx.getString(R.string.coach_do_auto)
+        "idle" -> ctx.getString(R.string.coach_do_idle)
+        else -> ctx.getString(R.string.coach_do_page, ctx.getString((k as Page).title))
+    }
 
     /** (ready, total): the quick pop-up permissions count as one step, each settings page as one, and the computer step as one. */
     fun progress(ctx: Context): Pair<Int, Int> {
@@ -311,6 +332,12 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
         }
     }
 
+    // The guided arrow: on the overview, the next step to do is lit and explained.
+    val rowTarget = remember { com.shazan.airbridge.ui.common.CoachTarget() }
+    var coachGone by remember { mutableStateOf(false) }
+    val next = remember(tick, index, autoOk, confirmIdleOff) { PermissionPlan.next(ctx) }
+    fun stepOf(key: Any): SetupStep = when (key) { "quick" -> SetupStep.Quick; "auto" -> SetupStep.Auto; "idle" -> SetupStep.Idle; else -> SetupStep.Settings(key as PermissionPlan.Page) }
+    Box(Modifier.fillMaxSize()) {
     AbScaffold(
         title = stringResource(R.string.setup_title),
         onBack = { if (index >= 0) index = -1 else onBack() },
@@ -331,13 +358,27 @@ internal fun SetupScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) {
         },
     ) {
         Crossfade(targetState = step, label = "setup", modifier = Modifier.fillMaxSize()) { s ->
-            if (s == null) Overview(tick, autoOk) { only -> steps = listOf(only); index = 0 } else StepContent(s, index, steps.size)
+            if (s == null) Overview(tick, autoOk, next?.first, rowTarget) { only -> steps = listOf(only); index = 0 } else StepContent(s, index, steps.size)
         }
+    }
+    if (step == null && next != null && !coachGone) {
+        val why = when (val k = next.first) {
+            "quick" -> stringResource(R.string.setup_quick_why); "auto" -> stringResource(R.string.setup_auto_short)
+            "idle" -> stringResource(R.string.idle_short); else -> stringResource((k as PermissionPlan.Page).why)
+        }
+        com.shazan.airbridge.ui.common.Coachmark(
+            target = rowTarget, title = stringResource(next.second), body = why + "\n\n" + stringResource(R.string.coach_tap),
+            dismiss = stringResource(R.string.not_now),
+            onTap = { coachGone = true; steps = listOf(stepOf(next.first)); index = 0 },
+            onDismiss = { coachGone = true },
+        )
+    }
     }
 }
 
 @Composable
-private fun Overview(tick: Int, autoOk: Boolean, onPick: (SetupStep) -> Unit) {
+private fun Overview(tick: Int, autoOk: Boolean, nextKey: Any?, target: com.shazan.airbridge.ui.common.CoachTarget, onPick: (SetupStep) -> Unit) {
+    fun lit(key: Any) = if (key == nextKey) Modifier.coachTarget(target) else Modifier
     val ctx = LocalContext.current
     val quickReady = remember(tick) { PermissionPlan.runtimeMissing(ctx).isEmpty() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -351,22 +392,22 @@ private fun Overview(tick: Int, autoOk: Boolean, onPick: (SetupStep) -> Unit) {
             val quickWhy = if (com.shazan.airbridge.app.Tv.hasTelephony(ctx)) stringResource(R.string.setup_quick_why)
                 else PermissionPlan.groups.joinToString(" · ") { ctx.getString(it.title) }
             ChecklistRow(1, stringResource(R.string.setup_quick_title), quickWhy, quickReady,
-                onClick = if (quickReady) null else ({ onPick(SetupStep.Quick) }))
+                onClick = if (quickReady) null else ({ onPick(SetupStep.Quick) }), modifier = lit("quick"))
             PermissionPlan.pages.forEachIndexed { i, p ->
                 RowDivider()
                 val ok = remember(tick) { p.granted(ctx) }
-                ChecklistRow(i + 2, stringResource(p.title), stringResource(p.why), ok, onClick = if (ok) null else ({ onPick(SetupStep.Settings(p)) }))
+                ChecklistRow(i + 2, stringResource(p.title), stringResource(p.why), ok, onClick = if (ok) null else ({ onPick(SetupStep.Settings(p)) }), modifier = lit(p))
             }
             if (PermissionPlan.hasAuto) {
                 RowDivider()
                 ChecklistRow(PermissionPlan.pages.size + 2, stringResource(R.string.setup_auto_title), stringResource(R.string.setup_auto_short), autoOk,
-                    onClick = if (autoOk) null else ({ onPick(SetupStep.Auto) }))
+                    onClick = if (autoOk) null else ({ onPick(SetupStep.Auto) }), modifier = lit("auto"))
             }
             if (PermissionPlan.hasIdle) {
                 RowDivider()
                 val idleOk = remember(tick) { PermissionPlan.idleDone(ctx) }
                 ChecklistRow(PermissionPlan.pages.size + 3, stringResource(R.string.idle_title), stringResource(R.string.idle_short), idleOk,
-                    onClick = if (idleOk) null else ({ onPick(SetupStep.Idle) }))
+                    onClick = if (idleOk) null else ({ onPick(SetupStep.Idle) }), modifier = lit("idle"))
             }
         }
         Spacer(Modifier.height(Dimens.lg))
@@ -375,9 +416,9 @@ private fun Overview(tick: Int, autoOk: Boolean, onPick: (SetupStep) -> Unit) {
 
 /** A numbered row: a ring with the number, or a white disc with a tick once it is done. */
 @Composable
-private fun ChecklistRow(number: Int, title: String, why: String, done: Boolean, onClick: (() -> Unit)?) {
+private fun ChecklistRow(number: Int, title: String, why: String, done: Boolean, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = Dimens.md, vertical = Dimens.md),
         verticalAlignment = Alignment.Top,
     ) {

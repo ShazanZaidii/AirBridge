@@ -542,4 +542,10 @@
     <string name="nudge_title">AirBridge का सेटअप पूरा करें</string>
     <string name="nudge_body">%2$d में से %1$d चरण पूरे। बाकी से नोटिफ़िकेशन, पेमेंट और रिमोट कंट्रोल सब ठीक चलते हैं।</string>
     <string name="not_now">अभी नहीं</string>
+    <string name="coach_next">%2$d में से %1$d पूरे। अगला: %3$s करने के लिए कार्ड पर टैप करें।</string>
+    <string name="coach_tap">यह चरण करने के लिए इस पर टैप करें।</string>
+    <string name="coach_do_quick">कुछ आसान अनुमतियाँ दें (कॉल, संपर्क, नोटिफ़िकेशन, आस-पास के डिवाइस)।</string>
+    <string name="coach_do_page">Android की सेटिंग्स में “%1$s” चालू करें।</string>
+    <string name="coach_do_auto">कंप्यूटर पर एक बार का चरण, ताकि पेमेंट के बाद रिमोट कंट्रोल खुद लौट आए।</string>
+    <string name="coach_do_idle">चुनें कि कोई कंप्यूटर कनेक्ट न हो तो रिमोट कंट्रोल आराम करे या नहीं।</string>
 </resources>

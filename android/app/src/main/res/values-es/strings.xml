@@ -552,4 +552,10 @@
     <string name="nudge_title">Termina de configurar AirBridge</string>
     <string name="nudge_body">%1$d de %2$d pasos listos. El resto asegura que las notificaciones, los pagos y el control remoto funcionen.</string>
     <string name="not_now">Ahora no</string>
+    <string name="coach_next">%1$d de %2$d listos. Siguiente: %3$s Toca la tarjeta para hacerlo.</string>
+    <string name="coach_tap">Tócalo para hacer este paso.</string>
+    <string name="coach_do_quick">permite unos permisos rápidos (llamadas, contactos, notificaciones, dispositivos cercanos).</string>
+    <string name="coach_do_page">activa “%1$s” en la configuración de Android.</string>
+    <string name="coach_do_auto">el paso único en una computadora, para que el control remoto vuelva solo tras un pago.</string>
+    <string name="coach_do_idle">elige si el control remoto descansa mientras no hay computadora conectada.</string>
 </resources>
