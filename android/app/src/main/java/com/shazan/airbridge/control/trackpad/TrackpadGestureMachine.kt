@@ -48,7 +48,9 @@ sealed interface GestureIntent {
  *   finished: nothing else happens (no click, no move) until every finger is up.
  * - Firm press: one finger, not moved, touch pressure ≥ [firmPressAt] → `FirmPress` once, and the
  *   touch then does nothing else (no tap, no drag). Off while [firmPressAt] is infinite.
- * - Three fingers do nothing (Android skins take them for screenshots / split screen).
+ * - Three-finger tap: max 3 fingers, all lifted within [Config.twoFingerLiftSpreadMs] of each other,
+ *   whole gesture ≤ [Config.twoFingerTapMaxMs], centroid moved < slop → `Click(2, 1)` (middle-click).
+ *   Three-finger swipes still wait for four or five fingers (Android skins take them for screenshots / split screen).
  * - Four or five fingers: `Swipe` or `Pinch` exactly once per touch, see [MultiFingerGesture].
  * - Taps beginning within [Config.multiCooldownMs] of the end of a multi-finger sequence are ignored.
  * - CANCEL, the watchdog (no event for a pointer that is down) and [reset] emit `DragEnd` if a drag
@@ -329,7 +331,18 @@ class TrackpadGestureMachine(
                 }
             }
             State.Scrolling, State.Zooming -> state = State.Finished // lifting one finger never clicks or moves
-            State.Multi -> multi.fingersChanged(ptrs.values)
+            State.Multi -> {
+                if (firstLiftAt < 0) firstLiftAt = t
+                lastLiftAt = t
+                multi.fingersChanged(ptrs.values)
+                if (remaining == 0 && maxFingers == 3 && !multi.fired && tapAllowed &&
+                    lastLiftAt - firstLiftAt <= config.twoFingerLiftSpreadMs &&
+                    t - seqStart <= config.twoFingerTapMaxMs &&
+                    multi.maxTravel < config.slopPx
+                ) {
+                    emit(GestureIntent.Click(2, 1))
+                }
+            }
             State.Finished, State.Idle -> Unit
         }
 

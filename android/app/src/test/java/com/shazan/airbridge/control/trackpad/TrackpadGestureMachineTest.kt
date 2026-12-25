@@ -136,7 +136,7 @@ class TrackpadGestureMachineTest {
         assertEquals(listOf(Click(0, 1)), out)
     }
 
-    @Test fun threeFingerSwipeCountsButThreeFingerTapDoesNothing() {
+    @Test fun threeFingerSwipeSwipesAndThreeFingerTapMiddleClicks() {
         ev(1, DOWN, 100f, 300f, 0); ev(2, DOWN, 200f, 300f, 5); ev(3, DOWN, 300f, 300f, 10)
         for (i in 1..30) for (id in 1L..3L) ev(id, MOVE, id * 100f + i * 15f, 300f, 10L + i * 16)
         for (id in 1L..3L) ev(id, UP, id * 100f + 450f, 300f, 600)
@@ -144,7 +144,7 @@ class TrackpadGestureMachineTest {
         out.clear()
         ev(1, DOWN, 100f, 300f, 800); ev(2, DOWN, 200f, 300f, 805); ev(3, DOWN, 300f, 300f, 810)
         for (id in 1L..3L) ev(id, UP, id * 100f, 300f, 880)
-        assertTrue("got $out", out.isEmpty())
+        assertEquals(listOf(Click(2, 1)), out)
     }
 
     @Test fun touchTakenByThePhoneIsRecoveredFromItsMotionSoFar() {
@@ -461,5 +461,24 @@ class TrackpadGestureMachineTest {
         ev(3, DOWN, 300f, 260f, 100); ev(4, DOWN, 400f, 260f, 110)
         for (i in 1..12) for (id in 1L..4L) ev(id, MOVE, id * 100f, 260f - i * 20f, 120 + i * 16L)
         assertEquals(listOf(Swipe(SwipeDir.UP, 4)), out)
+    }
+
+    @Test fun threeFingerTapMiddleClicks() {
+        ev(1, DOWN, 200f, 300f, 0); ev(2, DOWN, 300f, 300f, 10); ev(3, DOWN, 400f, 300f, 20)
+        ev(1, UP, 202f, 301f, 90); ev(2, UP, 301f, 299f, 100); ev(3, UP, 399f, 302f, 110)
+        assertEquals(listOf(Click(2, 1)), out)
+    }
+
+    @Test fun fourFingerTapDoesNotMiddleClick() {
+        val pos = fingersDown(4, t = 0)
+        liftAll(pos, 100)
+        assertTrue(clicks().isEmpty())
+    }
+
+    @Test fun threeFingerSwipeDoesNotMiddleClick() {
+        val pos = fingersDown(3, t = 0)
+        moveAll(pos, 10, 20f, 0f)
+        liftAll(pos, 200)
+        assertTrue(clicks().isEmpty())
     }
 }

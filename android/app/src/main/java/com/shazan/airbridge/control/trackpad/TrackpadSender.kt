@@ -248,7 +248,11 @@ suspend fun PointerInputScope.trackpadGestures(
         when (intent) {
             is GestureIntent.Swipe -> trace.recognised("swipe ${intent.dir.name.lowercase()} (${intent.fingers} fingers)")
             is GestureIntent.Pinch -> trace.recognised(if (intent.spread) "spread" else "pinch")
-            is GestureIntent.Click -> trace.recognised(if (intent.button == 1) "right click" else "click ×${intent.count}")
+            is GestureIntent.Click -> trace.recognised(when (intent.button) {
+                1 -> "right click"
+                2 -> "middle click"
+                else -> "click ×${intent.count}"
+            })
             GestureIntent.DragStart -> trace.recognised("drag")
             GestureIntent.FirmPress -> trace.recognised("firm press")
             is GestureIntent.Zoom -> trace.zoomed()
