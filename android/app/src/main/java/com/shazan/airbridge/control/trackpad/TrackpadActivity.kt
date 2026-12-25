@@ -122,6 +122,7 @@ import com.shazan.airbridge.control.screen.MirrorSink
 import com.shazan.airbridge.control.screen.MirrorQuality
 import com.shazan.airbridge.control.screen.Notice
 import com.shazan.airbridge.control.screen.ScreenShortcuts
+import com.shazan.airbridge.control.screen.MirrorInfo
 import com.shazan.airbridge.control.screen.ShortcutRail
 import com.shazan.airbridge.control.screen.ShortcutStrip
 import com.shazan.airbridge.ui.Screen
@@ -372,13 +373,17 @@ class TrackpadActivity : ComponentActivity() {
             // How sharp and how smooth (the picture menu): Auto is this screen's size and this display's refresh rate.
             val quality by MirrorQuality.choice.collectAsState()
             val displayHz = remember { (if (android.os.Build.VERSION.SDK_INT >= 30) display?.refreshRate else @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate)?.let { Math.round(it) } ?: 60 }
-            LaunchedEffect(mirrorPeer?.id, windowW, windowH, mirrorRun, resumeCount, quality) {
+            // The display picked on that computer; until then it shows the one its pointer is on.
+            var displayId by remember(active?.id) { mutableStateOf<String?>(null) }
+            val shown by mirror.info.collectAsState()
+            LaunchedEffect(mirrorPeer?.id, windowW, windowH, mirrorRun, resumeCount, quality, displayId) {
                 val (qw, qh) = MirrorQuality.fit(minOf(windowW, MirrorSink.MAX_W), minOf(windowH, MirrorSink.MAX_H), quality.resolution)
                 if (mirrorPeer != null) mirror.start(
                     mirrorPeer.id, qw, qh,
                     computerLabel = when (mirrorPeer.platform) { "macos" -> "Mac"; "android" -> mirrorPeer.name; else -> "PC" },
                     sourceIsPhone = mirrorPeer.platform == "android",
                     fps = MirrorQuality.fps(quality.fps, displayHz),
+                    displayId = displayId,
                 )
                 else mirror.stop()
             }
@@ -392,6 +397,7 @@ class TrackpadActivity : ComponentActivity() {
                     modifier = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                     desktops = desktops,
                     choices = targetChoices(peers, paired, controlledBy),
+                    screen = shown.takeIf { mirrorPeer != null },
                     active = active,
                     wanted = wanted,
                     controlledBy = controlledBy,
@@ -405,6 +411,7 @@ class TrackpadActivity : ComponentActivity() {
                         chosenId = p.id
                         prefs.edit().putString(PREF_PEER, p.id).apply()
                     },
+                    onDisplay = { displayId = it },
                     onMode = ::switchMode,
                     onToggleStats = { showStats = !showStats },
                     onToggleGestureLog = {
@@ -784,6 +791,7 @@ class TrackpadActivity : ComponentActivity() {
         modifier: Modifier,
         desktops: List<PeerInfo>,
         choices: List<TargetChoice>,
+        screen: MirrorInfo?,
         active: PeerInfo?,
         wanted: String?,
         controlledBy: String?,
@@ -794,6 +802,7 @@ class TrackpadActivity : ComponentActivity() {
         firm: Boolean,
         screenKeyboard: Boolean,
         onChoose: (PeerInfo) -> Unit,
+        onDisplay: (String) -> Unit,
         onMode: (Mode) -> Unit,
         onToggleStats: () -> Unit,
         onToggleGestureLog: () -> Unit,
@@ -812,7 +821,7 @@ class TrackpadActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TargetChip(desktops, choices, active, wanted, compact, narrow, onChoose, Modifier.weight(1f, fill = false))
+            TargetChip(desktops, choices, screen, active, wanted, compact, narrow, onChoose, onDisplay, Modifier.weight(1f, fill = false))
             Spacer(Modifier.weight(0.01f))
             ModeSwitcher(mode, compact, onMode, onToggleStats, onToggleGestureLog)
             Spacer(Modifier.weight(0.01f))
@@ -893,11 +902,13 @@ class TrackpadActivity : ComponentActivity() {
     private fun TargetChip(
         desktops: List<PeerInfo>,
         choices: List<TargetChoice>,
+        screen: MirrorInfo?,
         active: PeerInfo?,
         wanted: String?,
         compact: Boolean,
         narrow: Boolean,
         onChoose: (PeerInfo) -> Unit,
+        onDisplay: (String) -> Unit,
         modifier: Modifier,
     ) {
         var menu by remember { mutableStateOf(false) }
@@ -970,6 +981,25 @@ class TrackpadActivity : ComponentActivity() {
                         onClick = { menu = false; peer?.let(onChoose) },
                         modifier = Modifier.height(Tp.BarHeight),
                     )
+                    // The computer on screen has more than one display: they stand under it, numbered left to right.
+                    if (c.id == active?.id) screen?.displays?.forEachIndexed { i, d ->
+                        val on = d.id == screen.displayId
+                        val size = "${d.w} × ${d.h}"
+                        DropdownMenuItem(
+                            leadingIcon = { Text("${i + 1}", color = Tp.MutedForeground, modifier = Modifier.padding(start = 8.dp)) },
+                            text = {
+                                Column {
+                                    Text(d.name.ifEmpty { size }, color = Tp.Foreground, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                                    if (d.name.isNotEmpty()) Text(size, color = Tp.MutedForeground, fontSize = 12.sp)
+                                }
+                            },
+                            trailingIcon = if (on) {
+                                { Icon(Icons.Default.Check, contentDescription = stringResource(R.string.tp_selected), tint = Tp.Accent) }
+                            } else null,
+                            onClick = { menu = false; onDisplay(d.id) },
+                            modifier = Modifier.height(Tp.BarHeight),
+                        )
+                    }
                 }
             }
         }

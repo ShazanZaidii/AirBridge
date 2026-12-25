@@ -20,7 +20,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** `mirror_info` (§8.7). */
-data class MirrorInfo(val codec: String, val w: Int, val h: Int, val fps: Int, val displayW: Int, val displayH: Int)
+data class MirrorInfo(
+    val codec: String, val w: Int, val h: Int, val fps: Int, val displayW: Int, val displayH: Int,
+    /** The source's displays to choose from, left to right; empty when it has one or doesn't say. */
+    val displays: List<MirrorDisplay> = emptyList(),
+    /** The one shown now. */
+    val displayId: String? = null,
+)
+
+/** A display of the source (§8.7 `displays`); [name] may be empty. */
+data class MirrorDisplay(val id: String, val name: String, val w: Int, val h: Int) {
+    companion object {
+        fun list(info: JSONObject): List<MirrorDisplay> {
+            val a = info.optJSONArray("displays") ?: return emptyList()
+            return (0 until a.length()).asSequence().mapNotNull { a.optJSONObject(it) }
+                .filter { it.optString("id").length in 1..128 }.take(16)
+                .map { MirrorDisplay(it.optString("id"), it.optString("name").take(64), it.optInt("w"), it.optInt("h")) }
+                .toList().takeIf { it.size > 1 } ?: emptyList()
+        }
+    }
+}
 
 /** Live decoder statistics for the optional overlay. */
 data class MirrorStats(val fps: Int = 0, val lastFrameAt: Long = 0L, val decoder: String = "")
@@ -131,9 +150,9 @@ class MirrorSink {
 
     // ------------------------------------------------------------------------------ public API
 
-    /** Ask [peer] to start streaming. Safe to call again (restarts). */
-    /** [fps]: pictures a second to ask for (MirrorQuality); the bitrate follows the size and the rate. */
-    fun start(peer: String, maxW: Int, maxH: Int, computerLabel: String = "computer", sourceIsPhone: Boolean = false, fps: Int = FPS) {
+    /** Ask [peer] to start streaming, its display [displayId] if one was chosen. Safe to call again (restarts).
+     *  [fps]: pictures a second to ask for (MirrorQuality); the bitrate follows the size and the rate. */
+    fun start(peer: String, maxW: Int, maxH: Int, computerLabel: String = "computer", sourceIsPhone: Boolean = false, fps: Int = FPS, displayId: String? = null) {
         val codecs = decodableCodecs()
         h.post {
             computer = computerLabel
@@ -156,6 +175,7 @@ class MirrorSink {
                 .put("fps", fps.coerceIn(10, 120))
                 .put("bitrate", MirrorQuality.bitrate(maxW.coerceIn(160, MAX_W), maxH.coerceIn(160, MAX_H), fps.coerceIn(10, 120)))
                 .put("ackEvery", ACK_EVERY)
+                .putOpt("displayId", displayId)
             PeerBus.send(peer, msg)
             h.removeCallbacks(infoTimeout)
             h.postDelayed(infoTimeout, INFO_TIMEOUT_MS)
@@ -206,6 +226,7 @@ class MirrorSink {
                         codec = msg.optString("codec"),
                         w = msg.optInt("w"), h = msg.optInt("h"), fps = msg.optInt("fps", FPS),
                         displayW = d?.optInt("w") ?: msg.optInt("w"), displayH = d?.optInt("h") ?: msg.optInt("h"),
+                        displays = MirrorDisplay.list(msg), displayId = msg.optString("displayId").ifEmpty { null },
                     )
                     if (mime(info.codec) == null || info.w <= 0 || info.h <= 0) {
                         _status.value = Status(Phase.Failed, com.shazan.airbridge.connection.ConnectionHub.app.getString(com.shazan.airbridge.R.string.mi_unsupported, info.codec))
