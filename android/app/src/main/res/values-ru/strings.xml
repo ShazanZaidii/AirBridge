@@ -95,4 +95,6 @@
     <string name="unlock_calib_screen_is">Способ блокировки экрана: %1$s.</string>
     <string name="unlock_calib_screen_mismatch">Это не совпадает с сохранённым способом (%1$s). Сохраните его заново.</string>
     <string name="unlock_calib_done">Блокировка приложений для этого телефона изучена.</string>
+    <string name="wake_on_cursor">Включать экран, когда приходит курсор</string>
+    <string name="wake_on_cursor_sub">С клавиатуры компьютера: Alt+O выключает экран телефона, Alt+P включает.</string>
 </resources>

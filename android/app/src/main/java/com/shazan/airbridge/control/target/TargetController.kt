@@ -218,6 +218,8 @@ class TargetController(internal val service: AccessibilityService) {
                     false
                 }
                 syncLeaseBubble()
+                // #72: the cursor came over to a dark screen: light it, as a hand reaching for the phone would.
+                if (ok && ScreenWake.onCursor(service)) ScreenWake.wake(service)
                 // §8.1: answer every ctl_enter at once so the controller never stays captured.
                 val reply = if (TargetAck.reply(ok, cursor.shown) == TargetAck.Reply.ACK) {
                     JSONObject().put("t", TargetAck.ACK)
@@ -634,6 +636,10 @@ class TargetController(internal val service: AccessibilityService) {
 
     /** v1 "hold D": the primary button held from the keyboard at the cursor (moves drag). */
     internal fun keyButton(down: Boolean) { if (down) leftDown() else leftUp() }
+
+    /** #72: the screen off (and locked, as the power button does) or on, from a computer's keys. */
+    internal fun screenOff() { if (android.os.Build.VERSION.SDK_INT >= 28) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) }
+    internal fun screenOn() = ScreenWake.wake(service)
 
     private fun leftDown() {
         if (btnDown) return

@@ -138,6 +138,14 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
+        <!-- Turns the screen on and closes again: unlock (§16) and the cursor coming over (#72). -->
+        <activity
+            android:name=".phone.unlock.WakeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

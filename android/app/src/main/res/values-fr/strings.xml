@@ -527,4 +527,6 @@
     <string name="xfer_cancel_keep">Continuer</string>
     <string name="xfer_cancel_yes">Annuler le transfert</string>
     <string name="xfer_cancelling">Annulation…</string>
+    <string name="wake_on_cursor">Allumer l’écran quand le curseur arrive</string>
+    <string name="wake_on_cursor_sub">Depuis le clavier de votre ordinateur : Alt+O éteint l’écran du téléphone, Alt+P l’allume.</string>
 </resources>

@@ -517,4 +517,6 @@
     <string name="xfer_cancel_keep">కొనసాగించు</string>
     <string name="xfer_cancel_yes">బదిలీని రద్దు చేయి</string>
     <string name="xfer_cancelling">రద్దు చేస్తోంది…</string>
+    <string name="wake_on_cursor">కర్సర్ వచ్చినప్పుడు స్క్రీన్ ఆన్ చేయి</string>
+    <string name="wake_on_cursor_sub">మీ కంప్యూటర్ కీబోర్డ్ నుండి: Alt+O ఫోన్ స్క్రీన్‌ను ఆఫ్ చేస్తుంది, Alt+P ఆన్ చేస్తుంది.</string>
 </resources>

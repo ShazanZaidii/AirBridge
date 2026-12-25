@@ -92,4 +92,6 @@
     <string name="unlock_calib_screen_is">شاشة القفل ديالك النوع ديالها %1$s.</string>
     <string name="unlock_calib_screen_mismatch">هادا ماشي بحال الـ %1$s لي سجلتي. عاود سجل باش يتطابقو.</string>
     <string name="unlock_calib_done">القفل ديال التطبيقات تعلّم لهاد التيليفون.</string>
+    <string name="wake_on_cursor">تشغيل الشاشة عندما يأتي المؤشر</string>
+    <string name="wake_on_cursor_sub">من لوحة مفاتيح الكمبيوتر: Alt+O يطفئ شاشة الهاتف، وAlt+P يشغّلها.</string>
 </resources>

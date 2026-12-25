@@ -96,4 +96,6 @@
     <string name="unlock_calib_screen_is">Your lock screen is a %1$s.</string>
     <string name="unlock_calib_screen_mismatch">This doesn\'t match the %1$s you enrolled. Re-enrol to match.</string>
     <string name="unlock_calib_done">App lock learned for this phone.</string>
+    <string name="wake_on_cursor">Wake the screen when the cursor comes over</string>
+    <string name="wake_on_cursor_sub">From your computer’s keyboard: Alt+O turns the phone’s screen off, Alt+P turns it on.</string>
 </resources>

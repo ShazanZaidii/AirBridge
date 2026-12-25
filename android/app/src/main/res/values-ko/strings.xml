@@ -91,4 +91,6 @@
     <string name="unlock_calib_screen_is">잠금 화면 방식: %1$s</string>
     <string name="unlock_calib_screen_mismatch">등록한 %1$s 방식과 일치하지 않아요. 맞게 다시 등록하세요.</string>
     <string name="unlock_calib_done">이 휴대폰의 앱 잠금을 익혔어요.</string>
+    <string name="wake_on_cursor">커서가 오면 화면 켜기</string>
+    <string name="wake_on_cursor_sub">컴퓨터 키보드에서 Alt+O는 휴대폰 화면을 끄고 Alt+P는 켭니다.</string>
 </resources>

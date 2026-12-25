@@ -91,4 +91,6 @@
     <string name="unlock_calib_screen_is">你的锁屏是%1$s。</string>
     <string name="unlock_calib_screen_mismatch">这与你录入的%1$s不一致。请重新录入以匹配。</string>
     <string name="unlock_calib_done">已为这部手机学会应用锁。</string>
+    <string name="wake_on_cursor">光标过来时点亮屏幕</string>
+    <string name="wake_on_cursor_sub">在电脑键盘上：Alt+O 关闭手机屏幕，Alt+P 打开。</string>
 </resources>

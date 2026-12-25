@@ -7,12 +7,5 @@
     <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <application>
         <receiver android:name=".update.UpdateReceiver" android:exported="false" />
-        <activity
-            android:name=".phone.unlock.WakeActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

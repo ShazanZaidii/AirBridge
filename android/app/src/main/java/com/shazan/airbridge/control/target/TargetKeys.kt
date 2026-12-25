@@ -110,6 +110,13 @@ class TargetKeys(private val host: TargetController) {
         }
         pressed.add(hid)
         if (hid == Hid.APPLICATION) return
+        // #72, scrcpy's keys: Alt+O turns the phone's screen off, Alt+P on, from any computer's keyboard.
+        if (!rep && mods and (Mods.CTRL or Mods.GUI or Mods.SHIFT or Mods.ALT) == Mods.ALT) {
+            when (hid) {
+                Hid.O -> { host.screenOff(); return }
+                Hid.P -> { host.screenOn(); return }
+            }
+        }
         // v1 phone keys while nothing is being typed into: delete = recent apps, hold H = long-press at the cursor,
         // hold D = press and drag. Only with the text service running and reporting no focused field: without it
         // we can't tell, and hijacking H, D and Delete while someone writes is far worse than a missing shortcut.

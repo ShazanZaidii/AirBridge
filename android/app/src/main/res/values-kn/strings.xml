@@ -517,4 +517,6 @@
     <string name="xfer_cancel_keep">ಮುಂದುವರಿಸಿ</string>
     <string name="xfer_cancel_yes">ವರ್ಗಾವಣೆ ರದ್ದುಮಾಡಿ</string>
     <string name="xfer_cancelling">ರದ್ದುಮಾಡಲಾಗುತ್ತಿದೆ…</string>
+    <string name="wake_on_cursor">ಕರ್ಸರ್ ಬಂದಾಗ ಸ್ಕ್ರೀನ್ ಆನ್ ಮಾಡಿ</string>
+    <string name="wake_on_cursor_sub">ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್ ಕೀಬೋರ್ಡ್‌ನಿಂದ: Alt+O ಫೋನ್ ಸ್ಕ್ರೀನ್ ಆಫ್ ಮಾಡುತ್ತದೆ, Alt+P ಆನ್ ಮಾಡುತ್ತದೆ.</string>
 </resources>

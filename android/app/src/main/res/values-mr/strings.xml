@@ -517,4 +517,6 @@
     <string name="xfer_cancel_keep">सुरू ठेवा</string>
     <string name="xfer_cancel_yes">ट्रान्सफर रद्द करा</string>
     <string name="xfer_cancelling">रद्द होत आहे…</string>
+    <string name="wake_on_cursor">कर्सर आल्यावर स्क्रीन सुरू करा</string>
+    <string name="wake_on_cursor_sub">तुमच्या कॉम्प्युटरच्या कीबोर्डवरून: Alt+O फोनची स्क्रीन बंद करते, Alt+P सुरू करते.</string>
 </resources>

@@ -91,4 +91,6 @@
     <string name="unlock_calib_screen_is">شاشة القفل لديك من نوع %1$s.</string>
     <string name="unlock_calib_screen_mismatch">هذا لا يطابق %1$s الذي سجّلته. أعد التسجيل ليتطابق.</string>
     <string name="unlock_calib_done">تم تعلم قفل التطبيقات لهذا الهاتف.</string>
+    <string name="wake_on_cursor">تشغيل الشاشة عندما يأتي المؤشر</string>
+    <string name="wake_on_cursor_sub">من لوحة مفاتيح الكمبيوتر: Alt+O يطفئ شاشة الهاتف، وAlt+P يشغّلها.</string>
 </resources>

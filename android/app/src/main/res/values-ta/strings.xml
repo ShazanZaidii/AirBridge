@@ -517,4 +517,6 @@
     <string name="xfer_cancel_keep">தொடரவும்</string>
     <string name="xfer_cancel_yes">பரிமாற்றத்தை ரத்து செய்</string>
     <string name="xfer_cancelling">ரத்து செய்யப்படுகிறது…</string>
+    <string name="wake_on_cursor">கர்சர் வரும்போது திரையை இயக்கு</string>
+    <string name="wake_on_cursor_sub">உங்கள் கம்ப்யூட்டர் கீபோர்டிலிருந்து: Alt+O போன் திரையை அணைக்கும், Alt+P இயக்கும்.</string>
 </resources>

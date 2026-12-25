@@ -92,4 +92,6 @@
     <string name="unlock_calib_screen_is">شاشة القفل حقتك نوعها %1$s.</string>
     <string name="unlock_calib_screen_mismatch">هذا مو مثل الـ %1$s اللي سجّلته. سجّل من جديد عشان يتطابقون.</string>
     <string name="unlock_calib_done">قفل التطبيقات انتعلّم لهالجوال.</string>
+    <string name="wake_on_cursor">تشغيل الشاشة عندما يأتي المؤشر</string>
+    <string name="wake_on_cursor_sub">من لوحة مفاتيح الكمبيوتر: Alt+O يطفئ شاشة الهاتف، وAlt+P يشغّلها.</string>
 </resources>

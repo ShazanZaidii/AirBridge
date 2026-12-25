@@ -91,4 +91,6 @@
     <string name="unlock_calib_screen_is">你的螢幕鎖定是%1$s。</string>
     <string name="unlock_calib_screen_mismatch">這與你錄入的%1$s不一致。請重新錄入以匹配。</string>
     <string name="unlock_calib_done">已為這部手機學會應用程式鎖。</string>
+    <string name="wake_on_cursor">游標過來時點亮螢幕</string>
+    <string name="wake_on_cursor_sub">在電腦鍵盤上：Alt+O 關閉手機螢幕，Alt+P 開啟。</string>
 </resources>

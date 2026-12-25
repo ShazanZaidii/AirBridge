@@ -12,6 +12,8 @@ object Hid {
     const val Y = 0x1C
     const val D = 0x07
     const val H = 0x0B
+    const val O = 0x12
+    const val P = 0x13
     const val V = 0x19
     const val X = 0x1B
     const val ONE = 0x1E

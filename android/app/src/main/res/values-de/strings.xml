@@ -517,4 +517,6 @@
     <string name="xfer_cancel_keep">Weitermachen</string>
     <string name="xfer_cancel_yes">Übertragung abbrechen</string>
     <string name="xfer_cancelling">Wird abgebrochen …</string>
+    <string name="wake_on_cursor">Bildschirm einschalten, wenn der Zeiger herüberkommt</string>
+    <string name="wake_on_cursor_sub">Mit der Tastatur deines Computers: Alt+O schaltet den Bildschirm des Smartphones aus, Alt+P ein.</string>
 </resources>

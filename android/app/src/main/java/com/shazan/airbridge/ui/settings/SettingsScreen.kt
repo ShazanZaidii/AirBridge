@@ -204,6 +204,11 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
             SectionHeader(stringResource(R.string.remote_control))
             AbCard {
                 com.shazan.airbridge.ui.settings.RemoteControlServiceRows()
+                RowDivider()
+                var wakeOnCursor by remember { mutableStateOf(com.shazan.airbridge.control.target.ScreenWake.onCursor(ctx)) }
+                SwitchRow(stringResource(R.string.wake_on_cursor), stringResource(R.string.wake_on_cursor_sub), wakeOnCursor, {
+                    wakeOnCursor = it; com.shazan.airbridge.control.target.ScreenWake.setOnCursor(ctx, it)
+                })
                 // Scroll direction of this phone used as a trackpad, which a TV isn't.
                 if (!tv) {
                     RowDivider()
