@@ -509,7 +509,6 @@
     <string name="pn_block_no_access">Erlaube AirBridge zuerst den Zugriff auf Mitteilungen.</string>
     <string name="pn_block_recent">Kürzlich auf deinem Smartphone</string>
     <string name="pn_block_recent_note">Die letzten, die verschwunden sind. Nur gemerkt, solange AirBridge offen ist: nie gespeichert, nie weitergegeben.</string>
-    <string name="pn_block_stays">Android lässt diese auf dem Smartphone, Blockieren hält sie also nur von deinen Computern fern</string>
     <string name="pn_block_own">Von AirBridge selbst. Android braucht sie, solange AirBridge läuft, du kannst sie aber in den Android-Einstellungen ausblenden.</string>
     <string name="pn_block_open_settings">Einstellungen</string>
     <string name="xfer_cancel_recv_q">Empfang von %1$s abbrechen?</string>

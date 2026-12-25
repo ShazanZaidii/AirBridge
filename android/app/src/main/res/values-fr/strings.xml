@@ -519,7 +519,6 @@
     <string name="pn_block_no_access">Autorisez d’abord l’accès aux notifications pour AirBridge.</string>
     <string name="pn_block_recent">Récemment sur votre téléphone</string>
     <string name="pn_block_recent_note">Les dernières disparues. Gardées seulement tant qu’AirBridge est ouvert : jamais enregistrées, jamais envoyées.</string>
-    <string name="pn_block_stays">Android la garde sur le téléphone : la bloquer l’empêche seulement d’arriver sur vos ordinateurs</string>
     <string name="pn_block_own">Celle d’AirBridge. Android en a besoin tant qu’AirBridge tourne, mais vous pouvez la masquer dans les réglages d’Android.</string>
     <string name="pn_block_open_settings">Réglages</string>
     <string name="xfer_cancel_recv_q">Annuler la réception de %1$s ?</string>

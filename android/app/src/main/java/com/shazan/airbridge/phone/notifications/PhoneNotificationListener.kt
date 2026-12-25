@@ -15,6 +15,8 @@ class PhoneNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         Log.i(TAG, "listener connected")
+        // Blocked ones already showing (one Android keeps, from before AirBridge started): away now too.
+        try { NotifBlocks.init(applicationContext); activeNotifications?.filter { NotifBlocks.blocks(it) }?.forEach { remove(it) } } catch (_: Throwable) {}
         PhoneRelay.onListenerConnected()
     }
 
@@ -29,7 +31,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         // A notification the user blocked (exact app, title and text): cleared at once, never forwarded.
         NotifBlocks.init(applicationContext)
         if (NotifBlocks.blocks(sbn)) {
-            dismiss(sbn.key)
+            remove(sbn)
             Log.i(TAG, "blocked notification from ${sbn.packageName} cleared")
             return
         }
@@ -76,8 +78,22 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     fun dismiss(sbnKey: String): Boolean = try { cancelNotification(sbnKey); true } catch (t: Throwable) { Log.w(TAG, "cancel", t); false }
 
+    /** Brings back the snoozed notifications [which] picks (an unblocked one). */
+    fun unsnooze(which: (StatusBarNotification) -> Boolean) {
+        try { snoozedNotifications?.filter(which)?.forEach { snoozeNotification(it.key, 1) } } catch (t: Throwable) { Log.w(TAG, "unsnooze", t) }
+    }
+
+    /** Takes a blocked notification off the phone. One Android won't let apps clear (USB debugging) is snoozed instead,
+     *  for as long as Android allows: snoozing isn't refused the way clearing is. */
+    fun remove(sbn: StatusBarNotification) {
+        if (sbn.isClearable) { dismiss(sbn.key); return }
+        try { snoozeNotification(sbn.key, SNOOZE_MS) } catch (t: Throwable) { Log.w(TAG, "snooze", t) }
+    }
+
     companion object {
         private const val TAG = "AirBridge.NotifL"
+        /** A long snooze: it comes back only if AirBridge's listener stops, and is snoozed again when it starts. */
+        private const val SNOOZE_MS = 30L * 24 * 3600 * 1000
 
         @Volatile var instance: PhoneNotificationListener? = null
             private set

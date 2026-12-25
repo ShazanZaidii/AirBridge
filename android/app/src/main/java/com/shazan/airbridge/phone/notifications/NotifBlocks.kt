@@ -73,7 +73,7 @@ object NotifBlocks {
         // Clear the ones showing now too, and take them off the computers (one Android won't let us clear stays here).
         PhoneNotificationListener.instance?.let { l ->
             l.snapshot().map { it.first }.filter { val (t, x) = titleText(it); b.matches(it.packageName ?: "", t, x) }
-                .forEach { l.dismiss(it.key); com.shazan.airbridge.phone.PhoneRelay.onRemoved(it) }
+                .forEach { l.remove(it); com.shazan.airbridge.phone.PhoneRelay.onRemoved(it) }
         }
     }
 
@@ -86,6 +86,7 @@ object NotifBlocks {
     fun noteGone(ctx: Context, sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
         if (pkg == ctx.packageName) return
+        if (sbn.notification?.category == Notification.CATEGORY_CALL) return // never offer to block calls
         val (t, x) = titleText(sbn)
         if (t.isNullOrBlank() && x.isNullOrBlank()) return
         val app = try { ctx.packageManager.let { it.getApplicationLabel(it.getApplicationInfo(pkg, 0)).toString() } } catch (_: Throwable) { pkg }
@@ -97,6 +98,8 @@ object NotifBlocks {
     fun remove(ctx: Context, b: Block) {
         init(ctx)
         save(ctx, _flow.value - b)
+        // Snoozed ones (Android won't let apps clear them) come back: snoozed again for a moment, they return at once.
+        PhoneNotificationListener.instance?.unsnooze { val (t, x) = titleText(it); b.matches(it.packageName ?: "", t, x) }
     }
 
     private fun save(ctx: Context, list: List<Block>) {

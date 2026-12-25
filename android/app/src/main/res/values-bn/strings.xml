@@ -509,7 +509,6 @@
     <string name="pn_block_no_access">প্রথমে AirBridge-কে বিজ্ঞপ্তি অ্যাক্সেস দিন।</string>
     <string name="pn_block_recent">সম্প্রতি আপনার ফোনে</string>
     <string name="pn_block_recent_note">শেষ কয়েকটি যা সরে গেছে। শুধু AirBridge খোলা থাকা পর্যন্ত মনে রাখা হয়: কখনও সেভ বা কোথাও পাঠানো হয় না।</string>
-    <string name="pn_block_stays">Android এটি ফোনেই রাখে, তাই ব্লক করলে এটি শুধু আপনার কম্পিউটারে পৌঁছাবে না</string>
     <string name="pn_block_own">AirBridge-এর নিজের। AirBridge চলার সময় Android-এর এটি দরকার, তবে Android-এর সেটিংসে আপনি এটি লুকাতে পারেন।</string>
     <string name="pn_block_open_settings">সেটিংস</string>
     <string name="xfer_cancel_recv_q">%1$s গ্রহণ বাতিল করবেন?</string>

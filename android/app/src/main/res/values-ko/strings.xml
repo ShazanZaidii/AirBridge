@@ -27,7 +27,6 @@
     <string name="pn_block_no_access">먼저 AirBridge의 알림 접근을 허용하세요.</string>
     <string name="pn_block_recent">최근 휴대폰 알림</string>
     <string name="pn_block_recent_note">최근에 사라진 몇 개입니다. AirBridge가 열려 있는 동안만 기억하며, 저장하거나 어디에도 보내지 않습니다.</string>
-    <string name="pn_block_stays">Android가 이 알림은 휴대폰에 남겨 두므로, 차단하면 컴퓨터로 가는 것만 막습니다</string>
     <string name="pn_block_own">AirBridge 자체 알림입니다. AirBridge가 실행되는 동안 Android에 필요하지만 Android 설정에서 숨길 수 있습니다.</string>
     <string name="pn_block_open_settings">설정</string>
     <string name="xfer_cancel_recv_q">%1$s 받기를 취소할까요?</string>

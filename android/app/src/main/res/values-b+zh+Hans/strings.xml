@@ -27,7 +27,6 @@
     <string name="pn_block_no_access">请先为 AirBridge 开启通知使用权。</string>
     <string name="pn_block_recent">最近的手机通知</string>
     <string name="pn_block_recent_note">刚刚消失的几条。只在 AirBridge 打开时记住：从不保存，也不发送到任何地方。</string>
-    <string name="pn_block_stays">Android 会把这条留在手机上，所以屏蔽它只会让它不再发到你的电脑</string>
     <string name="pn_block_own">这是 AirBridge 自己的通知。AirBridge 运行时 Android 需要它，但你可以在 Android 设置中隐藏它。</string>
     <string name="pn_block_open_settings">设置</string>
     <string name="xfer_cancel_recv_q">要取消接收 %1$s 吗？</string>

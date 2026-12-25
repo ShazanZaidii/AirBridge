@@ -44,7 +44,7 @@ internal fun BankingAppsDialog(onDismiss: () -> Unit) {
             .map { it to (try { pm.getApplicationLabel(pm.getApplicationInfo(it, 0)).toString() } catch (_: Throwable) { it }) }
             .sortedBy { it.second.lowercase() }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         AbScaffold(title = stringResource(R.string.pp_pick_title), onBack = onDismiss) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item {
