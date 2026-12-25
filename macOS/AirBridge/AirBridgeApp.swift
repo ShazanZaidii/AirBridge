@@ -154,10 +154,25 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 if let cg = r.cgImage { try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
             }
             // airbridge://debug/displays?out=/path.png - the Displays window, drawn into a PNG (design review).
+            // Optional mock=2 renders a realistic dual-monitor desktop geometry for design previews.
             if url.path == "/displays", let out = q.first(where: { $0.name == "out" })?.value {
-                let r = ImageRenderer(content: DisplayArrangementView().fixedSize().environment(\.colorScheme, .dark))
-                r.scale = 1
-                if let cg = r.cgImage { try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out)) }
+                let mockCount = Int(q.first(where: { $0.name == "mock" })?.value ?? "") ?? 0
+                let previewGeo: DisplayGeometry? = if mockCount >= 2 {
+                    {
+                        let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
+                        let ext = CGRect(x: 1512, y: -260, width: 2560, height: 1440)
+                        return DisplayGeometry(rects: [main, ext], mainRect: main, union: main.union(ext))
+                    }()
+                } else { nil }
+                let host = NSHostingView(rootView: DisplayArrangementView(previewGeo: previewGeo).fixedSize().environment(\.colorScheme, .dark))
+                host.appearance = NSAppearance(named: .darkAqua)
+                let size = host.fittingSize
+                host.frame = NSRect(origin: .zero, size: size)
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+                }
             }
             // airbridge://debug/notif_click?title=Connected - a click on that notification in the panel (opens it in the mirror).
             if url.path == "/notif_click", let t = q.first(where: { $0.name == "title" })?.value,
@@ -432,11 +447,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             window.title = tr("Send with AirBridge")
             window.isReleasedWhenClosed = false
             window.level = .floating
+            window.collectionBehavior = [.managed, .moveToActiveSpace]
             window.contentViewController = NSHostingController(rootView: TargetSelectionView(model: AppModel.shared).wordsDirection())
             window.center()
             targetWindowController = NSWindowController(window: window)
         }
         NSApp.activate(ignoringOtherApps: true)
+        if targetWindowController?.window?.isMiniaturized == true { targetWindowController?.window?.deminiaturize(nil) }
         targetWindowController?.showWindow(nil)
         targetWindowController?.window?.makeKeyAndOrderFront(nil)
     }
@@ -808,10 +825,17 @@ struct MenuView: View {
                 } content: {
                     settingsList.padding(.horizontal, Theme.sm)
                 }
-                Button { NSApplication.shared.terminate(nil) } label: {
-                    Label(tr("Quit AirBridge"), systemImage: "power")
+                HStack(spacing: Theme.sm) {
+                    Button { NSApplication.shared.terminate(nil) } label: {
+                        Label(tr("Quit AirBridge"), systemImage: "power")
+                    }
+                    .keyboardShortcut("q")
+                    Text("AirBridge \(updater.currentVersion)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .padding(.trailing, Theme.sm)
                 }
-                .keyboardShortcut("q")
             }
             .buttonStyle(MenuRowButtonStyle())
             .padding(.horizontal, -Theme.sm)
@@ -1228,11 +1252,9 @@ struct MenuView: View {
             SettingToggleRow(icon: "arrow.down.circle", title: tr("Tell me about new versions"),
                              hint: tr("Looks when AirBridge starts. Nothing about you or this Mac is sent"), isOn: $updateCheck)
                 .onChange(of: updateCheck) { updateCheck ? Updater.shared.look() : Updater.shared.later() }
-            if updater.canCheck {
-                SettingActionRow(icon: "arrow.triangle.2.circlepath", title: tr("Check for updates"),
-                                 hint: updater.said.isEmpty ? "AirBridge \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")" : updater.said,
-                                 action: tr("Check now")) { updater.check() }
-            }
+            SettingActionRow(icon: "arrow.triangle.2.circlepath", title: tr("Check for updates"),
+                             hint: updater.said.isEmpty ? "AirBridge \(updater.currentVersion)" : updater.said,
+                             action: tr("Check now")) { updater.check() }
             SettingToggleRow(icon: "power", title: tr("Open at login"), hint: tr("Phones reconnect and screen time counts from the start"),
                              isOn: Binding(get: { LoginItem.isOn }, set: { LoginItem.set($0) }))
             SettingToggleRow(icon: "calendar.badge.minus", title: tr("Forget inactive devices after 30 days"),
@@ -1309,14 +1331,16 @@ struct MenuView: View {
 
     private func openAndFront(_ id: String, title: String) {
         openWindow(id: id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        let focus = {
             NSApp.activate(ignoringOtherApps: true)
-            if let window = NSApplication.shared.windows.first(where: { $0.title == title }) {
-                window.collectionBehavior = [.moveToActiveSpace]
+            if let window = NSApplication.shared.windows.first(where: { $0.identifier?.rawValue == id || $0.title == title }) {
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                window.collectionBehavior = [.managed, .moveToActiveSpace]
                 window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
             }
         }
+        DispatchQueue.main.async(execute: focus)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: focus)
     }
 }
 

@@ -28,6 +28,7 @@ import SwiftUI
                              backing: .buffered, defer: false)
             w.title = "AirWeb"
             w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.managed, .moveToActiveSpace]
             w.contentViewController = host
             w.setContentSize(NSSize(width: 760, height: 540))
             w.delegate = self
@@ -36,6 +37,7 @@ import SwiftUI
         }
         idleTimer?.invalidate()
         idleTimer = nil
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

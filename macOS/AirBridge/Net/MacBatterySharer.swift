@@ -1,4 +1,5 @@
 import Foundation
+import IOBluetooth
 import IOKit.ps
 import notify
 
@@ -68,11 +69,37 @@ nonisolated final class MacBatterySharer: @unchecked Sendable {
                 }
             }
         }
-        return parseAccessories(from: descriptions, excluding: ownIds)
+        return parseAccessories(from: descriptions, excluding: ownIds, bluetoothAddresses: connectedBluetoothAddresses())
+    }
+
+    /// Maps normalized connected Bluetooth device names to canonical lowercase colon-separated MAC addresses
+    /// (e.g. `"98:47:44:ed:65:52"`) so multipoint devices share the exact same ID between Mac and Android.
+    static func connectedBluetoothAddresses() -> [String: String] {
+        guard let devices = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return [:] }
+        var map: [String: String] = [:]
+        for dev in devices where dev.isConnected() {
+            guard let rawName = dev.name?.trimmingCharacters(in: .whitespacesAndNewlines), !rawName.isEmpty,
+                  let rawAddr = dev.addressString,
+                  let mac = normalizeBluetoothAddress(rawAddr) else { continue }
+            map[normalizeName(rawName)] = mac
+        }
+        return map
+    }
+
+    /// Normalizes a hyphen- or colon-separated Bluetooth MAC address (e.g. `"98-47-44-ED-65-52"`) to `"98:47:44:ed:65:52"`.
+    static func normalizeBluetoothAddress(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let parts = trimmed.replacingOccurrences(of: "-", with: ":").split(separator: ":")
+        guard parts.count == 6, parts.allSatisfy({ $0.count == 2 && $0.allSatisfy(\.isHexDigit) }) else { return nil }
+        return parts.joined(separator: ":")
     }
 
     /// Pure parser/deduplicator over raw IOKit power-source dictionaries.
-    static func parseAccessories(from descriptions: [[String: Any]], excluding ownIds: Set<String>) -> [Accessory] {
+    static func parseAccessories(
+        from descriptions: [[String: Any]],
+        excluding ownIds: Set<String>,
+        bluetoothAddresses: [String: String] = [:]
+    ) -> [Accessory] {
         var seenExact: Set<String> = []
         var byName: [String: Accessory] = [:]
 
@@ -100,15 +127,27 @@ nonisolated final class MacBatterySharer: @unchecked Sendable {
                 if !seenExact.insert(exactKey).inserted { continue }
             }
 
+            let rawNorm = normalizeName(rawName)
+            let resolvedMac = bluetoothAddresses[rawNorm].flatMap(normalizeBluetoothAddress)
+                ?? normalizeBluetoothAddress(accId)
+
             let partLower = part.lowercased()
             let displayName: String
             let entryId: String
             if partLower == "case" && !rawName.lowercased().contains("case") {
                 displayName = "\(rawName) Case"
-                entryId = accId.isEmpty ? normalizeName(displayName) : "\(accId):case"
+                if let mac = resolvedMac {
+                    entryId = "bt:\(mac):case"
+                } else {
+                    entryId = accId.isEmpty ? normalizeName(displayName) : "\(accId):case"
+                }
             } else {
                 displayName = rawName
-                entryId = accId.isEmpty ? normalizeName(displayName) : accId
+                if let mac = resolvedMac {
+                    entryId = "bt:\(mac)"
+                } else {
+                    entryId = accId.isEmpty ? normalizeName(displayName) : accId
+                }
             }
 
             let kind = classifyAccessory(category: category, name: displayName)
@@ -134,10 +173,12 @@ nonisolated final class MacBatterySharer: @unchecked Sendable {
     }
 
     /// Maps IOKit `"Accessory Category"` and device `"Name"` to a portable accessory kind.
+    /// Synced with macOS's native Batteries widget: only Apple AirPods use `"earbuds"`; generic Bluetooth
+    /// headsets/buds (e.g. `realme Buds Wireless 3`, category `"Headset"`) classify as `"headphones"`.
     static func classifyAccessory(category: String, name: String) -> String {
         let cat = category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let earbudHint = ["airpods", "buds", "pods", "earbud", "wf-"].contains { n.contains($0) }
+        let earbudHint = n.contains("airpods")
 
         switch cat {
         case "headphones", "headset", "audio battery", "audio battery case":

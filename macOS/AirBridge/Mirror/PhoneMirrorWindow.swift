@@ -179,7 +179,8 @@ final class MirrorWindow: NSWindow {
         window.hasShadow = true
         window.title = "\(peer.name)"
         // A computer's screen goes truly full screen, like any Mac app; a phone's maximises to its own shape.
-        window.collectionBehavior = computer ? [.fullScreenPrimary, .managed] : [.fullScreenNone, .managed]
+        // Move to the active Space whenever ordered front so the window is never lost on another Space.
+        window.collectionBehavior = computer ? [.fullScreenPrimary, .managed, .moveToActiveSpace] : [.fullScreenNone, .managed, .moveToActiveSpace]
         window.contentView = root
         window.delegate = self
         window.minSize = NSSize(width: 200, height: 260) // the bar's seven buttons fit down to here

@@ -34,13 +34,19 @@ private enum Tok {
 /// Lets the user place each controllable peer on an outer edge of the real display layout, shows which
 /// peer each edge leads to (§8.6), the lease state of this Mac, and the push-through settings (§8.2).
 struct DisplayArrangementView: View {
+    private let previewGeo: DisplayGeometry?
     @ObservedObject private var directory = PeerDirectory.shared
-    @State private var geo = DisplayGeometry.current()
+    @State private var geo: DisplayGeometry
     @State private var placements = Layout.shared.all()
     @State private var dragOffsets: [String: CGSize] = [:]
     @State private var hovered: String?
     @State private var status = ControlStatus.shared.snapshot
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(previewGeo: DisplayGeometry? = nil) {
+        self.previewGeo = previewGeo
+        _geo = State(initialValue: previewGeo ?? DisplayGeometry.current())
+    }
 
     @AppStorage(CaptureSettings.thresholdKey) private var threshold: Double = 100
     @AppStorage(CaptureSettings.requireOptionKey) private var requireOption = false
@@ -105,7 +111,7 @@ struct DisplayArrangementView: View {
         .tint(Tok.accent)
         .preferredColorScheme(.dark)
         .onAppear {
-            geo = DisplayGeometry.current()
+            geo = previewGeo ?? DisplayGeometry.current()
             placements = Layout.shared.all()
             status = ControlStatus.shared.snapshot
             if directory.peers.isEmpty { directory.peers = PeerBus.shared.peers() }
@@ -117,7 +123,7 @@ struct DisplayArrangementView: View {
             status = ControlStatus.shared.snapshot
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            geo = DisplayGeometry.current()
+            geo = previewGeo ?? DisplayGeometry.current()
         }
     }
 

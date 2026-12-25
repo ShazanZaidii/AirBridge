@@ -29,14 +29,14 @@ import SwiftUI
         p.setFrame(Self.frame(), display: false)
         if !p.isVisible {
             p.alphaValue = 0
-            NSApp.activate()
+            NSApp.activate(ignoringOtherApps: true)
             p.makeKeyAndOrderFront(nil)
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.16
                 p.animator().alphaValue = 1
             }
         } else {
-            NSApp.activate()
+            NSApp.activate(ignoringOtherApps: true)
             p.makeKeyAndOrderFront(nil)
         }
         if swipeMonitor == nil {

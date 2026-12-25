@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 @preconcurrency import LocalAuthentication
@@ -176,29 +177,47 @@ nonisolated enum SecureEnclaveUnlockKey {
         case rejected              // the phone entered the credential but the lock refused it (lock changed?)
         case badProof              // the phone rejected the Secure Enclave proof (key changed or replay)
         case touchIDFailed(String) // this Mac's Touch ID didn't pass (wet finger, lockout, not set up…)
-        case cancelled
+        case cancelled             // user cancelled or tapped fallback
+        case systemCancelled       // system/app cancelled prompt (e.g. focus shift) — no cooldown
         case failed(String)
     }
+
+    private struct PendingUnlock {
+        let id: String
+        weak var window: NSWindow?
+        let done: (Outcome) -> Void
+    }
+
+    static let pendingCrossWindow: TimeInterval = 3.5
 
     @Published private(set) var phones: [String: PhoneLock] = [:]
     @Published private(set) var busy: Set<String> = []
     private var nonces: [String: String] = [:]
-    private var waiting: [String: (id: String, done: (Outcome) -> Void)] = [:]
+    private var waiting: [String: PendingUnlock] = [:]
+    private var pendingCrossOffer: [String: (name: String, at: Date)] = [:]
     private var lastCancel: [String: Date] = [:]
     // Anti-lockout: macOS shares one global Touch ID lockout counter across the whole system, so AirBridge backs
     // off after its own failed finger-reads and never auto-prompts its way toward that lockout.
     private var bioFails = 0
     private var backoffUntil = Date.distantPast
 
+    /// Overridable hooks for unit tests so Touch ID flows can be tested deterministically.
+    var availabilityCheck: () -> Bool = { PhoneUnlocker.available }
+    var now: () -> Date = Date.init
+    var evaluateBiometry: (_ context: LAContext, _ reason: String, _ reply: @escaping @Sendable (Bool, Error?) -> Void) -> Void = { ctx, reason, reply in
+        ctx.evaluatePolicy(PhoneUnlocker.policy, localizedReason: reason, reply: reply)
+    }
+
     /// Update the backoff from a finished attempt (any path). A failed finger-read stops auto-prompting for a
-    /// while (longer after a second one); a success clears it.
+    /// while (longer after a second one); a success clears it. System/app cancellations never impose a cooldown.
     private func noteOutcome(_ o: Outcome, _ peerId: String) {
         switch o {
         case .opened: bioFails = 0; backoffUntil = .distantPast
-        case .cancelled: lastCancel[peerId] = Date()
+        case .cancelled: lastCancel[peerId] = now()
+        case .systemCancelled: break
         case .touchIDFailed:
             bioFails += 1
-            backoffUntil = Date().addingTimeInterval(bioFails >= 2 ? 90 : 20)
+            backoffUntil = now().addingTimeInterval(bioFails >= 2 ? 90 : 20)
         default: break
         }
     }
@@ -245,10 +264,10 @@ nonisolated enum SecureEnclaveUnlockKey {
         }
     }
 
-    /// What to tell the user after a try, or nil when the phone opened (or the user cancelled Touch ID).
+    /// What to tell the user after a try, or nil when the phone opened (or Touch ID was cancelled).
     static func text(_ o: Outcome, phone: String) -> String? {
         switch o {
-        case .opened, .cancelled: return nil
+        case .opened, .cancelled, .systemCancelled: return nil
         case .notAllowed: return tr("Turn on Unlock with Touch ID in AirBridge on {0}.", phone)
         case .needsEnroll: return tr("Set up {0}'s lock in AirBridge first, under Settings › Unlock with a computer.", phone)
         case .rejected: return tr("{0} didn't accept the lock. If you changed your pattern or PIN, re-enrol it in AirBridge on {1}.", phone, phone)
@@ -262,59 +281,104 @@ nonisolated enum SecureEnclaveUnlockKey {
 
     nonisolated func receive(from peerId: String, type: String, _ m: [String: Any]) {
         Task { @MainActor in
-            switch type {
-            case "unlock_state":
-                let old = self.phones[peerId], new = Self.parse(m)
-                self.phones[peerId] = new
-                if new.locked, let n = m["nonce"] as? String, !n.isEmpty {
-                    self.nonces[peerId] = n
-                } else {
-                    self.nonces[peerId] = nil
-                }
-                if Self.shouldOfferInPlace(old: old, new: new, cursorOnIt: ControlGate.shared.controlling == peerId) {
-                    let name = PeerManager.shared.peers().first { $0.id == peerId }?.name ?? Layout.shared.placement(for: peerId)?.name ?? tr("The phone")
-                    self.offerOnCross(peerId: peerId, name: name)
-                }
-            case "unlock_result":
-                guard let w = self.waiting[peerId], (m["id"] as? String) == w.id else { return }
-                self.waiting[peerId] = nil
-                self.busy.remove(peerId)
-                let o = Self.outcome(m)
-                self.noteOutcome(o, peerId)
-                w.done(o)
-            default: break
+            self.handleMessage(from: peerId, type: type, m)
+        }
+    }
+
+    func handleMessage(from peerId: String, type: String, _ m: [String: Any]) {
+        switch type {
+        case "unlock_state":
+            let old = self.phones[peerId], new = Self.parse(m)
+            self.phones[peerId] = new
+            if new.locked, let n = m["nonce"] as? String, !n.isEmpty {
+                self.nonces[peerId] = n
+            } else {
+                self.nonces[peerId] = nil
             }
+            let current = self.now()
+            if let pending = self.pendingCrossOffer[peerId], current.timeIntervalSince(pending.at) > Self.pendingCrossWindow {
+                self.pendingCrossOffer[peerId] = nil
+            }
+            if new.locked && new.ready, let pending = self.pendingCrossOffer.removeValue(forKey: peerId) {
+                self.offerOnCross(peerId: peerId, name: pending.name)
+            } else if Self.shouldOfferInPlace(old: old, new: new, cursorOnIt: ControlGate.shared.controlling == peerId) {
+                let name = PeerBus.shared.peers().first { $0.id == peerId }?.name ?? Layout.shared.placement(for: peerId)?.name ?? tr("The phone")
+                self.offerOnCross(peerId: peerId, name: name)
+            }
+        case "unlock_result":
+            guard let w = self.waiting[peerId], (m["id"] as? String) == w.id else { return }
+            self.waiting[peerId] = nil
+            self.busy.remove(peerId)
+            let o = Self.outcome(m)
+            self.noteOutcome(o, peerId)
+            self.scheduleRestoreFocus(to: w.window)
+            w.done(o)
+        default: break
         }
     }
 
     nonisolated func peersChanged(_ list: [PeerInfo]) {
         let ids = Set(list.map(\.id))
         Task { @MainActor in
-            for gone in self.phones.keys where !ids.contains(gone) {
-                self.phones[gone] = nil
-                self.nonces[gone] = nil
-                if let w = self.waiting.removeValue(forKey: gone) { self.busy.remove(gone); w.done(.failed("disconnected")) }
-            }
+            self.prunePeers(keeping: ids)
+        }
+    }
+
+    func prunePeers(keeping ids: Set<String>) {
+        for gone in Set(self.phones.keys).union(self.pendingCrossOffer.keys) where !ids.contains(gone) {
+            self.phones[gone] = nil
+            self.nonces[gone] = nil
+            self.pendingCrossOffer[gone] = nil
+            if let w = self.waiting.removeValue(forKey: gone) { self.busy.remove(gone); w.done(.failed("disconnected")) }
         }
     }
 
     /// Show the "Unlock with Touch ID" action: this Mac can check a fingerprint, the phone is locked and the
     /// feature is on there. (If nothing is enrolled yet, the try still runs and returns `needsEnroll` with guidance.)
     func canOffer(_ peerId: String) -> Bool {
-        guard Self.available, let p = phones[peerId] else { return false }
+        guard availabilityCheck(), let p = phones[peerId] else { return false }
         return p.locked && p.allowed
     }
 
     /// The cursor just crossed onto this device (edge-crossing). If it's a locked device set up for unlock, offer
-    /// Touch ID right away - no menu - so the user only has to tap the sensor. The phone itself decides whether that
-    /// opens its lock screen or an app lock, from what's on screen. Does nothing for an unlocked or not-ready device.
+    /// Touch ID right away - no menu - so the user only has to tap the sensor. If the phone's screen was OFF and its
+    /// lock state hasn't refreshed yet, remember the crossing briefly so the waking `unlock_state` triggers Touch ID
+    /// on the first pass.
     func offerOnCross(peerId: String, name: String) {
-        guard unlockOnCross, Self.available, let p = phones[peerId], p.locked, p.ready, !busy.contains(peerId) else { return }
-        if Date() < backoffUntil { return }                                        // backing off after a failed read
-        if let c = lastCancel[peerId], Date().timeIntervalSince(c) < 4 { return }   // don't nag right after a cancel
+        guard unlockOnCross, availabilityCheck(), !busy.contains(peerId) else { return }
+        let current = now()
+        if current < backoffUntil { return }                                        // backing off after a failed read
+        if let c = lastCancel[peerId], current.timeIntervalSince(c) < 4 { return }   // don't nag right after a user cancel
+        guard let p = phones[peerId], p.locked, p.ready else {
+            pendingCrossOffer[peerId] = (name: name, at: current)
+            return
+        }
+        pendingCrossOffer[peerId] = nil
         unlock(peerId: peerId, phoneName: name) { [weak self] o in
             if let t = Self.text(o, phone: name) { AppModel.shared.notice(t) }
             _ = self
+        }
+    }
+
+    // MARK: focus restoration
+
+    private static func frontmostVisibleWindow() -> NSWindow? {
+        guard let app = NSApp else { return nil }
+        if let key = app.keyWindow, key.isVisible { return key }
+        return app.orderedWindows.first(where: { $0.isVisible && !($0 is NSPanel) && $0.canBecomeKey })
+    }
+
+    private func restoreFocus(to window: NSWindow?) {
+        guard let win = window, win.isVisible else { return }
+        NSApp?.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+    }
+
+    private func scheduleRestoreFocus(to window: NSWindow?) {
+        guard let window else { return }
+        restoreFocus(to: window)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak window] in
+            MainActor.assumeIsolated { self?.restoreFocus(to: window) }
         }
     }
 
@@ -325,11 +389,13 @@ nonisolated enum SecureEnclaveUnlockKey {
         guard !busy.contains(peerId) else { return }
         if let p = phones[peerId], !p.allowed { done(.notAllowed); return }
         busy.insert(peerId)
+        let previousWindow = Self.frontmostVisibleWindow()
         let ctx = LAContext()
         ctx.localizedCancelTitle = tr("Cancel")
         ctx.localizedFallbackTitle = ""   // no "Enter Password" fallback button - fingerprint or nothing
-        ctx.evaluatePolicy(Self.policy, localizedReason: "unlock \(phoneName)") { ok, err in
+        evaluateBiometry(ctx, "unlock \(phoneName)") { ok, err in
             Task { @MainActor in
+                self.scheduleRestoreFocus(to: previousWindow)
                 guard ok else {
                     self.busy.remove(peerId)
                     let o = Self.touchIDOutcome(err)
@@ -345,13 +411,13 @@ nonisolated enum SecureEnclaveUnlockKey {
                 } else {
                     proof = nil
                 }
-                self.waiting[peerId] = (id, done)
+                self.waiting[peerId] = PendingUnlock(id: id, window: previousWindow, done: done)
                 var msg: [String: Any] = ["t": "unlock_request", "id": id]
                 if let proof {
                     msg["pk"] = proof.pk
                     msg["sig"] = proof.sig
                 }
-                guard PeerManager.shared.send(to: peerId, msg) else {
+                guard PeerBus.shared.send(to: peerId, msg) else {
                     self.waiting[peerId] = nil; self.busy.remove(peerId); done(.failed("the phone is offline")); return
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
@@ -373,18 +439,17 @@ nonisolated enum SecureEnclaveUnlockKey {
     }
 
     /// Turn a Touch ID failure into a message the user can act on - the wet-finger case especially.
-    private nonisolated static func touchIDOutcome(_ err: Error?) -> Outcome {
+    nonisolated static func touchIDOutcome(_ err: Error?) -> Outcome {
         guard let code = (err as? LAError)?.code else { return .touchIDFailed(tr("Touch ID failed. Try again.")) }
         switch code {
-        case .userCancel, .appCancel, .systemCancel: return .cancelled
+        case .userCancel, .userFallback: return .cancelled
+        case .appCancel, .systemCancel: return .systemCancelled
         case .authenticationFailed:
             return .touchIDFailed(tr("Touch ID didn't recognise your fingerprint. A wet or dirty finger can do that. Try again."))
         case .biometryLockout:
             return .touchIDFailed(tr("Too many Touch ID tries. Unlock this Mac with your password once, then try again."))
         case .biometryNotEnrolled, .biometryNotAvailable, .passcodeNotSet:
             return .touchIDFailed(tr("Set up Touch ID on this Mac to use this."))
-        case .userFallback:
-            return .cancelled
         default:
             return .touchIDFailed(tr("Touch ID failed. Try again."))
         }

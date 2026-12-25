@@ -18,7 +18,7 @@ final class Updater: ObservableObject {
     private var job: Task<Void, Never>?
     private var daily: Timer?
 
-    /// For tests: another place to look. What is there still has to be signed.
+    /// For automatic background checks: another place to look (nil in DEBUG so Xcode builds don't auto-prompt/overwrite).
     private var from: String? {
         if let u = UserDefaults.standard.string(forKey: "AirBridge.updateURL"), !u.isEmpty { return u }
         #if DEBUG
@@ -27,7 +27,10 @@ final class Updater: ObservableObject {
         return Self.home
         #endif
     }
+    /// For manual "Check for updates": always has a feed to check (even in DEBUG builds).
+    private var checkFrom: String { from ?? Self.home }
     private var mine: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    var currentVersion: String { mine }
     private var on: Bool { UserDefaults.standard.object(forKey: Self.checkKey) == nil || UserDefaults.standard.bool(forKey: Self.checkKey) }
 
     func start() {
@@ -58,20 +61,21 @@ final class Updater: ObservableObject {
         }
     }
 
-    /// A build from Xcode has nowhere to look, so Settings has no "Check for updates" there.
-    var canCheck: Bool { from != nil }
+    /// Manual "Check for updates" is always available (automatic background checks remain guarded in DEBUG builds).
+    var canCheck: Bool { true }
     /// The line under "Check for updates" in Settings.
     @Published private(set) var said = ""
     private var checking = false
 
     /// "Check for updates" in Settings: looks now, also with the switch off, and says what it found.
     func check() {
-        guard let from, !checking else { return }
+        guard !checking else { return }
         switch state { case .loading, .installing: return; default: break }
         checking = true
         said = tr("Looking…")
+        let source = checkFrom
         Task {
-            let found = await find(from)
+            let found = await find(source)
             checking = false
             switch found {
             case .some(.some(let r)):

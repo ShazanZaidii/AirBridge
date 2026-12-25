@@ -32,3 +32,10 @@ nonisolated func tr(_ english: String, _ with: Any?...) -> String {
     for (i, v) in with.enumerated() { s = s.replacingOccurrences(of: "{\(i)}", with: v.map { "\($0)" } ?? "") }
     return s
 }
+
+/// Minimal notice sink used by PhoneUnlocker in tests (the real one lives in AppModel.swift).
+@MainActor final class AppModel {
+    static let shared = AppModel()
+    var lastNotice: String?
+    func notice(_ text: String) { lastNotice = text }
+}

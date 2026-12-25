@@ -33,6 +33,7 @@ import SwiftUI
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
             w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.managed, .moveToActiveSpace]
             w.backgroundColor = NSColor(Ink.page)
             w.contentMinSize = NSSize(width: 660, height: 400)
             w.contentView = host
@@ -40,7 +41,8 @@ import SwiftUI
             w.center()
             window = w
         }
-        NSApp.activate()
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
 

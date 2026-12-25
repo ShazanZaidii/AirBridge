@@ -11,6 +11,7 @@ import SwiftUI
         ProMirrorHub.shared.startIfNeeded()
         if let (w, m) = windows[peerId] {
             if forceSetup { m.restart() }
+            if w.isMiniaturized { w.deminiaturize(nil) }
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
             return
@@ -22,6 +23,7 @@ import SwiftUI
         w.title = tr("Pro Mirroring")
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false
+        w.collectionBehavior = [.managed, .moveToActiveSpace]
         w.contentViewController = host
         w.delegate = self
         w.center()

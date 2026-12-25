@@ -34,13 +34,15 @@ import UserNotifications
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
             w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.managed, .moveToActiveSpace]
             w.backgroundColor = NSColor(Ink.page)
             w.contentView = host
             w.delegate = self
             w.center()
             window = w
         }
-        NSApp.activate()
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
 

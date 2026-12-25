@@ -42,6 +42,7 @@ import SwiftUI
             w.title = tr("Screen Time")
             w.titlebarAppearsTransparent = true
             w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.managed, .moveToActiveSpace]
             w.contentViewController = host
             w.setContentSize(NSSize(width: 1120, height: 880))
             w.minSize = NSSize(width: 820, height: 600)
@@ -51,7 +52,8 @@ import SwiftUI
             window = w
         }
         guard let w = window else { return }
-        NSApp.activate()
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
     }
 

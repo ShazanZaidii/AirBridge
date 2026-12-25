@@ -153,6 +153,7 @@ import SwiftUI
         p.contentView = host
         p.setContentSize(host.fittingSize)
         p.center()
+        NSApp.activate(ignoringOtherApps: true)
         p.makeKeyAndOrderFront(nil)
         panel = p
         CastKeyboardPrefs.setGuideShown(platform)
