@@ -14,6 +14,7 @@ nonisolated struct DeviceRow: Identifiable, Equatable, Sendable {
     let connected: Bool
     let outbound: Bool
     let status: String?
+    let clipboardOff: Bool
 }
 
 /// Older entries that look like earlier installs of a device that just connected, offered to the user for removal.
@@ -45,10 +46,12 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
     private var pathSignature: String?
     private var localIP: String?
     private var started = false
+    private var staleTimer: DispatchSourceTimer?
 
     private let snapLock = NSLock()
     private var snapshot: [PeerInfo] = []
 
+    static let forgetInactiveKey = "ForgetInactiveAfter30Days"
     private static let outboundKey = "AirBridgeOutboundPeers"
     private static let lastAddressKey = "AirBridgeLastAddresses"
     private static let maxPending = 32
@@ -71,6 +74,8 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
             // Screen placements left behind by devices that are no longer paired (every reinstall used to leave one).
             let paired = Set(PeerStore.shared.all().map(\.id))
             if !paired.isEmpty { Layout.shared.prune(keeping: paired) }
+            sweepInactiveLocked()
+            startStaleTimer()
             localIP = NetworkUtils.getLocalIPAddress()
             Pairing.shared.onChange = { [weak self] _ in self?.queue.async { self?.publishPairing() } }
             Pairing.shared.start()
@@ -88,6 +93,8 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
     /// Best-effort `bye` to everyone before the app exits.
     func shutdown() {
         queue.sync {
+            staleTimer?.cancel()
+            staleTimer = nil
             for s in ready.values { s.close(bye: "shutdown") }
             for s in pending.values { s.close(bye: nil) }
             server.stop()
@@ -134,19 +141,23 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
     func broadcastClip(_ msg: [String: Any]) {
         guard let data = Proto.encode(msg) else { return }
         queue.async { [self] in
-            for s in ready.values where s.peerCaps.contains("clip") { s.sendText(data) }
+            for s in ready.values where s.peerCaps.contains("clip") && !PeerStore.shared.isClipboardOff(s.peerId) {
+                s.sendText(data)
+            }
         }
         WakeLink.shared.holdClip(data) // an iPhone that is asleep collects it (§17)
     }
 
     /// True when at least one connected peer can take a clipboard image or files (§5.1).
-    func anyClipMediaPeer() -> Bool { peers().contains { $0.caps.contains("clip_media") } }
+    func anyClipMediaPeer() -> Bool {
+        peers().contains { $0.caps.contains("clip_media") && !PeerStore.shared.isClipboardOff($0.id) }
+    }
 
     /// Sends `urls` as a clipboard transfer (§5.1) to every ready peer that advertised `clip_media`.
     /// `cleanup` runs once the last of those transfers has ended (or at once when there is none).
     func broadcastClipMedia(_ urls: [URL], cleanup: @escaping () -> Void) {
         queue.async { [self] in
-            let targets = ready.values.filter { $0.peerCaps.contains("clip_media") }
+            let targets = ready.values.filter { $0.peerCaps.contains("clip_media") && !PeerStore.shared.isClipboardOff($0.peerId) }
             guard !targets.isEmpty else { cleanup(); return }
             let left = CountDown(targets.count, then: cleanup)
             for s in targets {
@@ -154,6 +165,14 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
                 t.send(urls: urls, clip: true) { left.one() }
             }
         }
+    }
+
+    func refreshUI() {
+        queue.async { [self] in publishUI() }
+    }
+
+    func sweepInactive() {
+        queue.async { [self] in sweepInactiveLocked() }
     }
 
     func sendFiles(_ urls: [URL], to peerId: String, cleanup: (() -> Void)?) {
@@ -281,6 +300,7 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
         pending[ObjectIdentifier(s)] = nil
         if let old = ready[s.peerId], old !== s { old.close(bye: "replaced") }
         ready[s.peerId] = s
+        PeerStore.shared.touchLastSeen(s.peerId)
         if s.role == .client {
             var ids = outboundIds
             if !ids.contains(s.peerId) { ids.append(s.peerId); outboundIds = ids }
@@ -346,6 +366,7 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
     func sessionClosed(_ s: Session, wasReady: Bool) {
         pending[ObjectIdentifier(s)] = nil
         let id = s.expectedPeerId ?? s.peerId
+        if wasReady, !s.peerId.isEmpty { PeerStore.shared.touchLastSeen(s.peerId) }
         if !s.peerId.isEmpty, ready[s.peerId] === s {
             ready[s.peerId] = nil
             publishPeers()
@@ -389,6 +410,26 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
         let fallback = hint ?? lastAddress(peerId)
         guard let fb = fallback, let port = NWEndpoint.Port(rawValue: fb.port) else { return nil }
         return .hostPort(host: NWEndpoint.Host(fb.host), port: port)
+    }
+
+    private func startStaleTimer() {
+        staleTimer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 86_400, repeating: 86_400, leeway: .seconds(60))
+        t.setEventHandler { [weak self] in self?.sweepInactiveLocked() }
+        t.resume()
+        staleTimer = t
+    }
+
+    private func sweepInactiveLocked() {
+        guard UserDefaults.standard.bool(forKey: Self.forgetInactiveKey) else { return }
+        let connected = Set(ready.keys)
+        let candidates = PeerStore.shared.all()
+            .filter { !connected.contains($0.id) }
+            .map { (id: $0.id, lastSeen: $0.lastSeen) }
+        for id in StaleDevices.expired(peers: candidates, now: Date()) {
+            removePeer(id)
+        }
     }
 
     private func removePeer(_ id: String) {
@@ -485,7 +526,8 @@ nonisolated final class PeerManager: PeerTransport, @unchecked Sendable {
         let storedIds = Set(stored.map(\.id))
         let devices = stored.map { p in
             DeviceRow(id: p.id, name: ready[p.id]?.peerName ?? p.name, plat: p.plat, connected: ready[p.id] != nil,
-                      outbound: out.contains(p.id), status: ready[p.id] == nil ? connectors[p.id]?.status : nil)
+                      outbound: out.contains(p.id), status: ready[p.id] == nil ? connectors[p.id]?.status : nil,
+                      clipboardOff: p.clipboardOff)
         }.sorted { a, b in // connected ones first everywhere, then by name
             a.connected != b.connected ? a.connected : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import CoreGraphics
 import CoreMedia
@@ -86,6 +87,53 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
 
     // MARK: start / stop (queue)
 
+    private struct DisplayEntry {
+        let displayID: CGDirectDisplayID
+        let id: String
+        let name: String
+        let w: Int
+        let h: Int
+        let bounds: CGRect
+    }
+
+    private func activeDisplays() -> [DisplayEntry] {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success, count > 0 else { return [] }
+        let activeIds = Array(ids.prefix(Int(count)))
+        let names: [CGDirectDisplayID: String] = DispatchQueue.main.sync {
+            MainActor.assumeIsolated {
+                var out: [CGDirectDisplayID: String] = [:]
+                for s in NSScreen.screens {
+                    if let num = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+                        let trimmed = s.localizedName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty { out[CGDirectDisplayID(num.uint32Value)] = trimmed }
+                    }
+                }
+                return out
+            }
+        }
+        let sorted = activeIds.map { ($0, CGDisplayBounds($0)) }.sorted { a, b in
+            a.1.minX != b.1.minX ? a.1.minX < b.1.minX : a.1.minY < b.1.minY
+        }
+        return sorted.enumerated().map { idx, pair in
+            let (id, bounds) = pair
+            let pixW = CGDisplayPixelsWide(id), pixH = CGDisplayPixelsHigh(id)
+            let mode = CGDisplayCopyDisplayMode(id)
+            let w = max(pixW, mode?.pixelWidth ?? 0)
+            let h = max(pixH, mode?.pixelHeight ?? 0)
+            return DisplayEntry(
+                displayID: id,
+                id: String(id),
+                name: names[id] ?? "Display \(idx + 1)",
+                w: w,
+                h: h,
+                bounds: bounds
+            )
+        }
+    }
+
     private func start(_ peer: String, _ m: [String: Any]) {
         let info = PeerBus.shared.peers().first { $0.id == peer }
         guard let info, info.caps.contains("mirror_sink") else {
@@ -111,12 +159,19 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
         let maxH = max(160, Msg.int(m["maxH"]) ?? 1080)
         let bitrate = max(Self.minBitrate, min(Msg.int(m["bitrate"]) ?? 8_000_000, 80_000_000))
 
-        // Display under the cursor, else the main display.
-        let cursor = CGEvent(source: nil)?.location ?? .zero
+        let displays = activeDisplays()
+        let requestedId = (m["displayId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+
+        // Requested display if active, else the display under the cursor, else the main display.
         var displayID = CGMainDisplayID()
-        var n: UInt32 = 0
-        var ids = [CGDirectDisplayID](repeating: 0, count: 4)
-        if CGGetDisplaysWithPoint(cursor, 4, &ids, &n) == .success, n > 0 { displayID = ids[0] }
+        if let req = requestedId, let hit = displays.first(where: { $0.id == req }) {
+            displayID = hit.displayID
+        } else {
+            let cursor = CGEvent(source: nil)?.location ?? .zero
+            var n: UInt32 = 0
+            var ids = [CGDirectDisplayID](repeating: 0, count: 4)
+            if CGGetDisplaysWithPoint(cursor, 4, &ids, &n) == .success, n > 0 { displayID = ids[0] }
+        }
         let bounds = CGDisplayBounds(displayID)
         let pixW = CGDisplayPixelsWide(displayID), pixH = CGDisplayPixelsHigh(displayID)
         let mode = CGDisplayCopyDisplayMode(displayID)
@@ -154,12 +209,27 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
                     self.stop(notify: true, reason: "no display")
                     return
                 }
-                self.startStream(display, gen: gen, w: w, h: h, fps: fps, codec: encoder.codec, nativeW: nativeW, nativeH: nativeH)
+                let actualID = display.displayID
+                if actualID != displayID { self.setBounds(peer, CGDisplayBounds(actualID)) }
+                let actualNativeW: Int
+                let actualNativeH: Int
+                if let entry = displays.first(where: { $0.displayID == actualID }) {
+                    actualNativeW = entry.w
+                    actualNativeH = entry.h
+                } else {
+                    let pm = CGDisplayCopyDisplayMode(actualID)
+                    actualNativeW = max(CGDisplayPixelsWide(actualID), pm?.pixelWidth ?? 0)
+                    actualNativeH = max(CGDisplayPixelsHigh(actualID), pm?.pixelHeight ?? 0)
+                }
+                self.startStream(display, gen: gen, w: w, h: h, fps: fps, codec: encoder.codec,
+                                 nativeW: actualNativeW, nativeH: actualNativeH,
+                                 displayId: String(actualID), displays: displays)
             }
         }
     }
 
-    private func startStream(_ display: SCDisplay, gen: Int, w: Int, h: Int, fps: Int, codec: MirrorCodec, nativeW: Int, nativeH: Int) {
+    private func startStream(_ display: SCDisplay, gen: Int, w: Int, h: Int, fps: Int, codec: MirrorCodec,
+                             nativeW: Int, nativeH: Int, displayId: String, displays: [DisplayEntry]) {
         let cfg = SCStreamConfiguration()
         cfg.width = w
         cfg.height = h
@@ -190,8 +260,19 @@ nonisolated final class MirrorSource: NSObject, SCStreamOutput, SCStreamDelegate
             }
         }
         guard let sink = active?.sink else { return }
-        PeerBus.shared.send(to: sink, ["t": "mirror_info", "codec": codec.rawValue, "w": w, "h": h, "fps": fps,
-                                       "display": ["w": nativeW, "h": nativeH]])
+        var infoMsg: [String: Any] = [
+            "t": "mirror_info",
+            "codec": codec.rawValue,
+            "w": w,
+            "h": h,
+            "fps": fps,
+            "display": ["w": nativeW, "h": nativeH],
+            "displayId": displayId,
+        ]
+        if displays.count > 1 {
+            infoMsg["displays"] = displays.map { ["id": $0.id, "name": $0.name, "w": $0.w, "h": $0.h] as [String: Any] }
+        }
+        PeerBus.shared.send(to: sink, infoMsg)
         startTimer()
         if active?.cursorShapes == true { DispatchQueue.main.async { self.watchCursor(sink: sink) } }
     }

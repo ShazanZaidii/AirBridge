@@ -345,10 +345,10 @@ nonisolated final class Session: @unchecked Sendable {
                 manager?.peerRenamed(self)
             }
         case "clip":
-            ClipboardSync.receive(msg, from: peerId)
+            if !PeerStore.shared.isClipboardOff(peerId) { ClipboardSync.receive(msg, from: peerId) }
         case "clip_request":
             // §5: an iPhone's keyboard opened and asks what is on this clipboard now.
-            ClipboardSync.answer(peerId)
+            if !PeerStore.shared.isClipboardOff(peerId) { ClipboardSync.answer(peerId) }
         case "screen_time", "screen_time_icon":
             // §15: another device's screen time, shown in the AirBridge widget (ScreenTime/ScreenTimeHub.swift).
             ScreenTimeHub.shared.receive(from: peerInfo, type: t, msg)

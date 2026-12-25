@@ -90,7 +90,9 @@ nonisolated final class ProMirrorSession: PhoneMirrorBackend, @unchecked Sendabl
 
     /// Input in the mirror window's JSON vocabulary (see ProMirrorInput).
     func input(_ msg: [String: Any]) {
-        let clip = Self.wantsPaste(msg) ? NSPasteboard.general.string(forType: .string) : nil
+        let clip = Self.wantsPaste(msg) && !PeerStore.shared.isClipboardOff(peerId)
+            ? NSPasteboard.general.string(forType: .string)
+            : nil
         let box = MsgBox(msg)
         queue.async { [self] in
             guard active else { return }
@@ -334,6 +336,7 @@ nonisolated final class ProMirrorSession: PhoneMirrorBackend, @unchecked Sendabl
 
     /// The phone's clipboard changed (or answered ⌘C/⌘X): put it on the Mac.
     private func phoneClipboard(_ text: String) {
+        guard !PeerStore.shared.isClipboardOff(peerId) else { return }
         DispatchQueue.main.async {
             let pb = NSPasteboard.general
             guard !text.isEmpty, pb.string(forType: .string) != text else { return }

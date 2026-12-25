@@ -682,6 +682,7 @@ struct MenuView: View {
     @AppStorage(DropSettings.autoHideKey) private var autoHideCards = true
     @AppStorage(MacScreenshots.enabledKey) private var screenshotsToClipboard = false
     @AppStorage(Updater.checkKey) private var updateCheck = true
+    @AppStorage(PeerManager.forgetInactiveKey) private var forgetInactive = false
     @ObservedObject private var phoneNotifs = PhoneNotifCenter.shared
     @ObservedObject private var airWeb = AirWebWindow.shared
     @ObservedObject private var hud = TransferHUD.shared
@@ -1124,6 +1125,13 @@ struct MenuView: View {
                     }
                     Divider()
                 }
+                Toggle(tr("Sync Clipboard"), isOn: Binding(
+                    get: { !d.clipboardOff },
+                    set: { on in
+                        PeerStore.shared.setClipboardOff(!on, for: d.id)
+                        PeerManager.shared.refreshUI()
+                    }
+                ))
                 if d.connected {
                     Button(tr("Disconnect")) { PeerManager.shared.disconnect(peerId: d.id) }
                 } else if d.outbound {
@@ -1221,6 +1229,9 @@ struct MenuView: View {
                 .onChange(of: updateCheck) { updateCheck ? Updater.shared.look() : Updater.shared.later() }
             SettingToggleRow(icon: "power", title: tr("Open at login"), hint: tr("Phones reconnect and screen time counts from the start"),
                              isOn: Binding(get: { LoginItem.isOn }, set: { LoginItem.set($0) }))
+            SettingToggleRow(icon: "calendar.badge.minus", title: tr("Forget inactive devices after 30 days"),
+                             hint: tr("Removes paired devices that haven't connected in a month"), isOn: $forgetInactive)
+                .onChange(of: forgetInactive) { _, on in if on { PeerManager.shared.sweepInactive() } }
             LanguageRow()
             SettingActionRow(icon: "keyboard", title: tr("Tips and shortcuts"), hint: tr("What AirBridge can do, and the keys for it"),
                              action: tr("Open")) { TipsWindow.shared.show() }

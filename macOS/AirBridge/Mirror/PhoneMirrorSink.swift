@@ -10,6 +10,14 @@ nonisolated enum PhoneMirrorPhase: Equatable, Sendable {
     case stopped(String)
 }
 
+/// One display reported by a multi-display `mirror_source` (§8.7 `mirror_info.displays`).
+nonisolated struct MirrorDisplay: Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let w: Int
+    let h: Int
+}
+
 /// Snapshot published to the window on every change.
 nonisolated struct PhoneMirrorState: Equatable, Sendable {
     var phase: PhoneMirrorPhase = .connecting
@@ -25,6 +33,9 @@ nonisolated struct PhoneMirrorState: Equatable, Sendable {
     /// §8.7 `mirror_cursor`: the shape of the source's own cursor right now (a computer), shown as this Mac's pointer
     /// over the picture; nil = none sent (phones), the round touch pointer.
     var cursorShape: String?
+    /// Multi-display source (§8.7): all active displays when >1, and the id currently being streamed.
+    var displays: [MirrorDisplay] = []
+    var currentDisplayId: String?
 }
 
 /// Phone-as-source mirroring (protocol.md §8.7, Mac as `mirror_sink`): asks a phone for its screen, decodes the
@@ -45,6 +56,8 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
     private var wanted = (w: 1920, h: 1920)
     /// Pictures a second to ask for (`MirrorQuality`).
     private var fps = 60
+    /// Display chosen by the user (or carried across resizes/quality restarts); cleared if unplugged.
+    private var requestedDisplayId: String?
     private var received = 0
     private var lastAck = 0.0
     private var lastKeyReq = 0.0
@@ -82,10 +95,27 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
         }
     }
 
+    func selectDisplay(_ id: String) {
+        queue.async { [self] in
+            guard state.currentDisplayId != id || requestedDisplayId != id else { return }
+            requestedDisplayId = id
+            if active { ask() }
+        }
+    }
+
     private func ask() {
         // H.264 first: every Android encoder does it with low latency; HEVC is only taken when listed first.
-        PeerBus.shared.send(to: peer, ["t": "mirror_start", "codecs": ["h264", "hevc"], "maxW": wanted.w, "maxH": wanted.h,
-                                       "fps": fps, "bitrate": MirrorQuality.bitrate(w: wanted.w, h: wanted.h, fps: fps), "ackEvery": Self.ackEvery])
+        var msg: [String: Any] = [
+            "t": "mirror_start",
+            "codecs": ["h264", "hevc"],
+            "maxW": wanted.w,
+            "maxH": wanted.h,
+            "fps": fps,
+            "bitrate": MirrorQuality.bitrate(w: wanted.w, h: wanted.h, fps: fps),
+            "ackEvery": Self.ackEvery,
+        ]
+        if let displayId = requestedDisplayId ?? state.currentDisplayId { msg["displayId"] = displayId }
+        PeerBus.shared.send(to: peer, msg)
     }
 
     /// Ask for the stream, as large as the picture is shown.
@@ -139,6 +169,17 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
                 let d = msg["display"] as? [String: Any]
                 let w = Msg.int(msg["w"]) ?? 0, h = Msg.int(msg["h"]) ?? 0
                 guard w > 0, h > 0 else { return }
+                let displayId = (msg["displayId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                let parsedDisplays: [MirrorDisplay] = (msg["displays"] as? [[String: Any]] ?? []).compactMap { item in
+                    guard let id = item["id"] as? String, !id.isEmpty,
+                          let dw = Msg.int(item["w"]), dw > 0,
+                          let dh = Msg.int(item["h"]), dh > 0 else { return nil }
+                    let name = (item["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id
+                    return MirrorDisplay(id: id, name: name, w: dw, h: dh)
+                }
+                if let req = requestedDisplayId, !parsedDisplays.contains(where: { $0.id == req }) {
+                    requestedDisplayId = nil
+                }
                 if decoder?.codec != codec { decoder?.invalidate(); decoder = makeDecoder(codec) }
                 update { s in
                     if s.phase != .streaming { s.phase = .streaming }
@@ -146,6 +187,8 @@ nonisolated final class PhoneMirrorSession: @unchecked Sendable {
                     s.displayW = Msg.int(d?["w"]) ?? w
                     s.displayH = Msg.int(d?["h"]) ?? h
                     s.corner = Msg.int(d?["corner"]) ?? 0
+                    s.displays = parsedDisplays
+                    s.currentDisplayId = displayId
                 }
                 askKey(force: true)
             case "mirror_cursor":

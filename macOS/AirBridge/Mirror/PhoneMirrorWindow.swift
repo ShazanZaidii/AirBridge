@@ -351,10 +351,25 @@ final class MirrorWindow: NSWindow {
         }
     }
 
+    private func selectDisplay(_ id: String) {
+        session.selectDisplay(id)
+    }
+
     private func optionsMenu() -> NSMenu {
         let m = NSMenu()
         // How sharp and how smooth, for every screen shown here.
         for item in MirrorQuality.menuItems(on: window.screen) { m.addItem(item) }
+        if model.state.displays.count > 1 {
+            let dispItem = NSMenuItem(title: tr("Display"), action: nil, keyEquivalent: "")
+            let dispMenu = NSMenu()
+            for d in model.state.displays {
+                let item = MenuAction("\(d.name) (\(d.w)×\(d.h))") { [weak self] in self?.selectDisplay(d.id) }
+                item.state = d.id == model.state.currentDisplayId ? .on : .off
+                dispMenu.addItem(item)
+            }
+            dispItem.submenu = dispMenu
+            m.addItem(dispItem)
+        }
         m.addItem(.separator())
         // A computer's screen: no phone mirroring options, only how the keyboard works there.
         if root.computer {

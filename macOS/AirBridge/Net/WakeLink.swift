@@ -67,7 +67,10 @@ nonisolated final class WakeLink: NSObject, CBPeripheralManagerDelegate, @unchec
     /// The newest copied text, for every iPhone that isn't connected. Only the last one counts.
     func holdClip(_ msg: Data) {
         queue.async { [self] in
-            for id in Self.iPhones() where !connected.contains(id) { clip[id] = msg; ring(id) }
+            for id in Self.iPhones() where !connected.contains(id) && !PeerStore.shared.isClipboardOff(id) {
+                clip[id] = msg
+                ring(id)
+            }
         }
     }
 
@@ -105,7 +108,9 @@ nonisolated final class WakeLink: NSObject, CBPeripheralManagerDelegate, @unchec
         // A moment after connecting: the iPhone first says what it takes and asks for notifications.
         queue.asyncAfter(deadline: .now() + 0.3) { [self] in
             guard connected.contains(id) else { return }
-            if let c = clip.removeValue(forKey: id), let m = Proto.decode(c) { PeerManager.shared.send(to: id, m) }
+            if let c = clip.removeValue(forKey: id), !PeerStore.shared.isClipboardOff(id), let m = Proto.decode(c) {
+                PeerManager.shared.send(to: id, m)
+            }
             for f in files.removeValue(forKey: id) ?? [] { PeerManager.shared.sendFiles(f.urls, to: id, cleanup: f.cleanup) }
         }
     }

@@ -61,4 +61,23 @@ final class StaleDevicesTests: XCTestCase {
 
         XCTAssertEqual(failed, 0, "StaleDevices: \(failed) checks failed (printed above)")
     }
+
+    func testExpiredInactivePeers() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 86_400
+
+        let peers: [(id: String, lastSeen: Date?)] = [
+            (id: "nil-migrated", lastSeen: nil),
+            (id: "recent", lastSeen: now.addingTimeInterval(-5 * day)),
+            (id: "exact-boundary", lastSeen: now.addingTimeInterval(-30 * day)),
+            (id: "just-expired", lastSeen: now.addingTimeInterval(-30 * day - 1)),
+            (id: "ancient", lastSeen: now.addingTimeInterval(-90 * day)),
+            (id: "future-clock", lastSeen: now.addingTimeInterval(2 * day)),
+        ]
+
+        XCTAssertEqual(StaleDevices.expired(peers: peers, now: now), ["just-expired", "ancient"])
+        XCTAssertEqual(StaleDevices.expired(peers: peers, now: now, days: 7), ["exact-boundary", "just-expired", "ancient"])
+        XCTAssertEqual(StaleDevices.expired(peers: [], now: now), [])
+        XCTAssertEqual(StaleDevices.expired(peers: peers, now: now, days: 0), [])
+    }
 }

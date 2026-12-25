@@ -99,6 +99,7 @@ nonisolated final class TransferService: @unchecked Sendable {
         let total = files.reduce(Int64(0)) { $0 + $1.size }
         // A clipboard transfer (§5.1) is kept in a private cache folder, not in the downloads folder.
         let clip = msg.bool("clip") == true
+        if clip, PeerStore.shared.isClipboardOff(session.peerId) { reject("user"); return }
         let dir = clip ? ClipboardInbox.directory : TransferService.destination
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let free = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
