@@ -7,12 +7,22 @@ use serde_json::Value;
 pub const KIND_VIDEO: u8 = 0x03;
 pub const FLAG_KEY: u8 = 0x01;
 pub const FLAG_PARAMS: u8 = 0x02;
-/// §8.7: at most this many frames beyond the last ack; a keyframe at least every 2 s; stop after 3 s without acks.
+/// §8.7: at most this many frames beyond the last ack; tighter when the sink acks every frame (`ackEvery <= 1`).
 pub const MAX_UNACKED: usize = 12;
+pub const MAX_UNACKED_EACH: usize = 4;
 pub const KEY_EVERY_MS: u64 = 2000;
 pub const STALL_MS: u64 = 3000;
 /// While the screen is static the last frame is re-sent this often, so acks keep flowing.
 pub const REPEAT_MS: u64 = 100;
+/// Maximum software-encoded frame rate so high-refresh sinks do not overwhelm CPU encoding.
+pub const MAX_SOFT_FPS: u32 = 60;
+/// Maximum binary WebSocket frame size accepted by peers (1 MiB payload + 17 B framing headroom).
+pub const MAX_FRAME_BYTES: usize = 1_048_576 + 17;
+/// Adaptive bitrate bounds and thresholds.
+pub const MIN_BITRATE: u32 = 600_000;
+pub const LAG_CUT_MS: u64 = 150;
+pub const BITRATE_CUT_COOLDOWN_MS: u64 = 500;
+pub const BITRATE_RAISE_EVERY_MS: u64 = 2000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
@@ -69,6 +79,14 @@ pub fn frame(pts_us: u64, key: bool, annex_b: &[u8]) -> Vec<u8> {
     f
 }
 
+/// Builds a video frame only if it fits within [`MAX_FRAME_BYTES`]; returns `None` when oversized.
+pub fn frame_checked(pts_us: u64, key: bool, annex_b: &[u8]) -> Option<Vec<u8>> {
+    if 10usize.saturating_add(annex_b.len()) > MAX_FRAME_BYTES {
+        return None;
+    }
+    Some(frame(pts_us, key, annex_b))
+}
+
 /// §8.7 `mirror_cursor`: the cursor shapes a sink can show for its own pointer over the picture.
 pub const CURSOR_SHAPES: [&str; 14] = [
     "arrow", "text", "pointer", "wait", "progress", "crosshair", "move", "not-allowed", "ew-resize", "ns-resize",
@@ -101,40 +119,125 @@ pub fn cursor_message(shape: &str) -> Value {
     msg("mirror_cursor").str("shape", shape).build()
 }
 
-/// Flow control for one stream.
+/// Flow control and adaptive bitrate for one stream.
 pub struct Flow {
-    unacked: Vec<u64>,
+    /// `(pts, sent_at_ms)` for frames currently in flight.
+    unacked: Vec<(u64, u64)>,
+    max_unacked: usize,
     last_ack: u64,
     last_key: Option<u64>,
     key_wanted: bool,
+    bitrate: u32,
+    max_bitrate: u32,
+    min_bitrate: u32,
+    last_cut: Option<u64>,
+    last_raise: u64,
+    last_lag_ms: u64,
 }
 
 impl Flow {
     pub fn new(now: u64) -> Flow {
-        Flow { unacked: Vec::new(), last_ack: now, last_key: None, key_wanted: true }
+        Self::for_stream(now, 10, 8_000_000)
     }
+
+    pub fn with_request(now: u64, req: &Request) -> Flow {
+        Self::for_stream(now, req.ack_every, req.bitrate)
+    }
+
+    pub fn for_stream(now: u64, ack_every: u32, bitrate: u32) -> Flow {
+        let max_unacked = if ack_every <= 1 { MAX_UNACKED_EACH } else { MAX_UNACKED };
+        let max_bitrate = bitrate.max(1);
+        let min_bitrate = MIN_BITRATE.min(max_bitrate);
+        Flow {
+            unacked: Vec::new(),
+            max_unacked,
+            last_ack: now,
+            last_key: None,
+            key_wanted: true,
+            bitrate: max_bitrate,
+            max_bitrate,
+            min_bitrate,
+            last_cut: None,
+            last_raise: now,
+            last_lag_ms: 0,
+        }
+    }
+
     /// Room for another frame (drop, don't buffer, when the sink falls behind).
     pub fn can_send(&self) -> bool {
-        self.unacked.len() < MAX_UNACKED
+        self.unacked.len() < self.max_unacked
     }
+
+    /// Current adaptive target bitrate in bps.
+    pub fn bitrate(&self) -> u32 {
+        self.bitrate
+    }
+
+    /// Latest measured ack lag in milliseconds.
+    pub fn lag_ms(&self) -> u64 {
+        self.last_lag_ms
+    }
+
     /// The next frame must be a keyframe (start, `mirror_key`, or 2 s since the last).
     pub fn want_key(&self, now: u64) -> bool {
         self.key_wanted || self.last_key.is_none_or(|k| now.saturating_sub(k) >= KEY_EVERY_MS)
     }
+
     pub fn sent(&mut self, pts: u64, key: bool, now: u64) {
-        self.unacked.push(pts);
+        self.unacked.push((pts, now));
         if key {
             self.last_key = Some(now);
             self.key_wanted = false;
         }
     }
-    pub fn on_ack(&mut self, pts: u64, now: u64) {
-        self.unacked.retain(|p| *p > pts);
+
+    /// Records an ack for `pts` at `now` (ms). Returns `Some(new_bps)` when adaptive bitrate changed.
+    pub fn on_ack(&mut self, pts: u64, now: u64) -> Option<u32> {
+        let sent_at = self.unacked.iter().rev().find(|(p, _)| *p <= pts).map(|(_, t)| *t);
+        self.unacked.retain(|(p, _)| *p > pts);
         self.last_ack = now;
+        let sent_at = sent_at?;
+        let lag_ms = now.saturating_sub(sent_at);
+        self.last_lag_ms = lag_ms;
+
+        if lag_ms > LAG_CUT_MS {
+            self.last_raise = now;
+            if self.last_cut.is_none_or(|c| now.saturating_sub(c) >= BITRATE_CUT_COOLDOWN_MS) {
+                self.last_cut = Some(now);
+                let next = ((self.bitrate as u64 * 3) / 4).max(self.min_bitrate as u64) as u32;
+                if next != self.bitrate {
+                    self.bitrate = next;
+                    return Some(next);
+                }
+            }
+        } else if self.bitrate < self.max_bitrate && now.saturating_sub(self.last_raise) >= BITRATE_RAISE_EVERY_MS {
+            self.last_raise = now;
+            let next = ((self.bitrate as u64 * 6) / 5).min(self.max_bitrate as u64) as u32;
+            if next != self.bitrate {
+                self.bitrate = next;
+                return Some(next);
+            }
+        }
+        None
     }
+
+    /// Called when an encoded frame exceeded [`MAX_FRAME_BYTES`] and was dropped: forces a keyframe and trims bitrate.
+    pub fn on_oversize(&mut self, now: u64) -> Option<u32> {
+        self.key_wanted = true;
+        self.last_raise = now;
+        self.last_cut = Some(now);
+        let next = ((self.bitrate as u64 * 3) / 4).max(self.min_bitrate as u64) as u32;
+        if next != self.bitrate {
+            self.bitrate = next;
+            return Some(next);
+        }
+        None
+    }
+
     pub fn on_key_request(&mut self) {
         self.key_wanted = true;
     }
+
     /// The sink stopped acking: stop the stream.
     pub fn stalled(&self, now: u64) -> bool {
         now.saturating_sub(self.last_ack) >= STALL_MS
@@ -186,6 +289,65 @@ mod tests {
         assert!(f.want_key(600));
         assert!(!f.stalled(3000));
         assert!(f.stalled(3600), "no ack for 3 s");
+    }
+
+    #[test]
+    fn ack_every_one_caps_in_flight_at_four() {
+        let req = Request { max_w: 1600, max_h: 1000, fps: 60, bitrate: 8_000_000, ack_every: 1 };
+        let mut f = Flow::with_request(0, &req);
+        for p in 1..=4 {
+            assert!(f.can_send(), "room before frame {p}");
+            f.sent(p, p == 1, p * 16);
+        }
+        assert!(!f.can_send(), "4 unacked reached when ackEvery == 1");
+        f.on_ack(1, 80);
+        assert!(f.can_send(), "ack frees one slot");
+    }
+
+    #[test]
+    fn adaptive_bitrate_cuts_on_lag_and_recovers_when_healthy() {
+        let mut f = Flow::for_stream(0, 1, 4_000_000);
+        // High lag (> 150 ms) cuts bitrate by 25%: 4_000_000 -> 3_000_000.
+        f.sent(1, true, 0);
+        assert_eq!(f.on_ack(1, 200), Some(3_000_000));
+        assert_eq!(f.lag_ms(), 200);
+        assert_eq!(f.bitrate(), 3_000_000);
+
+        // Cooldown (500 ms): another high-lag ack 300 ms later must not cut again.
+        f.sent(2, false, 300);
+        assert_eq!(f.on_ack(2, 500), None);
+        assert_eq!(f.bitrate(), 3_000_000);
+
+        // After cooldown (>= 500 ms since 200 ms -> at 800 ms), high lag cuts again: 3_000_000 -> 2_250_000.
+        f.sent(3, false, 600);
+        assert_eq!(f.on_ack(3, 800), Some(2_250_000));
+
+        // Healthy acks recover +20% every 2 s: 800 + 2000 = 2800 -> 2_700_000.
+        f.sent(4, false, 2750);
+        assert_eq!(f.on_ack(4, 2800), Some(2_700_000));
+        // Too soon for next raise (only 1 s later).
+        f.sent(5, false, 3750);
+        assert_eq!(f.on_ack(5, 3800), None);
+        // Next 2 s window (4800 ms): 2_700_000 * 6 / 5 = 3_240_000.
+        f.sent(6, false, 4750);
+        assert_eq!(f.on_ack(6, 4800), Some(3_240_000));
+
+        // Floor check: repeated high-lag cuts never go below MIN_BITRATE (600_000).
+        let mut t = 6000;
+        for i in 10..40u64 {
+            f.sent(i, false, t);
+            t += 600;
+            f.on_ack(i, t);
+        }
+        assert_eq!(f.bitrate(), MIN_BITRATE);
+    }
+
+    #[test]
+    fn max_frame_size_guard() {
+        let ok = vec![0u8; MAX_FRAME_BYTES - 10];
+        assert!(frame_checked(1, true, &ok).is_some(), "exact limit fits");
+        let too_big = vec![0u8; MAX_FRAME_BYTES - 9];
+        assert!(frame_checked(2, true, &too_big).is_none(), "1 byte over limit is rejected");
     }
 
     #[test]

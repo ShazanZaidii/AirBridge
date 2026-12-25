@@ -300,36 +300,55 @@ component SideRow inherits Rectangle {
     in property <PlacementRow> p;
     callback place(int);
     callback step(int);
+    callback align(int);
     property <bool> above: max(w0.preferred-width, w1.preferred-width, w2.preferred-width, w3.preferred-width, w4.preferred-width) + 2px > (root.width - 264px) / 5;
     property <[string]> sides: [W.t("Off"), W.t("Left"), W.t("Right"), W.t("Top"), W.t("Bottom")];
-    height: above ? 64px : 32px;
+    property <float> span: p.end - p.start;
+    property <int> aligned: root.span >= 0.99 ? -1 : p.start <= 0.015 ? 0 : p.end >= 0.985 ? 2 : abs((p.start + p.end) / 2 - 0.5) <= 0.015 ? 1 : -1;
+    height: (above ? 64px : 32px) + (p.edge != 0 ? 34px : 0px);
     w0 := Text { visible: false; text: W.t("Off"); font-size: 12.5px; font-weight: 600; }
     w1 := Text { visible: false; text: W.t("Left"); font-size: 12.5px; font-weight: 600; }
     w2 := Text { visible: false; text: W.t("Right"); font-size: 12.5px; font-weight: 600; }
     w3 := Text { visible: false; text: W.t("Top"); font-size: 12.5px; font-weight: 600; }
     w4 := Text { visible: false; text: W.t("Bottom"); font-size: 12.5px; font-weight: 600; }
-    if !root.above: HorizontalLayout {
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            width: 128px;
-            Text { text: p.name; color: Ink.text; font-size: 13.5px; overflow: elide; }
-            if !p.online: Text { height: self.preferred-height + W.deep; text: W.t("Offline"); color: Ink.tertiary; font-size: 12px; }
-        }
-        Segmented { horizontal-stretch: 1; label: W.t1("Edge for {0}", p.name); titles: root.sides; selected: p.edge; picked(i) => { root.place(i); } }
-        EdgeShare { p: p; step(by) => { root.step(by); } }
-    }
-    if root.above: VerticalLayout {
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         spacing: 6px;
-        HorizontalLayout {
-            height: 26px;
-            spacing: 8px;
-            Text { text: p.name; color: Ink.text; font-size: 13.5px; overflow: elide; vertical-alignment: center; }
-            if !p.online: Text { text: W.t("Offline"); color: Ink.tertiary; font-size: 12px; vertical-alignment: center; }
-            Rectangle { horizontal-stretch: 1; }
+        if !root.above: HorizontalLayout {
+            height: 32px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                width: 128px;
+                Text { text: p.name; color: Ink.text; font-size: 13.5px; overflow: elide; }
+                if !p.online: Text { height: self.preferred-height + W.deep; text: W.t("Offline"); color: Ink.tertiary; font-size: 12px; }
+            }
+            Segmented { horizontal-stretch: 1; label: W.t1("Edge for {0}", p.name); titles: root.sides; selected: p.edge; picked(i) => { root.place(i); } }
             EdgeShare { p: p; step(by) => { root.step(by); } }
         }
-        Segmented { label: W.t1("Edge for {0}", p.name); titles: root.sides; selected: p.edge; picked(i) => { root.place(i); } }
+        if root.above: VerticalLayout {
+            height: 64px;
+            spacing: 6px;
+            HorizontalLayout {
+                height: 26px;
+                spacing: 8px;
+                Text { text: p.name; color: Ink.text; font-size: 13.5px; overflow: elide; vertical-alignment: center; }
+                if !p.online: Text { text: W.t("Offline"); color: Ink.tertiary; font-size: 12px; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                EdgeShare { p: p; step(by) => { root.step(by); } }
+            }
+            Segmented { label: W.t1("Edge for {0}", p.name); titles: root.sides; selected: p.edge; picked(i) => { root.place(i); } }
+        }
+        if p.edge != 0: HorizontalLayout {
+            height: 28px;
+            spacing: 12px;
+            if !root.above: Rectangle { width: 128px; }
+            Segmented { height: 28px; horizontal-stretch: 1; label: W.t1("Position for {0}", p.name); titles: [W.t("Start"), W.t("Middle"), W.t("End")]; selected: root.aligned; picked(i) => { root.align(i); } }
+            if !root.above: Rectangle { width: 98px; }
+        }
     }
 }
 
@@ -647,6 +666,8 @@ export component MainWindow inherits Window {
     callback resize(string, float, float, bool);
     /// Shorter (-1) or longer (1) by a tenth of the edge.
     callback step(string, int);
+    /// Snap along the current edge: 0 Start, 1 Middle, 2 End.
+    callback align(string, int);
     in property <bool> alt-cross;
     in property <string> controlling;
     in property <string> controlled;
@@ -1131,7 +1152,7 @@ export component MainWindow inherits Window {
                     }
                     Arrangement { rows: root.placements; size-label: root.screen-label; place(id, e, at) => { root.place(id, e, at); } resize(id, a, b, done) => { root.resize(id, a, b, done); } }
                     if root.placements.length == 0: Text { height: self.preferred-height + W.deep; text: W.t("No controllable devices connected yet. Connect a phone or Mac to arrange it here."); color: Ink.secondary; font-size: 13px; wrap: word-wrap; }
-                    for p in root.placements: SideRow { p: p; place(i) => { root.place(p.id, i, 0.5); } step(by) => { root.step(p.id, by); } }
+                    for p in root.placements: SideRow { p: p; place(i) => { root.place(p.id, i, 0.5); } step(by) => { root.step(p.id, by); } align(i) => { root.align(p.id, i); } }
                     Hairline { }
                     HorizontalLayout {
                         spacing: 12px;

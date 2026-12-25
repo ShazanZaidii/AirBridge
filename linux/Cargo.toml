@@ -57,11 +57,12 @@ wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "mm"] }
 qrcode = { version = "0.14", default-features = false }
 openh264 = "0.8"
+openh264-sys2 = "0.8"
 pipewire = "0.8"
-x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput", "screensaver"] }
+x11rb = { version = "0.13", features = ["xtest", "randr", "xfixes", "xinput", "screensaver", "shm"] }
 ashpd = { version = "0.10", default-features = false, features = ["tokio"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 # libei (the InputCapture portal's input stream on Wayland).

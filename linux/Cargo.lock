@@ -3102,6 +3102,7 @@ name = "media"
 version = "3.6.3"
 dependencies = [
  "openh264",
+ "openh264-sys2",
 ]
 
 [[package]]

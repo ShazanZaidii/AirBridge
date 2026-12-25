@@ -36,6 +36,14 @@ impl Edge {
     pub const ALL: [Edge; 4] = [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom];
 }
 
+/// Corner/middle alignment presets along an edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EdgeAlign {
+    Start,
+    Middle,
+    End,
+}
+
 /// Where a device sits around this screen: an edge (none = parked) and the part of it, as fractions of the edge.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
@@ -191,6 +199,21 @@ impl Layout {
         let free = [Edge::Right, Edge::Left].into_iter().find(|e| self.on(*e).is_none());
         self.map.insert(id.into(), Placement { edge: free, start: 0.25, end: 0.75, name: name.into() });
         true
+    }
+
+    /// Snaps `id` to the start, middle, or end of its current edge while keeping its size (shrinking full-edge
+    /// placements to half so alignment has an effect).
+    pub fn align(&mut self, id: &str, align: EdgeAlign) {
+        let Some(p) = self.map.get(id).cloned() else { return };
+        let Some(edge) = p.edge else { return };
+        let cur = (p.end - p.start).clamp(0.1, 1.0);
+        let size = if cur >= 0.99 { 0.5 } else { cur };
+        let (a, b) = match align {
+            EdgeAlign::Start => (0.0, size),
+            EdgeAlign::Middle => ((1.0 - size) / 2.0, (1.0 + size) / 2.0),
+            EdgeAlign::End => (1.0 - size, 1.0),
+        };
+        self.set(id, Some(edge), a, b, &p.name);
     }
 
     pub fn remove(&mut self, id: &str) -> bool {
@@ -1010,6 +1033,52 @@ mod tests {
         assert_eq!(span(&l, "c"), (Some(Edge::Right), 0, 100), "the next one takes the part that is left");
         assert_eq!(Layout::from_json(&l.to_json()), l);
         assert!(!l.auto_assign("c", "C"), "known and unchanged");
+    }
+
+    #[test]
+    fn align_solo_less_than_one_preserves_size() {
+        let mut l = Layout::default();
+        l.set("a", Some(Edge::Right), 0.2, 0.6, "A");
+        let span = |l: &Layout, k: &str| ((l.map[k].start * 100.0).round() as i32, (l.map[k].end * 100.0).round() as i32);
+        l.align("a", EdgeAlign::Start);
+        assert_eq!(span(&l, "a"), (0, 40));
+        l.align("a", EdgeAlign::Middle);
+        assert_eq!(span(&l, "a"), (30, 70));
+        l.align("a", EdgeAlign::End);
+        assert_eq!(span(&l, "a"), (60, 100));
+    }
+
+    #[test]
+    fn align_solo_full_edge_shrinks_to_half() {
+        let mut l = Layout::default();
+        l.set("a", Some(Edge::Left), 0.0, 1.0, "A");
+        let span = |l: &Layout, k: &str| ((l.map[k].start * 100.0).round() as i32, (l.map[k].end * 100.0).round() as i32);
+        l.align("a", EdgeAlign::End);
+        assert_eq!(span(&l, "a"), (50, 100));
+        l.set("a", Some(Edge::Left), 0.0, 1.0, "A");
+        l.align("a", EdgeAlign::Middle);
+        assert_eq!(span(&l, "a"), (25, 75));
+        l.set("a", Some(Edge::Left), 0.0, 1.0, "A");
+        l.align("a", EdgeAlign::Start);
+        assert_eq!(span(&l, "a"), (0, 50));
+    }
+
+    #[test]
+    fn align_shared_edge_swaps_and_clamps() {
+        let mut l = Layout::default();
+        l.set("a", Some(Edge::Right), 0.0, 0.5, "A");
+        l.set("b", Some(Edge::Right), 0.5, 1.0, "B");
+        let span = |l: &Layout, k: &str| ((l.map[k].start * 100.0).round() as i32, (l.map[k].end * 100.0).round() as i32);
+        assert_eq!((span(&l, "a"), span(&l, "b")), ((0, 50), (50, 100)));
+        // Aligning A to End swaps A and B cleanly.
+        l.align("a", EdgeAlign::End);
+        assert_eq!((span(&l, "b"), span(&l, "a")), ((0, 50), (50, 100)));
+        // With a gap before a neighbor, aligning clamps at the neighbor without overlapping.
+        let mut g = Layout::default();
+        g.map.insert("a".into(), Placement { edge: Some(Edge::Right), start: 0.0, end: 0.3, name: "A".into() });
+        g.map.insert("b".into(), Placement { edge: Some(Edge::Right), start: 0.6, end: 1.0, name: "B".into() });
+        g.align("a", EdgeAlign::Middle); // wants 0.35..0.65 -> clamps against b at 0.3..0.6
+        assert_eq!((span(&g, "a"), span(&g, "b")), ((30, 60), (60, 100)));
     }
 
     #[test]

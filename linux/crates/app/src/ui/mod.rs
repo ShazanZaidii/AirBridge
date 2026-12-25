@@ -6,7 +6,7 @@ mod qr;
 
 use crate::service::{self, Command, Notice};
 use crate::state::{plat_label, AppState};
-use features::edge::{Edge, Layout};
+use features::edge::{Edge, EdgeAlign, Layout};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -574,14 +574,23 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
                 }
             }, done)
         });
+        let f = change.clone();
         window.on_step(move |id, by| {
-            change(&id, &|l| {
+            f(&id, &|l| {
                 let p = l.map[id.as_str()].clone();
                 let size = ((p.end - p.start) * 10.0 + by as f64).round().clamp(1.0, 10.0) / 10.0;
                 // It grows towards the free side, and from the end when both are free.
                 let a = p.start.min(1.0 - size);
                 l.set(&id, p.edge, a, a + size, &p.name);
             }, true)
+        });
+        window.on_align(move |id, i| {
+            let a = match i {
+                0 => EdgeAlign::Start,
+                1 => EdgeAlign::Middle,
+                _ => EdgeAlign::End,
+            };
+            change(&id, &|l| l.align(&id, a), true);
         });
         let (w, s, c) = (window.as_weak(), state.clone(), commands.clone());
         window.on_set_push(move |i| {

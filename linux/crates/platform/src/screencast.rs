@@ -1,15 +1,17 @@
 //! Wayland screen capture: the ScreenCast portal (xdg-desktop-portal) picks the monitor and opens a PipeWire remote;
-//! a PipeWire stream on its own thread keeps the newest frame (BGRX, mapped memory) for [`PortalCapture::grab`].
-//! Dropping the capture ends the stream and closes the portal session, so the desktop stops sharing the screen (and
-//! its "screen is being shared" indicator goes) as soon as nobody mirrors this computer (#37).
+//! a PipeWire stream on its own thread drains stale buffers, copies into a recycled buffer outside the mutex, and
+//! publishes the newest [`FrameBuf`] via `Arc` + `Condvar` for zero-copy handoff. Dropping the capture ends the stream
+//! and closes the portal session, so the desktop stops sharing the screen as soon as nobody mirrors this computer (#37).
 
+use crate::capture::FrameBuf;
 use ashpd::desktop::screencast::{CursorMode, Screencast, SourceType};
 use ashpd::desktop::PersistMode;
 use pipewire as pw;
 use pw::spa;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 fn token_path() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
@@ -20,31 +22,45 @@ fn token_path() -> PathBuf {
 }
 
 #[derive(Default)]
-struct Shared {
-    /// Newest frame as BGRX, its stride, and size.
-    frame: Option<(Vec<u8>, usize)>,
+struct SharedState {
+    /// Newest frame handed off zero-copy via Arc.
+    frame: Option<Arc<FrameBuf>>,
     /// Counts the frames the desktop delivered, so a grab can tell a new one from the one before.
     seq: u64,
     size: (usize, usize),
-    /// The stream delivers R and B swapped (RGBx / RGBA).
-    swap_rb: bool,
+    /// The stream delivers R and B swapped (RGBx / RGBA); handled directly during I420 conversion.
+    rgbx: bool,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Shared {
+    state: Mutex<SharedState>,
+    ready: Condvar,
 }
 
 pub struct PortalCapture {
-    shared: Arc<Mutex<Shared>>,
+    shared: Arc<Shared>,
     /// Ends the stream; the thread then closes the portal session.
     stop: pw::channel::Sender<()>,
 }
 
 impl Drop for PortalCapture {
     fn drop(&mut self) {
+        {
+            let mut g = self.shared.state.lock().unwrap();
+            g.closed = true;
+            g.frame = None;
+        }
+        self.shared.ready.notify_all();
         let _ = self.stop.send(());
     }
 }
 
 impl PortalCapture {
-    pub fn open() -> Result<PortalCapture, String> {
-        let shared = Arc::new(Mutex::new(Shared::default()));
+    pub fn open(fps: u32) -> Result<PortalCapture, String> {
+        let max_fps = fps.clamp(1, 60);
+        let shared = Arc::new(Shared::default());
         let (stop, stopped) = pw::channel::channel::<()>();
         let (ready, started) = std::sync::mpsc::channel::<Result<(), String>>();
         let s = shared.clone();
@@ -66,11 +82,17 @@ impl PortalCapture {
                     };
                     match start_portal(&proxy, &session).await {
                         Ok((fd, node, size)) => {
-                            s.lock().unwrap().size = size;
+                            s.state.lock().unwrap().size = size;
                             let _ = ready.send(Ok(()));
-                            if let Err(e) = run_stream(fd, node, s, stopped) {
+                            if let Err(e) = run_stream(fd, node, max_fps, s.clone(), stopped) {
                                 eprintln!("airbridge: PipeWire stream ended: {e}");
                             }
+                            {
+                                let mut g = s.state.lock().unwrap();
+                                g.closed = true;
+                                g.frame = None;
+                            }
+                            s.ready.notify_all();
                         }
                         Err(e) => {
                             let _ = ready.send(Err(e));
@@ -87,17 +109,41 @@ impl PortalCapture {
     }
 
     pub fn size(&self) -> (usize, usize) {
-        self.shared.lock().unwrap().size
+        self.shared.state.lock().unwrap().size
     }
 
-    pub fn grab(&self) -> Option<(Vec<u8>, usize)> {
-        let g = self.shared.lock().unwrap();
-        g.frame.clone()
+    /// Zero-copy handoff of the newest frame, if one has arrived.
+    pub fn grab(&self) -> Option<Arc<FrameBuf>> {
+        self.shared.state.lock().unwrap().frame.clone()
+    }
+
+    /// Waits up to `timeout` for a frame newer than `last_seq`, returning `(frame, new_seq)` atomically.
+    pub fn grab_wait(&self, last_seq: u64, timeout: Duration) -> Option<(Arc<FrameBuf>, u64)> {
+        let deadline = Instant::now() + timeout;
+        let mut g = self.shared.state.lock().unwrap();
+        loop {
+            if g.seq != last_seq {
+                if let Some(frame) = g.frame.as_ref() {
+                    return Some((Arc::clone(frame), g.seq));
+                }
+            }
+            if g.closed {
+                return None;
+            }
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                return None;
+            };
+            let (guard, res) = self.shared.ready.wait_timeout(g, rem).unwrap();
+            g = guard;
+            if res.timed_out() && g.seq == last_seq {
+                return None;
+            }
+        }
     }
 
     /// How many frames the desktop has delivered so far: the same number means the same picture.
     pub fn seq(&self) -> u64 {
-        self.shared.lock().unwrap().seq
+        self.shared.state.lock().unwrap().seq
     }
 }
 
@@ -119,8 +165,38 @@ async fn start_portal(proxy: &Screencast<'_>, session: &ashpd::desktop::Session<
     Ok((fd, node, size))
 }
 
+struct StreamUserData {
+    shared: Arc<Shared>,
+    size: (usize, usize),
+    rgbx: bool,
+    /// Previously published frames returned for buffer reuse once consumers drop their Arcs.
+    spares: Vec<Arc<FrameBuf>>,
+}
+
+impl StreamUserData {
+    fn take_buffer(&mut self, need: usize) -> Vec<u8> {
+        // Recycle any spare that is uniquely owned (no consumer reading it).
+        if let Some(pos) = self.spares.iter().position(|a| Arc::strong_count(a) == 1) {
+            let arc = self.spares.swap_remove(pos);
+            if let Ok(mut fb) = Arc::try_unwrap(arc) {
+                fb.data.resize(need, 0);
+                return fb.data;
+            }
+        }
+        vec![0u8; need]
+    }
+
+    fn return_spare(&mut self, old: Arc<FrameBuf>) {
+        if self.spares.len() >= 3 {
+            // Drop any uniquely-owned oldest spare first to keep memory bounded.
+            self.spares.remove(0);
+        }
+        self.spares.push(old);
+    }
+}
+
 /// Runs until `stop` says so, or the desktop ends the stream (the user stopped sharing from its panel).
-fn run_stream(fd: OwnedFd, node: u32, shared: Arc<Mutex<Shared>>, stop: pw::channel::Receiver<()>) -> Result<(), pw::Error> {
+fn run_stream(fd: OwnedFd, node: u32, max_fps: u32, shared: Arc<Shared>, stop: pw::channel::Receiver<()>) -> Result<(), pw::Error> {
     pw::init();
     let mainloop = pw::main_loop::MainLoop::new(None)?;
     let _stop = stop.attach(mainloop.loop_(), {
@@ -139,51 +215,72 @@ fn run_stream(fd: OwnedFd, node: u32, shared: Arc<Mutex<Shared>>, stop: pw::chan
             *pw::keys::MEDIA_ROLE => "Screen",
         },
     )?;
+    let init_size = shared.state.lock().unwrap().size;
+    let ud = StreamUserData { shared, size: init_size, rgbx: false, spares: Vec::with_capacity(3) };
     let _listener = stream
-        .add_local_listener_with_user_data(shared)
-        .state_changed(move |_, shared, _, new| {
+        .add_local_listener_with_user_data(ud)
+        .state_changed(move |_, ud, _, new| {
             if matches!(new, pw::stream::StreamState::Error(_) | pw::stream::StreamState::Unconnected) {
                 eprintln!("airbridge: the desktop ended screen sharing: {new:?}");
-                shared.lock().unwrap().frame = None;
+                {
+                    let mut g = ud.shared.state.lock().unwrap();
+                    g.closed = true;
+                    g.frame = None;
+                }
+                ud.shared.ready.notify_all();
                 ended.quit();
             }
         })
-        .param_changed(|_, shared, id, param| {
+        .param_changed(|_, ud, id, param| {
             let Some(param) = param else { return };
             if id != spa::param::ParamType::Format.as_raw() {
                 return;
             }
             let mut info = spa::param::video::VideoInfoRaw::default();
             if info.parse(param).is_ok() {
-                let mut g = shared.lock().unwrap();
-                g.size = (info.size().width as usize, info.size().height as usize);
-                g.swap_rb = matches!(info.format(), spa::param::video::VideoFormat::RGBx | spa::param::video::VideoFormat::RGBA);
+                let size = (info.size().width as usize, info.size().height as usize);
+                let rgbx = matches!(info.format(), spa::param::video::VideoFormat::RGBx | spa::param::video::VideoFormat::RGBA);
+                ud.size = size;
+                ud.rgbx = rgbx;
+                let mut g = ud.shared.state.lock().unwrap();
+                g.size = size;
+                g.rgbx = rgbx;
             }
         })
-        .process(|stream, shared| {
-            let Some(mut buffer) = stream.dequeue_buffer() else { return };
+        .process(|stream, ud| {
+            // Drain all queued PipeWire buffers and keep only the newest so stale frames are discarded immediately.
+            let mut newest = None;
+            while let Some(buf) = stream.dequeue_buffer() {
+                newest = Some(buf);
+            }
+            let Some(mut buffer) = newest else { return };
             let datas = buffer.datas_mut();
             let Some(d) = datas.first_mut() else { return };
-            let (size, stride) = (d.chunk().size() as usize, d.chunk().stride().max(0) as usize);
+            let (size, raw_stride) = (d.chunk().size() as usize, d.chunk().stride().max(0) as usize);
             let Some(bytes) = d.data() else { return };
-            let mut g = shared.lock().unwrap();
-            let (w, h) = g.size;
-            let stride = if stride == 0 { w * 4 } else { stride };
-            if w == 0 || h == 0 || bytes.len() < stride * h || size == 0 {
+            let (w, h) = ud.size;
+            let stride = if raw_stride == 0 { w * 4 } else { raw_stride };
+            let need = stride.saturating_mul(h);
+            if w == 0 || h == 0 || need == 0 || bytes.len() < need || size == 0 {
                 return;
             }
-            let mut px = bytes[..stride * h].to_vec();
-            if g.swap_rb {
-                for p in px.chunks_exact_mut(4) {
-                    p.swap(0, 2);
-                }
+            // Copy into a recycled buffer OUTSIDE the mutex, with zero RGB/BGR swizzle here.
+            let mut px = ud.take_buffer(need);
+            px.copy_from_slice(&bytes[..need]);
+            let frame = Arc::new(FrameBuf { data: px, stride, width: w, height: h, rgbx: ud.rgbx });
+            let prev = {
+                let mut g = ud.shared.state.lock().unwrap();
+                g.seq += 1;
+                g.frame.replace(frame)
+            };
+            ud.shared.ready.notify_all();
+            if let Some(old) = prev {
+                ud.return_spare(old);
             }
-            g.frame = Some((px, stride));
-            g.seq += 1;
         })
         .register()?;
 
-    // Ask for raw, CPU-mapped frames in a 4-byte format at any size, up to 120 a second (the desktop sends at most its refresh).
+    // Ask for raw, CPU-mapped frames in a 4-byte format capped at the requested software-encode frame rate.
     let obj = spa::pod::object!(
         spa::utils::SpaTypes::ObjectParamFormat,
         spa::param::ParamType::EnumFormat,
@@ -214,9 +311,9 @@ fn run_stream(fd: OwnedFd, node: u32, shared: Arc<Mutex<Shared>>, stop: pw::chan
             Choice,
             Range,
             Fraction,
-            spa::utils::Fraction { num: 120, denom: 1 },
+            spa::utils::Fraction { num: max_fps, denom: 1 },
             spa::utils::Fraction { num: 0, denom: 1 },
-            spa::utils::Fraction { num: 240, denom: 1 }
+            spa::utils::Fraction { num: max_fps, denom: 1 }
         ),
     );
     let values: Vec<u8> = spa::pod::serialize::PodSerializer::serialize(std::io::Cursor::new(Vec::new()), &spa::pod::Value::Object(obj))
