@@ -59,8 +59,8 @@ pub enum Notice {
     PeerRenamed { id: String, name: String },
     /// The phone's call (`None` = no call).
     Call(Option<crate::notif::CallItem>),
-    /// A device's battery (`None` = gone with the device).
-    Battery { id: String, level: Option<(u8, bool)> },
+    /// A device's battery and connected Bluetooth accessories (`level: None` and empty accessories = gone with the device).
+    Battery { id: String, level: Option<(u8, bool)>, accessories: Vec<features::notif::BatteryAccessory> },
 }
 
 /// From the front end.

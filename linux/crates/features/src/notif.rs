@@ -212,9 +212,63 @@ pub fn open(key: &str) -> Value {
     msg("notif_open").str("key", key).build()
 }
 
+/// A Bluetooth accessory's battery reported inside a peer's `dev_battery` message (§14).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatteryAccessory {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub pct: u8,
+    pub charging: bool,
+}
+
+/// Normalizes an accessory kind to one of the supported widget kinds.
+pub fn normalize_accessory_kind(kind: &str) -> &'static str {
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "headphones" => "headphones",
+        "earbuds" => "earbuds",
+        "watch" => "watch",
+        "speaker" => "speaker",
+        "keyboard" => "keyboard",
+        "mouse" => "mouse",
+        _ => "accessory",
+    }
+}
+
 /// §14: a device's battery, `(pct, charging)`.
 pub fn battery(m: &Value) -> Option<(u8, bool)> {
     (m.t() == Some("dev_battery")).then(|| (m.u("pct").unwrap_or(0).min(100) as u8, m.get("charging").and_then(|v| v.as_bool()) == Some(true)))
+}
+
+/// §14: optional Bluetooth accessories attached to a peer in its `dev_battery` message.
+pub fn battery_accessories(m: &Value) -> Vec<BatteryAccessory> {
+    if m.t() != Some("dev_battery") {
+        return Vec::new();
+    }
+    let Some(arr) = m.get("accessories").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in arr {
+        let Some(pct) = item.get("pct").and_then(|v| v.as_u64()).filter(|&p| p <= 100) else {
+            continue;
+        };
+        let name = item.get("name").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
+        if name.is_empty() {
+            continue;
+        }
+        let id = item
+            .get("id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(name)
+            .to_string();
+        let kind = normalize_accessory_kind(item.get("kind").and_then(|v| v.as_str()).unwrap_or(""));
+        let charging = item.get("charging").and_then(|v| v.as_bool()) == Some(true);
+        out.push(BatteryAccessory { id, name: name.to_string(), kind: kind.to_string(), pct: pct as u8, charging });
+    }
+    out
 }
 
 /// What a failed command means, for a short notice.
@@ -292,6 +346,26 @@ mod tests {
         assert_eq!(action("a", 1)["i"], 1);
         assert_eq!(sub(true, false)["calls"], false);
         assert_eq!(battery(&json!({"t":"dev_battery","pct":87,"charging":true})), Some((87, true)));
+        assert_eq!(
+            battery_accessories(&json!({
+                "t": "dev_battery",
+                "pct": 87,
+                "charging": true,
+                "accessories": [
+                    {"id": "bt-1", "name": "Sony WH-1000XM5", "kind": "headphones", "pct": 80, "charging": false},
+                    {"id": "", "name": "Galaxy Buds", "kind": "EARBUDS", "pct": 45, "charging": true},
+                    {"id": "bad", "name": "Broken", "kind": "watch", "pct": 140},
+                    {"id": "empty", "name": "  ", "kind": "mouse", "pct": 50},
+                    {"id": "other", "name": "Stylus", "kind": "pen", "pct": 90}
+                ]
+            })),
+            vec![
+                BatteryAccessory { id: "bt-1".into(), name: "Sony WH-1000XM5".into(), kind: "headphones".into(), pct: 80, charging: false },
+                BatteryAccessory { id: "Galaxy Buds".into(), name: "Galaxy Buds".into(), kind: "earbuds".into(), pct: 45, charging: true },
+                BatteryAccessory { id: "other".into(), name: "Stylus".into(), kind: "accessory".into(), pct: 90, charging: false },
+            ]
+        );
+        assert!(battery_accessories(&json!({"t":"dev_battery","pct":87,"charging":true})).is_empty());
         assert!(matches!(&p.apply(&json!({"t":"notif_result","key":"a","op":"reply","ok":false,"reason":"gone"}))[..], [Change::Failed { .. }]));
         assert_eq!(failure_text("reply", "gone"), "Couldn't send the reply: the notification is gone");
     }

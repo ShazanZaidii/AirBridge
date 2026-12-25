@@ -30,7 +30,12 @@ static LAST: Mutex<String> = Mutex::new(String::new());
 
 /// Keeps widgets.json current (only rewritten when what it says changed).
 pub fn write(st: &crate::state::AppState) {
-    let devs: Vec<features::widgets::Dev> = st.devices.iter().filter(|d| d.connected).map(|d| features::widgets::Dev { name: &d.name, plat: &d.plat, battery: d.battery }).collect();
+    let devs: Vec<features::widgets::Dev> = st
+        .devices
+        .iter()
+        .filter(|d| d.connected)
+        .map(|d| features::widgets::Dev { name: &d.name, plat: &d.plat, battery: d.battery, accessories: &d.accessories })
+        .collect();
     let today = features::screentime::day_key(chrono::Local::now().date_naive());
     let v = features::widgets::build(&devs, platform::power::battery(), &st.screen_time, &today);
     let text = v.to_string();

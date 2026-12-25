@@ -15,6 +15,8 @@ pub struct Device {
     pub can_send: bool,
     /// Its battery, when it sends one (§14): percent, charging.
     pub battery: Option<(u8, bool)>,
+    /// Bluetooth accessories reported in its latest `dev_battery` message (§14).
+    pub accessories: Vec<features::notif::BatteryAccessory>,
     /// Clipboard sync disabled for this device.
     pub clipboard_off: bool,
     /// Locked phone that can be unlocked with this computer's fingerprint (§16).
@@ -80,6 +82,7 @@ impl AppState {
                         can_show: false,
                         can_send: false,
                         battery: None,
+                        accessories: Vec::new(),
                         clipboard_off: *clipboard_off,
                         can_unlock: false,
                     })
@@ -109,6 +112,7 @@ impl AppState {
                         can_show,
                         can_send,
                         battery: None,
+                        accessories: Vec::new(),
                         clipboard_off: *clipboard_off,
                         can_unlock: false,
                     }),
@@ -120,6 +124,7 @@ impl AppState {
                 } else if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.connected = false;
                     d.battery = None;
+                    d.accessories.clear();
                     d.can_unlock = false;
                 }
             }
@@ -150,9 +155,10 @@ impl AppState {
                     d.name = name.clone();
                 }
             }
-            Notice::Battery { id, level } => {
+            Notice::Battery { id, level, accessories } => {
                 if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.battery = *level;
+                    d.accessories = accessories.clone();
                 }
             }
             Notice::Transfer(t) => {
@@ -268,5 +274,32 @@ mod tests {
         assert_eq!(s.status(), "Controlled by Mac");
         s.apply(&Notice::Controlled { by: None });
         assert_eq!(s.status(), "Ready to pair");
+    }
+
+    #[test]
+    fn battery_accessories_cleared_on_disconnect_and_forget() {
+        let mut s = started();
+        s.apply(&Notice::Ready { id: "p".into(), name: "Pixel".into(), plat: "android".into(), caps: vec![], clipboard_off: false });
+        let acc = vec![features::notif::BatteryAccessory {
+            id: "bt-1".into(),
+            name: "Sony WH-1000XM5".into(),
+            kind: "headphones".into(),
+            pct: 80,
+            charging: false,
+        }];
+        s.apply(&Notice::Battery { id: "p".into(), level: Some((85, true)), accessories: acc.clone() });
+        let p = s.devices.iter().find(|d| d.id == "p").unwrap();
+        assert_eq!(p.battery, Some((85, true)));
+        assert_eq!(p.accessories, acc);
+
+        s.apply(&Notice::Closed { id: "p".into(), unpaired: false });
+        let p = s.devices.iter().find(|d| d.id == "p").unwrap();
+        assert_eq!(p.battery, None);
+        assert!(p.accessories.is_empty());
+
+        s.apply(&Notice::Ready { id: "m".into(), name: "Mac".into(), plat: "macos".into(), caps: vec![], clipboard_off: false });
+        s.apply(&Notice::Battery { id: "m".into(), level: Some((60, false)), accessories: acc });
+        s.apply(&Notice::Forgotten { id: "m".into() });
+        assert!(s.devices.iter().all(|d| d.id != "m"));
     }
 }

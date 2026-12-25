@@ -215,8 +215,10 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         }
                     }
                     ToNotif::Message { peer, msg } => {
-                        if let Some((pct, charging)) = notif::battery(&msg) {
-                            notify(Notice::Battery { id: peer, level: Some((pct, charging)) });
+                        if msg.get("t").and_then(|t| t.as_str()) == Some("dev_battery") {
+                            let level = msg.get("pct").and_then(|_| notif::battery(&msg));
+                            let accessories = notif::battery_accessories(&msg);
+                            notify(Notice::Battery { id: peer, level, accessories });
                             continue;
                         }
                         match msg.get("t").and_then(|t| t.as_str()) {
@@ -369,7 +371,7 @@ pub async fn run(sessions: Sessions, notify: Arc<dyn Fn(Notice) + Send + Sync>, 
                         rings.remove(&peer);
                         presence.remove(&peer);
                         ring_caps.remove(&peer);
-                        notify(Notice::Battery { id: peer.clone(), level: None });
+                        notify(Notice::Battery { id: peer.clone(), level: None, accessories: Vec::new() });
                         if calls.remove(&peer).is_some() {
                             notify(Notice::Call(None));
                         }

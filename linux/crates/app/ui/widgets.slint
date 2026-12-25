@@ -29,42 +29,120 @@ component Ring inherits Rectangle {
     in property <float> level;
     in property <bool> charging;
     in property <string> kind;
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
+    // Full track (#3A3A3C), matching macOS's native Batteries widget.
     Path {
         width: 100%;
         height: 100%;
-        viewbox-width: 44;
-        viewbox-height: 44;
-        stroke: #ffffff1c;
-        stroke-width: 4px;
-        MoveTo { x: 22; y: 3; }
-        ArcTo { x: 22; y: 41; radius-x: 19; radius-y: 19; sweep: true; }
-        ArcTo { x: 22; y: 3; radius-x: 19; radius-y: 19; sweep: true; }
+        viewbox-width: 46;
+        viewbox-height: 46;
+        stroke: #3A3A3C;
+        stroke-width: 4.5px;
+        MoveTo { x: 23; y: 5.5; }
+        ArcTo { x: 23; y: 40.5; radius-x: 17.5; radius-y: 17.5; sweep: true; }
+        ArcTo { x: 23; y: 5.5; radius-x: 17.5; radius-y: 17.5; sweep: true; }
     }
-    // The filled part, clockwise from the top.
-    Path {
+    // Filled arc, clockwise from 12 o'clock.
+    if root.level > 0: Path {
         width: 100%;
         height: 100%;
-        viewbox-width: 44;
-        viewbox-height: 44;
-        stroke: root.level <= 0.2 && !root.charging ? #c9c9ce : Ink.text;
-        stroke-width: 4px;
-        MoveTo { x: 22; y: 3; }
+        viewbox-width: 46;
+        viewbox-height: 46;
+        stroke: root.level <= 0.2 && !root.charging ? #FF453A : #30D158;
+        stroke-width: 4.5px;
+        stroke-line-cap: round;
+        MoveTo { x: 23; y: 5.5; }
         ArcTo {
-            x: 22 + 19 * sin(min(root.level, 0.999) * 360deg);
-            y: 22 - 19 * cos(min(root.level, 0.999) * 360deg);
-            radius-x: 19;
-            radius-y: 19;
+            x: 23 + 17.5 * sin(min(root.level, 0.999) * 360deg);
+            y: 23 - 17.5 * cos(min(root.level, 0.999) * 360deg);
+            radius-x: 17.5;
+            radius-y: 17.5;
             sweep: true;
             large-arc: root.level > 0.5;
         }
     }
     Image {
-        source: root.kind == "phone" ? @image-url("../assets/phone.svg") : @image-url("../assets/laptop.svg");
+        source: root.kind == "phone" ? @image-url("../assets/phone.svg")
+            : root.kind == "computer" || root.kind == "this" ? @image-url("../assets/laptop.svg")
+            : root.kind == "speaker" ? @image-url("../assets/speaker.svg")
+            : @image-url("../assets/headphones.svg");
         width: 18px;
         height: 18px;
         colorize: Ink.text;
+    }
+    // White lightning bolt badge at 12 o'clock when charging.
+    if root.charging: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: 11px;
+        height: 11px;
+        border-radius: 5.5px;
+        background: #1c1c1f;
+        Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            fill: #ffffff;
+            MoveTo { x: 7.2; y: 1.2; }
+            LineTo { x: 3.0; y: 6.4; }
+            LineTo { x: 5.8; y: 6.4; }
+            LineTo { x: 4.8; y: 10.8; }
+            LineTo { x: 9.0; y: 5.6; }
+            LineTo { x: 6.2; y: 5.6; }
+            Close {}
+        }
+    }
+}
+
+component PlaceholderRing inherits Rectangle {
+    width: 46px;
+    height: 46px;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 46;
+        viewbox-height: 46;
+        stroke: #3A3A3C66;
+        stroke-width: 4.5px;
+        MoveTo { x: 23; y: 5.5; }
+        ArcTo { x: 23; y: 40.5; radius-x: 17.5; radius-y: 17.5; sweep: true; }
+        ArcTo { x: 23; y: 5.5; radius-x: 17.5; radius-y: 17.5; sweep: true; }
+    }
+}
+
+component BatterySlot inherits VerticalLayout {
+    in property <bool> filled;
+    in property <WBattery> item;
+    width: 48px;
+    spacing: 3px;
+    alignment: start;
+    if root.filled: HorizontalLayout {
+        alignment: center;
+        Ring {
+            level: root.item.pct / 100;
+            charging: root.item.charging;
+            kind: root.item.kind == "this" ? "computer" : root.item.kind;
+        }
+    }
+    if root.filled: Text {
+        text: root.item.pct + "%";
+        color: Ink.text;
+        font-size: 11px;
+        font-weight: 500;
+        horizontal-alignment: center;
+    }
+    if root.filled: Text {
+        text: root.item.kind == "this" ? W.t("This one") : root.item.name;
+        color: Ink.tertiary;
+        font-size: 9px;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    if !root.filled: HorizontalLayout {
+        alignment: center;
+        PlaceholderRing {}
     }
 }
 
@@ -81,8 +159,8 @@ export component DesktopWidgetsWindow inherits Window {
     title: "AirBridge widgets";
     no-frame: true;
     background: transparent;
-    width: 540px;
-    height: 184px;
+    width: 620px;
+    height: root.batteries.length > 4 ? 244px : 184px;
 
     HorizontalLayout {
         padding: 6px;
@@ -90,7 +168,7 @@ export component DesktopWidgetsWindow inherits Window {
 
         // Batteries
         Card {
-            width: 172px;
+            width: 250px;
             TouchArea {
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { root.drag-start(); }
@@ -108,16 +186,23 @@ export component DesktopWidgetsWindow inherits Window {
                     font-size: 11px;
                     wrap: word-wrap;
                 }
-                if root.batteries.length > 0: HorizontalLayout {
+                if root.batteries.length > 0: VerticalLayout {
                     spacing: 10px;
-                    alignment: start;
-                    for b[i] in root.batteries: VerticalLayout {
-                        visible: i < 3;
-                        width: i < 3 ? 44px : 0px;
-                        spacing: 4px;
-                        Ring { level: b.pct / 100; charging: b.charging; kind: b.kind == "this" ? "computer" : b.kind; }
-                        Text { text: b.pct + "%" + (b.charging ? " ⚡" : ""); color: Ink.text; font-size: 11px; horizontal-alignment: center; }
-                        Text { text: b.kind == "this" ? W.t("This one") : b.name; color: Ink.tertiary; font-size: 9px; horizontal-alignment: center; overflow: elide; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        for i in 4: BatterySlot {
+                            filled: i < root.batteries.length;
+                            item: root.batteries[i];
+                        }
+                    }
+                    if root.batteries.length > 4: HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        for i in 4: BatterySlot {
+                            filled: (i + 4) < root.batteries.length;
+                            item: root.batteries[i + 4];
+                        }
                     }
                 }
                 Rectangle { vertical-stretch: 1; }
