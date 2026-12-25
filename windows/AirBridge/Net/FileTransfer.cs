@@ -141,6 +141,7 @@ namespace AirBridge.Net
             long total = files.Sum(f => f.Size);
 
             bool clip = Protocol.Bool(o, "clip") == true;
+            if (clip && !_svc.ClipboardOn(_session.PeerId)) { Reject(id, "user"); return; }
             string saveDir = clip ? ClipboardInbox.In : SaveDirectory;
             var reserved = new List<InFile>();
             try

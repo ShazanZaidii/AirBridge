@@ -255,6 +255,7 @@ namespace AirBridge.Net
                     PairedAt = Protocol.NowMs(),
                     LastSeenUtc = DateTime.UtcNow,
                     Hw = hw ?? old?.Hw,
+                    ClipboardOff = old?.ClipboardOff ?? false,
                 };
                 SaveLocked();
             }
@@ -310,7 +311,7 @@ namespace AirBridge.Net
         private static PeerRecord Clone(PeerRecord p) => new()
         {
             Id = p.Id, Name = p.Name, Plat = p.Plat, Key = p.Key, Dial = p.Dial, Addr = p.Addr, Port = p.Port,
-            PairedAt = p.PairedAt, LastSeenUtc = p.LastSeenUtc, Hw = p.Hw, PausedBy = p.PausedBy,
+            PairedAt = p.PairedAt, LastSeenUtc = p.LastSeenUtc, Hw = p.Hw, PausedBy = p.PausedBy, ClipboardOff = p.ClipboardOff,
         };
     }
 }

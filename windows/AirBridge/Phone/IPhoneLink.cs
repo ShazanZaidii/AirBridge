@@ -81,7 +81,7 @@ namespace AirBridge.Phone
         /// <summary>Text was copied here: an iPhone that isn't connected is woken to collect it. Only the last copy counts.</summary>
         public static void HoldClip(string json)
         {
-            var asleep = IPhones().Where(p => !p.Connected).Select(p => p.Id).ToList();
+            var asleep = IPhones().Where(p => !p.Connected && _peers?.ClipboardOn(p.Id) == true).Select(p => p.Id).ToList();
             if (asleep.Count == 0) return;
             lock (Gate)
             {

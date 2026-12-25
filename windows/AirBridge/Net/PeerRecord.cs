@@ -21,5 +21,7 @@ namespace AirBridge.Net
         /// <summary>Set while the user disconnected this host on purpose (§4.1): "self" (our Disconnect) or "peer" (its
         /// <c>bye user</c>). We do not dial it, also after a restart, until the user presses Connect or pairs again.</summary>
         public string? PausedBy { get; set; }
+        /// <summary>The user switched the clipboard off for this device: nothing is sent to it and nothing taken from it.</summary>
+        public bool ClipboardOff { get; set; }
     }
 }
