@@ -73,7 +73,11 @@ pub async fn run(me: String, store: Arc<Mutex<Store>>, sessions: Sessions, to_no
                 None => return,
                 Some(ToPhone::Clip(m)) => {
                     let live = sessions.connected();
-                    let asleep: Vec<String> = iphones().into_iter().map(|p| p.0).filter(|id| !live.contains(id)).collect();
+                    let asleep: Vec<String> = iphones()
+                        .into_iter()
+                        .map(|p| p.0)
+                        .filter(|id| !live.contains(id) && !store.lock().unwrap().is_clipboard_off(id))
+                        .collect();
                     if asleep.is_empty() { continue; }
                     for id in asleep { held.insert(id, m.clone()); }
                     if let Some(b) = &bt {
@@ -84,7 +88,13 @@ pub async fn run(me: String, store: Arc<Mutex<Store>>, sessions: Sessions, to_no
                         }
                     }
                 }
-                Some(ToPhone::Ready(id)) => if let Some(m) = held.remove(&id) { sessions.send(&id, m); },
+                Some(ToPhone::Ready(id)) => {
+                    if let Some(m) = held.remove(&id) {
+                        if !store.lock().unwrap().is_clipboard_off(&id) {
+                            sessions.send(&id, m);
+                        }
+                    }
+                }
                 Some(ToPhone::Refresh) => {
                     if wanted() {
                         if let Some(b) = &bt { for d in phones.keys() { let _ = b.send(Cmd::Read { device: d.clone() }); } }

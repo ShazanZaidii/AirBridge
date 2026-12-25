@@ -30,6 +30,7 @@ pub mod quality;
 pub mod ring;
 pub mod screentime;
 pub mod scrcpy;
+pub mod unlock;
 pub mod view;
 pub mod widgets;
 pub mod xfer;

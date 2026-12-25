@@ -22,6 +22,11 @@ pub fn socket_name(scid: u32) -> String {
 
 /// The `adb shell` command line that starts the server.
 pub fn server_command(scid: u32, max_size: u32, bit_rate: u32, max_fps: u32) -> String {
+    server_command_with_clipboard(scid, max_size, bit_rate, max_fps, true)
+}
+
+/// The `adb shell` command line that starts the server, with optional clipboard autosync.
+pub fn server_command_with_clipboard(scid: u32, max_size: u32, bit_rate: u32, max_fps: u32, clipboard_autosync: bool) -> String {
     let args = [
         format!("scid={:08x}", scid & 0x7FFF_FFFF),
         "log_level=info".into(),
@@ -34,7 +39,7 @@ pub fn server_command(scid: u32, max_size: u32, bit_rate: u32, max_fps: u32) -> 
         format!("video_bit_rate={bit_rate}"),
         format!("max_fps={max_fps}"),
         "stay_awake=true".into(),
-        "clipboard_autosync=true".into(),
+        format!("clipboard_autosync={}", if clipboard_autosync { "true" } else { "false" }),
         "power_off_on_close=false".into(),
         "downsize_on_error=true".into(),
         "cleanup=true".into(),

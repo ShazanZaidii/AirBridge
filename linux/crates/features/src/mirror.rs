@@ -31,6 +31,16 @@ pub struct Request {
     pub fps: u32,
     pub bitrate: u32,
     pub ack_every: u32,
+    pub display_id: Option<String>,
+}
+
+/// One active display advertised in `mirror_info.displays` (§8.7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayEntry {
+    pub id: String,
+    pub name: String,
+    pub w: u32,
+    pub h: u32,
 }
 
 /// `mirror_start`; `None` when the sink can't take H.264 (the only codec this computer encodes).
@@ -49,6 +59,7 @@ pub fn parse_start(m: &Value) -> Option<Request> {
         fps: num("fps", 30, 1, 120),
         bitrate: num("bitrate", 8_000_000, 250_000, 50_000_000),
         ack_every: num("ackEvery", 10, 1, 30),
+        display_id: m.s("displayId").filter(|s| !s.is_empty()).map(str::to_string),
     })
 }
 
@@ -59,14 +70,24 @@ pub fn fit(src_w: u32, src_h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
     (even(src_w as f64 * s), even(src_h as f64 * s))
 }
 
-pub fn info(w: u32, h: u32, fps: u32, display_w: u32, display_h: u32) -> Value {
-    msg("mirror_info")
+pub fn info(w: u32, h: u32, fps: u32, display_w: u32, display_h: u32, display_id: Option<&str>, displays: &[DisplayEntry]) -> Value {
+    let mut b = msg("mirror_info")
         .str("codec", "h264")
         .num("w", w)
         .num("h", h)
         .num("fps", fps)
-        .value("display", serde_json::json!({"w": display_w, "h": display_h}))
-        .build()
+        .value("display", serde_json::json!({"w": display_w, "h": display_h}));
+    if let Some(id) = display_id.filter(|s| !s.is_empty()) {
+        b = b.str("displayId", id);
+    }
+    if displays.len() > 1 {
+        let list: Vec<Value> = displays
+            .iter()
+            .map(|d| serde_json::json!({"id": d.id, "name": d.name, "w": d.w, "h": d.h}))
+            .collect();
+        b = b.value("displays", Value::Array(list));
+    }
+    b.build()
 }
 
 /// The video frame: `0x03 | u64 pts µs | flags | Annex-B`.
@@ -252,7 +273,11 @@ mod tests {
     #[test]
     fn start_request() {
         let r = parse_start(&json!({"t":"mirror_start","codecs":["hevc","h264"],"maxW":1600,"maxH":1000,"fps":60,"bitrate":8000000,"ackEvery":1})).unwrap();
-        assert_eq!(r, Request { max_w: 1600, max_h: 1000, fps: 60, bitrate: 8_000_000, ack_every: 1 });
+        assert_eq!(r, Request { max_w: 1600, max_h: 1000, fps: 60, bitrate: 8_000_000, ack_every: 1, display_id: None });
+        let r2 = parse_start(&json!({"t":"mirror_start","codecs":["h264"],"displayId":"DP-1"})).unwrap();
+        assert_eq!(r2.display_id.as_deref(), Some("DP-1"));
+        let r3 = parse_start(&json!({"t":"mirror_start","codecs":["h264"],"displayId":""})).unwrap();
+        assert_eq!(r3.display_id, None);
         assert!(parse_start(&json!({"t":"mirror_start","codecs":["hevc"]})).is_none(), "H.264 only");
         assert_eq!(parse_start(&json!({"t":"mirror_start","fps":500})).unwrap().fps, 120);
     }
@@ -293,7 +318,7 @@ mod tests {
 
     #[test]
     fn ack_every_one_caps_in_flight_at_four() {
-        let req = Request { max_w: 1600, max_h: 1000, fps: 60, bitrate: 8_000_000, ack_every: 1 };
+        let req = Request { max_w: 1600, max_h: 1000, fps: 60, bitrate: 8_000_000, ack_every: 1, display_id: None };
         let mut f = Flow::with_request(0, &req);
         for p in 1..=4 {
             assert!(f.can_send(), "room before frame {p}");
@@ -368,6 +393,18 @@ mod tests {
 
     #[test]
     fn info_message() {
-        assert_eq!(info(1600, 900, 30, 3840, 2160).to_string(), r#"{"t":"mirror_info","codec":"h264","w":1600,"h":900,"fps":30,"display":{"w":3840,"h":2160}}"#);
+        assert_eq!(info(1600, 900, 30, 3840, 2160, None, &[]).to_string(), r#"{"t":"mirror_info","codec":"h264","w":1600,"h":900,"fps":30,"display":{"w":3840,"h":2160}}"#);
+        let single = [DisplayEntry { id: "DP-1".into(), name: "DP-1".into(), w: 1920, h: 1080 }];
+        let m1 = info(1600, 900, 30, 1920, 1080, Some("DP-1"), &single);
+        assert_eq!(m1["displayId"], "DP-1");
+        assert!(m1.get("displays").is_none(), "displays omitted when <= 1");
+        let multi = [
+            DisplayEntry { id: "DP-1".into(), name: "DP-1".into(), w: 1920, h: 1080 },
+            DisplayEntry { id: "HDMI-1".into(), name: "HDMI-1".into(), w: 3840, h: 2160 },
+        ];
+        let m2 = info(1600, 900, 60, 3840, 2160, Some("HDMI-1"), &multi);
+        assert_eq!(m2["displayId"], "HDMI-1");
+        assert_eq!(m2["displays"].as_array().unwrap().len(), 2);
+        assert_eq!(m2["displays"][1]["id"], "HDMI-1");
     }
 }

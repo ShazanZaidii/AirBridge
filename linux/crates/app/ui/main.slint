@@ -4,7 +4,7 @@
 import { W, Ink, Backdrop, Card, Btn, IconBtn, Switch, Section, Hairline, SettingRow, ActionRow, Segmented, Field, Scroller } from "theme.slint";
 export { W }
 export { SetupWindow } from "setup.slint";
-export { ViewerWindow } from "viewer.slint";
+export { ViewerWindow, MirrorDisplay } from "viewer.slint";
 export { GhostWindow } from "ghost.slint";
 export { ShelfWindow, ShelfTarget } from "shelf.slint";
 export { TipsWindow, TipRow, TipKeys } from "tips.slint";
@@ -27,6 +27,10 @@ export struct DeviceRow {
     battery: string,
     /// Pro mirroring: 0 not set up, 1 on, 2 set up but off.
     pro: int,
+    /// Per-device clipboard sync disabled.
+    clipboard-off: bool,
+    /// Phone is locked and can be unlocked with this computer's fingerprint (§16).
+    can-unlock: bool,
 }
 
 export struct NotifAct {
@@ -543,6 +547,9 @@ export component MainWindow inherits Window {
     in property <bool> can-talk-here: false;
     in-out property <bool> phone-battery: true;
     in-out property <bool> track-screen-time: true;
+    in-out property <bool> forget-inactive-30d;
+    in-out property <bool> unlock-on-cross: true;
+    in property <bool> can-unlock-source;
     /// A Settings switch by its settings.json name.
     callback set-flag(string, bool);
     // The drop dock: files dropped on this window are sent ("Send report.pdf to:" when it isn't clear to whom).
@@ -646,6 +653,8 @@ export component MainWindow inherits Window {
     callback decide(int, bool);
     callback forget(string);
     callback disconnect(string);
+    callback set-clipboard-off(string, bool);
+    callback unlock-device(string);
     callback send-files(string);
     callback open-transfer(string);
     in property <[TransferRow]> transfers;
@@ -933,6 +942,7 @@ export component MainWindow inherits Window {
                     SettingRow { title: W.t("Tidy up finished transfers"); hint: W.t("Hide them 5 seconds after they finish"); checked <=> root.tidy; toggled(on) => { root.set-flag("tidy", on); } }
                     SettingRow { title: W.t("Desktop widgets"); hint: W.t("Batteries and Screen Time on the desktop, under your windows"); checked <=> root.desktop-widgets; toggled(on) => { root.set-flag("desktop_widgets", on); } }
                     SettingRow { title: W.t("This computer's screen time"); hint: W.t(root.st-hint); checked <=> root.track-screen-time; toggled(on) => { root.set-flag("track_screen_time", on); } }
+                    SettingRow { title: W.t("Forget inactive devices after 30 days"); hint: W.t("Remove paired devices that haven't connected in 30 days"); checked <=> root.forget-inactive-30d; toggled(on) => { root.set-flag("forget_inactive_30d", on); } }
                     SettingRow { title: W.t("Tell me about new versions"); hint: W.t("Looks when AirBridge starts. Nothing about you is sent"); checked <=> root.update-check; toggled(on) => { root.set-flag("update_check", on); } }
                 }
                 if root.page == "settings" && root.settings-tab == 1: VerticalLayout {
@@ -956,6 +966,7 @@ export component MainWindow inherits Window {
                     }
                     if root.phone-calls && root.can-talk-here: SettingRow { title: W.t("Talk on this computer"); hint: W.t("Calls you answer here use its mic and speakers (Bluetooth)"); checked <=> root.talk-here; toggled(on) => { root.set-flag("talk_here", on); } }
                     if root.has-iphone: SettingRow { title: W.t("iPhone notifications and calls"); hint: W.t("Over Bluetooth, also when AirBridge is closed there. Turn on Reach this iPhone in AirBridge on it, then choose Pair and Allow when it asks."); checked <=> root.iphone-alerts; toggled(on) => { root.set-flag("iphone_alerts", on); } }
+                    if root.can-unlock-source: SettingRow { title: W.t("Unlock phone on edge cross"); hint: W.t("Prompt for your fingerprint when the cursor crosses onto a locked phone"); checked <=> root.unlock-on-cross; toggled(on) => { root.set-flag("unlock_on_cross", on); } }
                     SettingRow { title: W.t("Phone battery"); hint: W.t("Show it beside the phone"); checked <=> root.phone-battery; toggled(on) => { root.set-flag("phone_battery", on); } }
                 }
                 if root.page == "settings" && root.settings-tab == 2: VerticalLayout {
@@ -1299,7 +1310,10 @@ export component MainWindow inherits Window {
             padding: 5px;
             if root.menu-device.can-show && root.menu-device.connected: MenuItem { label: W.t("Show Screen"); clicked => { root.menu-id = ""; root.show-screen(root.menu-device.id); } }
             if root.menu-device.can-send && root.menu-device.connected: MenuItem { label: W.t("Send Files…"); clicked => { root.menu-id = ""; root.send-files(root.menu-device.id); } }
-            if root.menu-device.connected && (root.menu-device.can-show || root.menu-device.can-send): MenuSeparator { }
+            if root.menu-device.connected && root.menu-device.can-unlock: MenuItem { label: W.t("Unlock with Fingerprint"); clicked => { root.menu-id = ""; root.unlock-device(root.menu-device.id); } }
+            if root.menu-device.connected && (root.menu-device.can-show || root.menu-device.can-send || root.menu-device.can-unlock): MenuSeparator { }
+            MenuItem { label: root.menu-device.clipboard-off ? W.t("Sync Clipboard: Off") : W.t("Sync Clipboard: On"); clicked => { root.menu-id = ""; root.set-clipboard-off(root.menu-device.id, !root.menu-device.clipboard-off); } }
+            MenuSeparator { }
             if root.menu-device.plat == "android" && root.menu-device.connected && root.menu-device.pro == 0: MenuItem { label: W.t("Set Up Pro Mirroring…"); clicked => { root.menu-id = ""; root.pro-begin(root.menu-device.id, root.menu-device.name); } }
             if root.menu-device.plat == "android" && root.menu-device.pro != 0: MenuItem { label: root.menu-device.pro == 1 ? W.t("Pro Mirroring: On") : W.t("Pro Mirroring: Off"); clicked => { root.menu-id = ""; root.pro-enable(root.menu-device.id, root.menu-device.pro != 1); } }
             if root.menu-device.plat == "android" && root.menu-device.pro != 0: MenuItem { label: W.t("Forget Pro Mirroring"); clicked => { root.menu-id = ""; root.pro-forget(root.menu-device.id); } }

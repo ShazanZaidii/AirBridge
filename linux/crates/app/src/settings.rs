@@ -84,6 +84,12 @@ pub struct Settings {
     /// Space in the file manager looks inside the selected file.
     #[serde(default = "yes")]
     pub preview_space: bool,
+    /// Automatically forget paired devices that have been inactive for 30 days.
+    #[serde(default)]
+    pub forget_inactive_30d: bool,
+    /// Prompt for fingerprint unlock when the cursor crosses onto a locked phone (§16).
+    #[serde(default = "yes")]
+    pub unlock_on_cross: bool,
 }
 
 /// Once, at the first start of a version that opens the tips by itself: whoever had devices paired before doesn't need them,
@@ -118,6 +124,8 @@ impl Settings {
             "update_check" => &mut self.update_check,
             "alt_cross" => &mut self.alt_cross,
             "preview_space" => &mut self.preview_space,
+            "forget_inactive_30d" => &mut self.forget_inactive_30d,
+            "unlock_on_cross" => &mut self.unlock_on_cross,
             _ => return false,
         };
         *f = on;
@@ -168,6 +176,8 @@ impl Default for Settings {
             tips_decided: false,
             alt_cross: false,
             preview_space: true,
+            forget_inactive_30d: false,
+            unlock_on_cross: true,
         }
     }
 }

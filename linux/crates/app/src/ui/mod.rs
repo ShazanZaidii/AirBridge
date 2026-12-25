@@ -106,6 +106,14 @@ pub fn run(addr: service::LinkHint, background: bool, show: Option<String>) -> R
         window.on_disconnect(move |id| {
             let _ = c.send(Command::Disconnect { id: id.to_string() });
         });
+        let c = commands.clone();
+        window.on_set_clipboard_off(move |id, off| {
+            let _ = c.send(Command::SetClipboardOff { id: id.to_string(), off });
+        });
+        let c = commands.clone();
+        window.on_unlock_device(move |id| {
+            let _ = c.send(Command::Unlock { peer: id.to_string() });
+        });
         // Mirror phone: the connected phone's screen (the first, when there are several).
         let (c, s) = (commands.clone(), state.clone());
         window.on_mirror_phone(move || {
@@ -867,6 +875,9 @@ fn draw_switches(w: &MainWindow, st: &crate::settings::Settings) {
     w.set_can_talk_here(crate::callaudio::available());
     w.set_phone_battery(st.phone_battery);
     w.set_track_screen_time(st.track_screen_time);
+    w.set_forget_inactive_30d(st.forget_inactive_30d);
+    w.set_unlock_on_cross(st.unlock_on_cross);
+    w.set_can_unlock_source(crate::unlock::available());
     w.set_wayland(std::env::var_os("WAYLAND_DISPLAY").is_some());
     w.set_st_hint(crate::screentime::own_hint().into());
     let filters: Vec<ClipFilter> = st.clip_filters.iter().map(|(k, t)| ClipFilter { kind: *k as i32, keyword: t.as_str().into() }).collect();
@@ -949,6 +960,7 @@ fn draw(w: &MainWindow, s: &AppState) {
     w.set_has_iphone(s.devices.iter().any(|d| d.plat == "ios"));
     w.set_device_name(SharedString::from(s.name.as_str()));
     w.set_status(SharedString::from(s.status()));
+    w.set_can_unlock_source(crate::unlock::available());
     let rows: Vec<DeviceRow> = s
         .devices
         .iter()
@@ -963,6 +975,8 @@ fn draw(w: &MainWindow, s: &AppState) {
             can_send: d.can_send,
             battery: d.battery.filter(|_| SWITCHES.with(|s| s.borrow().phone_battery)).map_or(String::new(), |(p, c)| if c { format!("{p}% · charging") } else { format!("{p}%") }).into(),
             pro: pro_state(&d.id),
+            clipboard_off: d.clipboard_off,
+            can_unlock: d.can_unlock,
         })
         .collect();
     w.set_can_send(rows.iter().any(|d| d.connected && d.can_send));

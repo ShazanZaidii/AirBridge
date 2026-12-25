@@ -6,7 +6,7 @@ use crate::edge::{EdgePush, Layout, Push};
 use crate::keys;
 use protocol::message::{msg, Read};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Input to inject, in Linux terms (evdev codes, pixels).
 #[derive(Debug, Clone, PartialEq)]
@@ -166,11 +166,25 @@ pub struct Target {
     /// §8.6 "Any keyboard": the computer the pointer came through, whose keyboard types here too; whose pointer it is, and
     /// when that last moved.
     guest: Option<(String, String, u64)>,
+    /// Active single-monitor mirror bounds `(x, y, w, h)` per mirror sink peer (§8.7).
+    mirror_bounds: HashMap<String, (f64, f64, f64, f64)>,
 }
 
 impl Target {
     pub fn new(screen: Option<(f64, f64)>) -> Target {
-        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], last_click: None, ghost: None, placed: false, around: Around::default(), push: EdgePush::default(), push_edge: None, way_back: None, guest: None }
+        Target { screen, lease: None, pos: (0.0, 0.0), keys: vec![], buttons: vec![], last_click: None, ghost: None, placed: false, around: Around::default(), push: EdgePush::default(), push_edge: None, way_back: None, guest: None, mirror_bounds: HashMap::new() }
+    }
+
+    /// Sets or clears the mirrored monitor's bounds `(x, y, w, h)` for `peer`, so `ptr_abs` lands on that monitor.
+    pub fn set_mirror_bounds(&mut self, peer: &str, bounds: Option<(f64, f64, f64, f64)>) {
+        match bounds {
+            Some((x, y, w, h)) if w > 0.0 && h > 0.0 => {
+                self.mirror_bounds.insert(peer.to_string(), (x, y, w, h));
+            }
+            _ => {
+                self.mirror_bounds.remove(peer);
+            }
+        }
     }
 
     pub fn holder(&self) -> Option<&str> {
@@ -437,8 +451,13 @@ impl Target {
                 }
                 out
             }
-            "ptr_abs" => match (self.screen, f("x"), f("y")) {
-                (Some((w, h)), Some(x), Some(y)) => {
+            "ptr_abs" => match (self.mirror_bounds.get(peer).copied(), self.screen, f("x"), f("y")) {
+                (Some((ox, oy, bw, bh)), _, Some(x), Some(y)) => {
+                    self.pos = (ox + x.clamp(0.0, 1.0) * (bw - 1.0), oy + y.clamp(0.0, 1.0) * (bh - 1.0));
+                    self.placed = true;
+                    vec![Do::Inject(Input::Warp { x: self.pos.0, y: self.pos.1 })]
+                }
+                (None, Some((w, h)), Some(x), Some(y)) => {
                     self.pos = (x.clamp(0.0, 1.0) * (w - 1.0), y.clamp(0.0, 1.0) * (h - 1.0));
                     self.placed = true;
                     vec![Do::Inject(Input::Warp { x: self.pos.0, y: self.pos.1 })]
@@ -521,6 +540,7 @@ impl Target {
 
     /// The holder's session ended.
     pub fn peer_gone(&mut self, peer: &str) -> Vec<Do> {
+        self.mirror_bounds.remove(peer);
         if self.holder() == Some(peer) { self.end_lease() } else { vec![] }
     }
 }
@@ -757,5 +777,19 @@ mod tests {
         t.around.passes.clear();
         assert!(sweep(&mut t, "mac", -20.0, 0.0, 6010).is_none(), "an older app can't go on");
         assert!(sweep(&mut t, "mac", 20.0, 0.0, 8000).is_some(), "but it can go back");
+    }
+
+    #[test]
+    fn ptr_abs_maps_onto_mirrored_monitor_bounds() {
+        let mut t = Target::new(Some((4480.0, 1440.0)));
+        t.set_mirror_bounds("phone", Some((1920.0, 0.0, 2560.0, 1440.0)));
+        let d0 = t.on_message("phone", "Pixel", &json!({"t":"ptr_abs","x":0.0,"y":0.0}), 0);
+        assert_eq!(injects(&d0), vec![Input::Warp { x: 1920.0, y: 0.0 }]);
+        let d1 = t.on_message("phone", "Pixel", &json!({"t":"ptr_abs","x":0.5,"y":1.0}), 10);
+        assert_eq!(injects(&d1), vec![Input::Warp { x: 1920.0 + 1279.5, y: 1439.0 }]);
+        // Clearing bounds reverts to whole screen.
+        t.set_mirror_bounds("phone", None);
+        let d2 = t.on_message("phone", "Pixel", &json!({"t":"ptr_abs","x":0.0,"y":0.0}), 20);
+        assert_eq!(injects(&d2), vec![Input::Warp { x: 0.0, y: 0.0 }]);
     }
 }

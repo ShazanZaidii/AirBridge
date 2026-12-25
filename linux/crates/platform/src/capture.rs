@@ -18,6 +18,17 @@ pub struct FrameBuf {
     pub rgbx: bool,
 }
 
+/// One active display reported by the desktop (X11 RandR monitors, sorted left-to-right).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayInfo {
+    pub id: String,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
 /// The screen, from whichever source this session has.
 pub enum Capture {
     X11(Box<X11Capture>),
@@ -33,12 +44,18 @@ impl Capture {
 
     /// Opens the screen targeting up to `fps` frames per second (on Wayland, negotiated with PipeWire).
     pub fn open_fps(fps: u32) -> Result<Capture, String> {
+        Self::open_fps_display(fps, None)
+    }
+
+    /// Opens the screen targeting up to `fps` frames per second and optionally a specific display (`display_id`).
+    pub fn open_fps_display(fps: u32, display_id: Option<&str>) -> Result<Capture, String> {
         #[cfg(target_os = "linux")]
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            let _ = display_id;
             return crate::screencast::PortalCapture::open(fps).map(Capture::Portal);
         }
         let _ = fps;
-        X11Capture::open().map(|c| Capture::X11(Box::new(c)))
+        X11Capture::open_display(display_id).map(|c| Capture::X11(Box::new(c)))
     }
 
     /// Whether screen sharing can work in this session at all (without asking anything).
@@ -51,6 +68,36 @@ impl Capture {
             Capture::X11(c) => (c.w, c.h),
             #[cfg(target_os = "linux")]
             Capture::Portal(c) => c.size(),
+        }
+    }
+
+    /// Active displays sorted left-to-right (X11 RandR); empty on single-stream Wayland ScreenCast portal.
+    pub fn displays(&self) -> &[DisplayInfo] {
+        match self {
+            Capture::X11(c) => &c.displays,
+            #[cfg(target_os = "linux")]
+            Capture::Portal(_) => &[],
+        }
+    }
+
+    /// The id of the display being captured, when known.
+    pub fn display_id(&self) -> Option<&str> {
+        match self {
+            Capture::X11(c) => c.display_id.as_deref(),
+            #[cfg(target_os = "linux")]
+            Capture::Portal(_) => None,
+        }
+    }
+
+    /// The captured display's bounds `(x, y, w, h)` in desktop pixel coordinates.
+    pub fn capture_bounds(&self) -> (i32, i32, u32, u32) {
+        match self {
+            Capture::X11(c) => (c.ox, c.oy, c.w as u32, c.h as u32),
+            #[cfg(target_os = "linux")]
+            Capture::Portal(c) => {
+                let (w, h) = c.size();
+                (0, 0, w as u32, h as u32)
+            }
         }
     }
 
@@ -102,10 +149,88 @@ impl Capture {
 }
 
 use x11rb::connection::Connection;
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::{ConnectionExt as _, CursorNotifyMask};
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat};
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
+
+#[derive(Debug, Clone)]
+struct MonitorCandidate {
+    info: DisplayInfo,
+    primary: bool,
+}
+
+/// Enumerates active RandR monitors sorted left-to-right by `(x, y)` (tie-breaking by `id`).
+fn enumerate_monitors(conn: &RustConnection, root: u32) -> Vec<MonitorCandidate> {
+    let Ok(ver) = conn.randr_query_version(1, 5).ok().and_then(|c| c.reply().ok()).ok_or(()) else {
+        return Vec::new();
+    };
+    if ver.major_version < 1 || (ver.major_version == 1 && ver.minor_version < 5) {
+        return Vec::new();
+    }
+    let Some(reply) = conn.randr_get_monitors(root, true).ok().and_then(|c| c.reply().ok()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen_ids: HashMap<String, usize> = HashMap::new();
+    for (idx, m) in reply.monitors.into_iter().enumerate() {
+        if m.width == 0 || m.height == 0 {
+            continue;
+        }
+        let atom_name = if m.name != 0 {
+            conn.get_atom_name(m.name)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|r| String::from_utf8_lossy(&r.name).trim().to_string())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let display_name = if atom_name.is_empty() { format!("Display {}", idx + 1) } else { atom_name.clone() };
+        let base_id = if atom_name.is_empty() { format!("monitor-{}", idx + 1) } else { atom_name };
+        let count = seen_ids.entry(base_id.clone()).or_insert(0);
+        *count += 1;
+        let id = if *count == 1 { base_id } else { format!("{base_id}-{count}") };
+        out.push(MonitorCandidate {
+            info: DisplayInfo {
+                id,
+                name: display_name,
+                x: m.x as i32,
+                y: m.y as i32,
+                w: m.width as u32,
+                h: m.height as u32,
+            },
+            primary: m.primary,
+        });
+    }
+    sort_monitors(&mut out);
+    out
+}
+
+fn sort_monitors(monitors: &mut [MonitorCandidate]) {
+    monitors.sort_by(|a, b| a.info.x.cmp(&b.info.x).then_with(|| a.info.y.cmp(&b.info.y)).then_with(|| a.info.id.cmp(&b.info.id)));
+}
+
+/// Picks the target monitor: explicit `display_id` if present, else monitor containing `cursor`, else primary, else first.
+fn select_monitor<'a>(monitors: &'a [MonitorCandidate], display_id: Option<&str>, cursor: Option<(i32, i32)>) -> Option<&'a DisplayInfo> {
+    if let Some(req) = display_id.filter(|s| !s.is_empty()) {
+        if let Some(m) = monitors.iter().find(|m| m.info.id == req) {
+            return Some(&m.info);
+        }
+    }
+    if let Some((cx, cy)) = cursor {
+        if let Some(m) = monitors.iter().find(|m| {
+            cx >= m.info.x
+                && cy >= m.info.y
+                && cx < m.info.x.saturating_add(m.info.w as i32)
+                && cy < m.info.y.saturating_add(m.info.h as i32)
+        }) {
+            return Some(&m.info);
+        }
+    }
+    monitors.iter().find(|m| m.primary).or_else(|| monitors.first()).map(|m| &m.info)
+}
 
 #[cfg(target_os = "linux")]
 struct ShmBuf {
@@ -158,8 +283,12 @@ struct X11GrabState {
 pub struct X11Capture {
     conn: RustConnection,
     root: u32,
+    ox: i32,
+    oy: i32,
     pub w: usize,
     pub h: usize,
+    displays: Vec<DisplayInfo>,
+    display_id: Option<String>,
     /// The X server can hand out the cursor image / events (XFixes): GetImage leaves the pointer out.
     cursor: bool,
     /// Draw the pointer into frames (else the viewer shows its shape itself).
@@ -185,6 +314,10 @@ impl Drop for X11Capture {
 
 impl X11Capture {
     pub fn open() -> Result<X11Capture, String> {
+        Self::open_display(None)
+    }
+
+    pub fn open_display(display_id: Option<&str>) -> Result<X11Capture, String> {
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {
             return Err("Wayland session: screen sharing goes through the ScreenCast portal".into());
         }
@@ -193,7 +326,32 @@ impl X11Capture {
         if s.root_depth != 24 && s.root_depth != 32 {
             return Err(format!("unsupported screen depth {}", s.root_depth));
         }
-        let (root, w, h) = (s.root, s.width_in_pixels as usize, s.height_in_pixels as usize);
+        let (root, root_w, root_h) = (s.root, s.width_in_pixels as usize, s.height_in_pixels as usize);
+        let monitors = enumerate_monitors(&conn, root);
+        let pointer = conn
+            .query_pointer(root)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| (r.root_x as i32, r.root_y as i32));
+        let chosen = select_monitor(&monitors, display_id, pointer).cloned();
+        let displays: Vec<DisplayInfo> = monitors.into_iter().map(|m| m.info).collect();
+        let (ox, oy, w, h, selected_id) = match chosen {
+            Some(m) => {
+                // Clamp monitor rect within the root window so GetImage/ShmGetImage never fails with BadMatch.
+                let x0 = m.x.clamp(0, root_w.saturating_sub(1) as i32);
+                let y0 = m.y.clamp(0, root_h.saturating_sub(1) as i32);
+                let max_w = root_w.saturating_sub(x0 as usize);
+                let max_h = root_h.saturating_sub(y0 as usize);
+                let cw = (m.w as usize).min(max_w);
+                let ch = (m.h as usize).min(max_h);
+                if cw > 0 && ch > 0 {
+                    (x0, y0, cw, ch, Some(m.id))
+                } else {
+                    (0, 0, root_w, root_h, None)
+                }
+            }
+            None => (0, 0, root_w, root_h, None),
+        };
         let cursor = conn.xfixes_query_version(4, 0).ok().and_then(|c| c.reply().ok()).is_some();
         if cursor {
             let _ = conn.xfixes_select_cursor_input(root, CursorNotifyMask::DISPLAY_CURSOR);
@@ -206,11 +364,16 @@ impl X11Capture {
             spare: None,
             atoms: HashMap::new(),
         });
-        Ok(X11Capture { conn, root, w, h, cursor, draw: true.into(), name: Default::default(), grab_state })
+        Ok(X11Capture { conn, root, ox, oy, w, h, displays, display_id: selected_id, cursor, draw: true.into(), name: Default::default(), grab_state })
     }
 
     fn fallback_get_image(&self) -> Option<(Vec<u8>, usize)> {
-        let r = self.conn.get_image(ImageFormat::Z_PIXMAP, self.root, 0, 0, self.w as u16, self.h as u16, u32::MAX).ok()?.reply().ok()?;
+        let r = self
+            .conn
+            .get_image(ImageFormat::Z_PIXMAP, self.root, self.ox as i16, self.oy as i16, self.w as u16, self.h as u16, u32::MAX)
+            .ok()?
+            .reply()
+            .ok()?;
         let stride = r.data.len() / self.h.max(1);
         if stride < self.w * 4 {
             return None;
@@ -218,7 +381,7 @@ impl X11Capture {
         Some((r.data, stride))
     }
 
-    /// The whole screen as BGRX in a reusable [`FrameBuf`].
+    /// The captured display as BGRX in a reusable [`FrameBuf`].
     pub fn grab(&self) -> Option<Arc<FrameBuf>> {
         let mut st = self.grab_state.lock().unwrap();
         let X11GrabState {
@@ -232,7 +395,7 @@ impl X11Capture {
             let shm_frame = if let Some(shm) = shm.as_ref() {
                 use x11rb::protocol::shm::ConnectionExt as _;
                 self.conn
-                    .shm_get_image(self.root, 0, 0, self.w as u16, self.h as u16, u32::MAX, ImageFormat::Z_PIXMAP.into(), shm.seg, 0)
+                    .shm_get_image(self.root, self.ox as i16, self.oy as i16, self.w as u16, self.h as u16, u32::MAX, ImageFormat::Z_PIXMAP.into(), shm.seg, 0)
                     .ok()
                     .and_then(|c| c.reply().ok())
                     .and_then(|r| {
@@ -270,7 +433,7 @@ impl X11Capture {
             if self.draw.load(std::sync::atomic::Ordering::Relaxed) {
                 if let Some(c) = self.conn.xfixes_get_cursor_image_and_name().ok().and_then(|c| c.reply().ok()) {
                     *self.name.lock().unwrap() = Some(String::from_utf8_lossy(&c.name).into_owned());
-                    let pos = (c.x as i32 - c.xhot as i32, c.y as i32 - c.yhot as i32);
+                    let pos = (c.x as i32 - self.ox - c.xhot as i32, c.y as i32 - self.oy - c.yhot as i32);
                     draw_cursor(&mut px, self.w, self.h, stride, pos, c.width as usize, c.height as usize, &c.cursor_image);
                 }
             } else {
@@ -358,5 +521,29 @@ mod tests {
         draw_cursor(&mut px2, w, h, stride, (0, 0), 2, 1, &cur);
         assert_eq!(px2[4], 100, "half black over 200 is 100");
         draw_cursor(&mut px2, w, h, stride, (-5, -5), 2, 1, &cur); // entirely off screen: no panic
+    }
+
+    #[test]
+    fn monitors_sort_left_to_right_and_select_with_fallbacks() {
+        let mut mons = vec![
+            MonitorCandidate {
+                info: DisplayInfo { id: "HDMI-1".into(), name: "HDMI-1".into(), x: 1920, y: 0, w: 2560, h: 1440 },
+                primary: false,
+            },
+            MonitorCandidate {
+                info: DisplayInfo { id: "DP-1".into(), name: "DP-1".into(), x: 0, y: 0, w: 1920, h: 1080 },
+                primary: true,
+            },
+        ];
+        sort_monitors(&mut mons);
+        assert_eq!(mons[0].info.id, "DP-1");
+        assert_eq!(mons[1].info.id, "HDMI-1");
+
+        // Explicit displayId wins.
+        assert_eq!(select_monitor(&mons, Some("HDMI-1"), Some((100, 100))).unwrap().id, "HDMI-1");
+        // Missing/unplugged displayId falls back to monitor under cursor.
+        assert_eq!(select_monitor(&mons, Some("DP-9"), Some((2200, 500))).unwrap().id, "HDMI-1");
+        // No cursor hit falls back to primary.
+        assert_eq!(select_monitor(&mons, None, None).unwrap().id, "DP-1");
     }
 }

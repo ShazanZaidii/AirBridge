@@ -15,6 +15,10 @@ pub struct Device {
     pub can_send: bool,
     /// Its battery, when it sends one (§14): percent, charging.
     pub battery: Option<(u8, bool)>,
+    /// Clipboard sync disabled for this device.
+    pub clipboard_off: bool,
+    /// Locked phone that can be unlocked with this computer's fingerprint (§16).
+    pub can_unlock: bool,
 }
 
 /// A device asking to pair by numeric comparison.
@@ -64,13 +68,26 @@ impl AppState {
                 self.name = name.clone();
                 self.port = *port;
                 self.link = link.clone();
-                self.devices = paired.iter().map(|(id, name, plat)| Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: false, can_show: false, can_send: false, battery: None }).collect();
+                self.devices = paired
+                    .iter()
+                    .map(|(id, name, plat, clipboard_off)| Device {
+                        id: id.clone(),
+                        name: name.clone(),
+                        plat: plat.clone(),
+                        connected: false,
+                        can_show: false,
+                        can_send: false,
+                        battery: None,
+                        clipboard_off: *clipboard_off,
+                        can_unlock: false,
+                    })
+                    .collect();
             }
             Notice::Prompt { conn, name, plat, digits } => {
                 self.prompts.push(Prompt { conn: *conn, name: name.clone(), plat: plat.clone(), digits: digits.clone() });
             }
             Notice::PromptDone { conn } => self.prompts.retain(|p| p.conn != *conn),
-            Notice::Ready { id, name, plat, caps } => {
+            Notice::Ready { id, name, plat, caps, clipboard_off } => {
                 let can_show = caps.iter().any(|c| c == protocol::consts::caps::MIRROR_SOURCE);
                 let can_send = caps.iter().any(|c| c == protocol::consts::caps::XFER);
                 match self.devices.iter_mut().find(|d| d.id == *id) {
@@ -80,8 +97,19 @@ impl AppState {
                         d.plat = plat.clone();
                         d.can_show = can_show;
                         d.can_send = can_send;
+                        d.clipboard_off = *clipboard_off;
                     }
-                    None => self.devices.push(Device { id: id.clone(), name: name.clone(), plat: plat.clone(), connected: true, can_show, can_send, battery: None }),
+                    None => self.devices.push(Device {
+                        id: id.clone(),
+                        name: name.clone(),
+                        plat: plat.clone(),
+                        connected: true,
+                        can_show,
+                        can_send,
+                        battery: None,
+                        clipboard_off: *clipboard_off,
+                        can_unlock: false,
+                    }),
                 }
             }
             Notice::Closed { id, unpaired } => {
@@ -90,6 +118,17 @@ impl AppState {
                 } else if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
                     d.connected = false;
                     d.battery = None;
+                    d.can_unlock = false;
+                }
+            }
+            Notice::ClipboardOff { id, off } => {
+                if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
+                    d.clipboard_off = *off;
+                }
+            }
+            Notice::UnlockState { id, can_unlock } => {
+                if let Some(d) = self.devices.iter_mut().find(|d| d.id == *id) {
+                    d.can_unlock = *can_unlock;
                 }
             }
             Notice::Forgotten { id } => self.devices.retain(|d| d.id != *id),
@@ -172,7 +211,7 @@ mod tests {
             name: "laptop".into(),
             port: 47632,
             link: "airbridge://pair?v=2".into(),
-            paired: vec![("m".into(), "Mac".into(), "macos".into()), ("p".into(), "Pixel".into(), "android".into())],
+            paired: vec![("m".into(), "Mac".into(), "macos".into(), false), ("p".into(), "Pixel".into(), "android".into(), false)],
         });
         s
     }
@@ -188,12 +227,13 @@ mod tests {
     #[test]
     fn connected_devices_come_first() {
         let mut s = started();
-        s.apply(&Notice::Ready { id: "p".into(), name: "Pixel 9".into(), plat: "android".into(), caps: vec!["mirror_source".into()] });
+        s.apply(&Notice::Ready { id: "p".into(), name: "Pixel 9".into(), plat: "android".into(), caps: vec!["mirror_source".into()], clipboard_off: false });
         assert_eq!(s.devices[0].name, "Pixel 9");
         assert!(s.devices[0].connected);
         assert_eq!(s.status(), "1 device connected");
-        s.apply(&Notice::Ready { id: "new".into(), name: "Desk PC".into(), plat: "windows".into(), caps: vec![] });
+        s.apply(&Notice::Ready { id: "new".into(), name: "Desk PC".into(), plat: "windows".into(), caps: vec![], clipboard_off: true });
         assert_eq!(s.devices.len(), 3, "a new pairing is added");
+        assert!(s.devices.iter().find(|d| d.id == "new").unwrap().clipboard_off);
         assert_eq!(s.status(), "2 devices connected");
         s.apply(&Notice::Closed { id: "p".into(), unpaired: false });
         assert!(!s.devices.iter().find(|d| d.id == "p").unwrap().connected);

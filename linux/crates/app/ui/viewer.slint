@@ -3,6 +3,13 @@
 
 import { W, Ink, Btn } from "theme.slint";
 
+/// One active display of a multi-display source (§8.7).
+export struct MirrorDisplay {
+    id: string,
+    label: string,
+    active: bool,
+}
+
 /// A round button of the bar.
 component BarButton inherits Rectangle {
     in property <image> icon;
@@ -75,8 +82,14 @@ export component ViewerWindow inherits Window {
     in property <string> quality-res: "auto";
     in property <int> quality-fps: 0;
     in property <int> own-fps: 60;
+    /// Active displays reported by a multi-display source (>1 shows the Display picker).
+    in property <[MirrorDisplay]> displays;
+    /// Whether this phone can currently be unlocked with this computer's fingerprint (§16).
+    in property <bool> can-unlock;
     in-out property <bool> quality-open;
     callback set-quality(string, int);
+    callback select-display(string);
+    callback unlock();
     /// The bar and the gap under it (not in full screen).
     out property <length> chrome: root.full ? 0px : 46px;
     out property <length> pic-width: pic.width;
@@ -190,11 +203,13 @@ export component ViewerWindow inherits Window {
                 clicked => { root.maximize(); }
             }
             Text { text: root.device-name; color: #b0b0b5; font-size: 12px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            if !root.computer && !root.view-only && root.can-unlock: BarButton { icon: @image-url("../assets/shield.svg"); label: W.t("Unlock with Fingerprint"); clicked => { root.unlock(); } }
             if !root.computer && !root.view-only: BarButton { icon: @image-url("../assets/nav-back.svg"); label: W.t("Back"); clicked => { root.action("back"); } }
             if !root.computer && !root.view-only: BarButton { icon: @image-url("../assets/nav-home.svg"); label: W.t("Home"); clicked => { root.action("home"); } }
             if !root.computer && !root.view-only: BarButton { icon: @image-url("../assets/nav-recents.svg"); label: W.t("Recent apps"); clicked => { root.action("recents"); } }
+            if root.displays.length > 1: BarButton { icon: @image-url("../assets/displays.svg"); label: W.t("Display"); clicked => { root.quality-open = !root.quality-open; } }
             BarButton { icon: @image-url("../assets/gear.svg"); label: W.t("Resolution") + ", " + W.t("Frame rate"); clicked => { root.quality-open = !root.quality-open; } }
-            if root.computer: Rectangle { width: 2 * 30px; } // keeps the name centred
+            if root.computer: Rectangle { width: root.displays.length > 1 ? 30px : 2 * 30px; } // keeps the name centred
         }
     }
 
@@ -231,6 +246,7 @@ export component ViewerWindow inherits Window {
             padding-right: 6px;
             spacing: 8px;
             Text { text: root.device-name; color: Ink.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+            if root.displays.length > 1: BarButton { icon: @image-url("../assets/displays.svg"); label: W.t("Display"); clicked => { root.quality-open = !root.quality-open; } }
             BarButton { icon: @image-url("../assets/gear.svg"); label: W.t("Resolution") + ", " + W.t("Frame rate"); clicked => { root.quality-open = !root.quality-open; } }
             VerticalLayout {
                 alignment: center;
@@ -254,6 +270,9 @@ export component ViewerWindow inherits Window {
         panel := VerticalLayout {
             padding: 6px;
             spacing: 1px;
+            if root.displays.length > 1: HorizontalLayout { padding-left: 10px; Text { text: W.t("Display"); color: Ink.secondary; font-size: 11.5px; height: 22px; vertical-alignment: center; } }
+            for d in root.displays: QualityRow { label: d.label; on: d.active; clicked => { root.quality-open = false; root.select-display(d.id); } }
+            if root.displays.length > 1: Rectangle { height: 7px; Rectangle { height: 1px; background: Ink.hairline; } }
             HorizontalLayout { padding-left: 10px; Text { text: W.t("Resolution"); color: Ink.secondary; font-size: 11.5px; height: 22px; vertical-alignment: center; } }
             QualityRow { label: W.t("Auto"); on: root.quality-res == "auto"; clicked => { root.set-quality("auto", root.quality-fps); } }
             QualityRow { label: "1080p"; on: root.quality-res == "1080p"; clicked => { root.set-quality("1080p", root.quality-fps); } }

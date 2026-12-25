@@ -25,6 +25,8 @@ pub enum ToControl {
     Pointer(Ev),
     /// The layout or the push strength changed in the window: read the settings again.
     Settings,
+    /// Active single-monitor mirror bounds `(x, y, w, h)` for `peer`, or `None` when mirroring stops.
+    MirrorBounds { peer: String, bounds: Option<(f64, f64, f64, f64)> },
 }
 
 /// When a hand was last at a pointer or keyboard between this device and another one, either way (milliseconds since the start).
@@ -187,6 +189,7 @@ pub async fn run(
     mut rx: mpsc::UnboundedReceiver<ToControl>,
     me: mpsc::UnboundedSender<ToControl>,
     files: crate::xfer::Hub,
+    to_unlock: mpsc::UnboundedSender<crate::unlock::ToUnlock>,
 ) {
     let mut target = Target::new(injector.as_ref().and_then(|i| i.screen()));
     // Controlling through an edge: the watcher feeds this task; without it (Wayland) nothing ever crosses.
@@ -203,6 +206,23 @@ pub async fn run(
     load_controller(&mut lead);
     let mut need_alt = crate::settings::load(&net::store::default_dir()).alt_cross;
     let mut caps_of: HashMap<String, Vec<String>> = HashMap::new();
+    let mut names_of: HashMap<String, String> = HashMap::new();
+    let mut prev_capturing: Option<String> = None;
+    let notify_cross = |lead: &Controller, prev: &mut Option<String>, names: &HashMap<String, String>, to_unlock: &mpsc::UnboundedSender<crate::unlock::ToUnlock>| {
+        let cur = lead.capturing().map(str::to_string);
+        if cur != *prev {
+            *prev = cur.clone();
+            match cur {
+                Some(peer) => {
+                    let name = names.get(&peer).cloned().unwrap_or_else(|| "The phone".into());
+                    let _ = to_unlock.send(crate::unlock::ToUnlock::Crossed { peer, name });
+                }
+                None => {
+                    let _ = to_unlock.send(crate::unlock::ToUnlock::Left);
+                }
+            }
+        }
+    };
     // The glow on an edge while a push charges (none on GNOME Wayland, which has no overlays for apps).
     let glow = watch.as_ref().and_then(|w| Glow::start(w.screen));
     let desktop = platform::desktop::Desktop::detect();
@@ -240,6 +260,7 @@ pub async fn run(
                         }
                     };
                     carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
+                    notify_cross(&lead, &mut prev_capturing, &names_of, &to_unlock);
                     continue;
                 }
                 Some(ToControl::Ready { peer, name, plat, caps }) => {
@@ -250,9 +271,14 @@ pub async fn run(
                         }
                         share_edges(&lead, watch.as_ref());
                     }
+                    names_of.insert(peer.clone(), name);
                     caps_of.insert(peer, caps);
                     look_around(&mut target, &lead, &caps_of);
                     tell_phones(&lead, &caps_of, &sessions);
+                    continue;
+                }
+                Some(ToControl::MirrorBounds { peer, bounds }) => {
+                    target.set_mirror_bounds(&peer, bounds);
                     continue;
                 }
                 Some(ToControl::Settings) => {
@@ -291,6 +317,7 @@ pub async fn run(
                 {
                     let outs = lead.on_message(&peer, &msg, now());
                     carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
+                    notify_cross(&lead, &mut prev_capturing, &names_of, &to_unlock);
                     continue;
                 }
                 Some(ToControl::Message { peer, name, msg }) => {
@@ -311,10 +338,12 @@ pub async fn run(
                     let was = lead.is_online(&peer);
                     let outs = lead.peer_gone(&peer);
                     carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
+                    notify_cross(&lead, &mut prev_capturing, &names_of, &to_unlock);
                     if was {
                         share_edges(&lead, watch.as_ref());
                     }
                     caps_of.remove(&peer);
+                    names_of.remove(&peer);
                     look_around(&mut target, &lead, &caps_of);
                     target.peer_gone(&peer)
                 }
@@ -322,6 +351,7 @@ pub async fn run(
             _ = tick.tick() => {
                 let outs = lead.tick(now());
                 carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
+                notify_cross(&lead, &mut prev_capturing, &names_of, &to_unlock);
                 if slow.elapsed() < Duration::from_millis(100) {
                     continue;
                 }
@@ -358,6 +388,7 @@ pub async fn run(
                     // §8.6: a computer being controlled never controls onward.
                     let outs = lead.set_controlled(s.is_some());
                     carry_out(outs, watch.as_ref(), glow.as_ref(), &sessions, &notify, &files);
+                    notify_cross(&lead, &mut prev_capturing, &names_of, &to_unlock);
                     eprintln!("airbridge: {}", s.as_deref().map(|n| format!("controlled by {n}")).unwrap_or_else(|| "control released".into()));
                     notify(Notice::Controlled { by: s })
                 }

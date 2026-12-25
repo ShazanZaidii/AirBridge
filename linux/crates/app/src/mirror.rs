@@ -1,12 +1,13 @@
 //! Sharing this screen with a `mirror_sink` (§8.7): one stream at a time, grabbed, scaled, encoded and sent as
 //! video frames; flow control and adaptive bitrate from `features::mirror`.
 
-use features::mirror::{self, Flow};
+use features::mirror::{self, DisplayEntry, Flow};
 use media::{encode::H264, scale};
 use net::host::Sessions;
 use platform::capture::Capture;
 use protocol::message::{msg, Read};
 use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -37,8 +38,13 @@ enum Ctl {
     Stop,
 }
 
-pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) {
+pub async fn run(
+    sessions: Sessions,
+    to_control: mpsc::UnboundedSender<crate::control::ToControl>,
+    mut rx: mpsc::UnboundedReceiver<ToMirror>,
+) {
     let mut current: Option<Stream> = None;
+    let gen = Arc::new(AtomicU64::new(0));
     while let Some(m) = rx.recv().await {
         match m {
             ToMirror::Message { peer, msg: m, cursor } => match m.t() {
@@ -47,6 +53,7 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
                         let _ = s.stop.send(Ctl::Stop);
                         if s.peer != peer {
                             sessions.send(&s.peer, msg("mirror_stop").str("reason", "replaced").build());
+                            let _ = to_control.send(crate::control::ToControl::MirrorBounds { peer: s.peer, bounds: None });
                         }
                     }
                     let Some(req) = mirror::parse_start(&m) else {
@@ -54,9 +61,13 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
                         sessions.send(&peer, msg("mirror_stop").str("reason", "codec").build());
                         continue;
                     };
+                    let my_gen = gen.fetch_add(1, Ordering::SeqCst) + 1;
                     let (tx, ctl) = mpsc::unbounded_channel();
-                    let (s, p) = (sessions.clone(), peer.clone());
-                    std::thread::Builder::new().name("mirror".into()).spawn(move || stream(s, p, req, cursor, ctl)).ok();
+                    let (s, p, tc, g) = (sessions.clone(), peer.clone(), to_control.clone(), gen.clone());
+                    std::thread::Builder::new()
+                        .name("mirror".into())
+                        .spawn(move || stream(s, p, req, cursor, ctl, tc, g, my_gen))
+                        .ok();
                     current = Some(Stream { peer, stop: tx });
                 }
                 Some(t) => {
@@ -69,6 +80,7 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
                         let stop = matches!(c, Ctl::Stop);
                         let _ = s.stop.send(c);
                         if stop {
+                            let _ = to_control.send(crate::control::ToControl::MirrorBounds { peer: s.peer.clone(), bounds: None });
                             current = None;
                         }
                     }
@@ -78,8 +90,24 @@ pub async fn run(sessions: Sessions, mut rx: mpsc::UnboundedReceiver<ToMirror>) 
             ToMirror::Gone { peer } => {
                 if current.as_ref().is_some_and(|s| s.peer == peer) {
                     let _ = current.take().unwrap().stop.send(Ctl::Stop);
+                    let _ = to_control.send(crate::control::ToControl::MirrorBounds { peer, bounds: None });
                 }
             }
+        }
+    }
+}
+
+struct BoundsGuard {
+    peer: String,
+    to_control: mpsc::UnboundedSender<crate::control::ToControl>,
+    gen: Arc<AtomicU64>,
+    my_gen: u64,
+}
+
+impl Drop for BoundsGuard {
+    fn drop(&mut self) {
+        if self.gen.load(Ordering::SeqCst) == self.my_gen {
+            let _ = self.to_control.send(crate::control::ToControl::MirrorBounds { peer: self.peer.clone(), bounds: None });
         }
     }
 }
@@ -97,7 +125,18 @@ struct Mailbox {
 /// The stream itself: a grabber thread (grab + convert) feeding the encoder loop here, so a frame costs only the
 /// slower of the two stages. The grabber always hands over the newest picture; stale ones are never queued, idle
 /// refreshes re-encode the cached I420 directly, and the grabber pauses when `flow.can_send()` is false.
-fn stream(sessions: Sessions, peer: String, req: mirror::Request, cursor_shapes: bool, mut ctl: mpsc::UnboundedReceiver<Ctl>) {
+#[allow(clippy::too_many_arguments)]
+fn stream(
+    sessions: Sessions,
+    peer: String,
+    req: mirror::Request,
+    cursor_shapes: bool,
+    mut ctl: mpsc::UnboundedReceiver<Ctl>,
+    to_control: mpsc::UnboundedSender<crate::control::ToControl>,
+    gen: Arc<AtomicU64>,
+    my_gen: u64,
+) {
+    let _bounds_guard = BoundsGuard { peer: peer.clone(), to_control: to_control.clone(), gen, my_gen };
     let fail = |code: &str, reason: &str| {
         sessions.send(&peer, msg("error").str("code", code).build());
         sessions.send(&peer, msg("mirror_stop").str("reason", reason).build());
@@ -105,7 +144,7 @@ fn stream(sessions: Sessions, peer: String, req: mirror::Request, cursor_shapes:
     // Cap software encode frame rate so 120 Hz sinks do not overwhelm CPU encoding.
     let fps = req.fps.min(mirror::MAX_SOFT_FPS).max(1);
     // Wayland: the desktop may ask "share your screen?" the first time; the size is known once a frame arrives.
-    let Ok(cap) = Capture::open_fps(fps) else { return fail("mirror_permission", "denied") };
+    let Ok(cap) = Capture::open_fps_display(fps, req.display_id.as_deref()) else { return fail("mirror_permission", "denied") };
     let waited = Instant::now();
     while cap.grab().is_none() && waited.elapsed() < Duration::from_secs(60) {
         while let Ok(c) = ctl.try_recv() {
@@ -119,11 +158,23 @@ fn stream(sessions: Sessions, peer: String, req: mirror::Request, cursor_shapes:
     if cw == 0 || ch == 0 {
         return fail("mirror_permission", "timeout");
     }
+    let (ox, oy, bw, bh) = cap.capture_bounds();
+    if bw > 0 && bh > 0 {
+        let _ = to_control.send(crate::control::ToControl::MirrorBounds {
+            peer: peer.clone(),
+            bounds: Some((ox as f64, oy as f64, bw as f64, bh as f64)),
+        });
+    }
     let (w, h) = mirror::fit(cw as u32, ch as u32, req.max_w, req.max_h);
     // A viewer that shows the shape with its own pointer gets the shape, not a pointer drawn into the picture.
     cap.set_draw_cursor(!cursor_shapes);
     let Ok(mut enc) = H264::new(w as usize, h as usize, fps, req.bitrate) else { return fail("mirror_codec", "encoder") };
-    sessions.send(&peer, mirror::info(w, h, fps, cw as u32, ch as u32));
+    let displays: Vec<DisplayEntry> = cap
+        .displays()
+        .iter()
+        .map(|d| DisplayEntry { id: d.id.clone(), name: d.name.clone(), w: d.w, h: d.h })
+        .collect();
+    sessions.send(&peer, mirror::info(w, h, fps, cw as u32, ch as u32, cap.display_id(), &displays));
     let period = Duration::from_micros(1_000_000 / fps as u64);
 
     let mailbox = Arc::new((

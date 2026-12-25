@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 use features::chords::KeyChords;
 use features::view::{self, Phase, View};
 use serde_json::{json, Value};
-use slint::{ComponentHandle, Rgba8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::service::Command;
-use crate::ui::ViewerWindow;
+use crate::ui::{MirrorDisplay, ViewerWindow};
 
 enum In {
     Message(Value),
@@ -58,10 +58,42 @@ thread_local! {
     static WINDOWS: std::cell::RefCell<HashMap<String, ViewerWindow>> = std::cell::RefCell::new(HashMap::new());
 }
 
-/// The size asked for: what the picture takes on this screen, in real pixels, and that screen's refresh rate (0 = not
-/// known). Any thread.
+/// Updates the Unlock button visibility on an open mirror window for `peer` (callable from any thread).
+pub fn set_can_unlock(peer: &str, can: bool) {
+    let peer = peer.to_string();
+    let _ = slint::invoke_from_event_loop(move || {
+        WINDOWS.with(|ws| {
+            if let Some(w) = ws.borrow().get(&peer) {
+                w.set_can_unlock(can);
+            }
+        });
+    });
+}
+
+/// Flashes a short notice in an open mirror window for `peer` (callable from any thread).
+pub fn flash_hint(peer: &str, text: &str) {
+    let (peer, text) = (peer.to_string(), text.to_string());
+    let _ = slint::invoke_from_event_loop(move || {
+        WINDOWS.with(|ws| {
+            if let Some(w) = ws.borrow().get(&peer) {
+                flash(w, &text);
+            }
+        });
+    });
+}
+
+#[derive(Default)]
+struct WantInner {
+    w: u32,
+    h: u32,
+    hz: u32,
+    display_id: Option<String>,
+}
+
+/// The size and display asked for: what the picture takes on this screen, in real pixels, that screen's refresh rate
+/// (0 = not known), and the chosen display id on multi-display sources. Any thread.
 #[derive(Clone, Default)]
-struct Want(Arc<std::sync::Mutex<(u32, u32, u32)>>);
+struct Want(Arc<std::sync::Mutex<WantInner>>);
 
 /// The refresh rate of the screen the window is on, in Hz; 0 when the desktop doesn't say. UI thread.
 fn refresh_hz(win: &ViewerWindow) -> u32 {
@@ -77,32 +109,55 @@ impl Want {
     fn fit(&self, win: &ViewerWindow) {
         let (sw, sh) = platform::window::screen_size().map_or((1920, 1200), |(w, h)| (w as u32, h as u32));
         let size = win.window().size();
-        *self.0.lock().unwrap() = (size.width.clamp(640, sw.max(640)), size.height.clamp(640, sh.max(640)), refresh_hz(win));
+        let mut n = self.0.lock().unwrap();
+        n.w = size.width.clamp(640, sw.max(640));
+        n.h = size.height.clamp(640, sh.max(640));
+        n.hz = refresh_hz(win);
     }
     /// The window moved to another screen, maybe with another refresh rate. UI thread.
     fn screen(&self, win: &ViewerWindow) {
-        self.0.lock().unwrap().2 = refresh_hz(win);
+        self.0.lock().unwrap().hz = refresh_hz(win);
     }
     /// Pictures a second to ask for, as chosen (features::quality).
     fn fps(&self) -> u32 {
         let s = crate::settings::load(&net::store::default_dir());
-        features::quality::fps(features::quality::rate(s.mirror_fps), self.0.lock().unwrap().2)
+        features::quality::fps(features::quality::rate(s.mirror_fps), self.0.lock().unwrap().hz)
     }
     /// True when it is another size (a pixel or two of rounding is the same one).
     fn set(&self, w: u32, h: u32) -> bool {
         let mut n = self.0.lock().unwrap();
-        if w < 50 || h < 50 || (n.0.abs_diff(w) <= 3 && n.1.abs_diff(h) <= 3) {
+        if w < 50 || h < 50 || (n.w.abs_diff(w) <= 3 && n.h.abs_diff(h) <= 3) {
             return false;
         }
-        n.0 = w;
-        n.1 = h;
+        n.w = w;
+        n.h = h;
         true
     }
+    fn set_display(&self, id: Option<String>) {
+        self.0.lock().unwrap().display_id = id.filter(|s| !s.is_empty());
+    }
+    /// Keeps the requested display across resizes/quality changes, clearing it if that display was unplugged.
+    fn sync_display(&self, displays: &[view::DisplayInfo], current: Option<&str>) {
+        let mut n = self.0.lock().unwrap();
+        if let Some(req) = n.display_id.as_deref() {
+            let present = if !displays.is_empty() {
+                displays.iter().any(|d| d.id == req)
+            } else {
+                current == Some(req)
+            };
+            if !present {
+                n.display_id = None;
+            }
+        }
+    }
     fn start(&self) -> Value {
-        let n = *self.0.lock().unwrap();
+        let (nw, nh, display_id) = {
+            let n = self.0.lock().unwrap();
+            (n.w, n.h, n.display_id.clone())
+        };
         let s = crate::settings::load(&net::store::default_dir());
-        let (w, h) = features::quality::fit(n.0, n.1, features::quality::resolution(&s.mirror_resolution));
-        view::start(w, h, self.fps())
+        let (w, h) = features::quality::fit(nw, nh, features::quality::resolution(&s.mirror_resolution));
+        view::start(w, h, self.fps(), display_id.as_deref())
     }
 }
 
@@ -130,8 +185,10 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     win.set_device_name(name.into());
     win.set_computer(computer);
     win.set_view_only(plat == "ios");
+    win.set_can_unlock(crate::unlock::can_unlock(peer));
     win.set_aspect(if computer { 1.6 } else { 0.46 });
     fit_window(&win);
+    let _ = commands.send(Command::MirrorViewing { peer: peer.to_string(), name: name.to_string(), open: true });
     let (tx, rx) = mpsc::channel();
     with_open(|o| o.insert(peer.to_string(), tx));
     let device = if computer { name.to_string() } else { "the phone".to_string() };
@@ -171,7 +228,7 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     } else {
         send(want.start());
     }
-    spawn_decoder(win.as_weak(), rx, send.clone(), device.clone(), computer);
+    spawn_decoder(win.as_weak(), rx, send.clone(), want.clone(), device.clone(), computer);
 
     let input = Rc::new(std::cell::RefCell::new(Input::new(plat, computer)));
     {
@@ -334,6 +391,22 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
         win.on_retry(move || s(want.start()));
     }
     {
+        let (s, want, w) = (send.clone(), want.clone(), win.as_weak());
+        win.on_select_display(move |id| {
+            want.set_display(Some(id.to_string()));
+            if let Some(w) = w.upgrade() {
+                w.set_quality_open(false);
+            }
+            s(want.start());
+        });
+    }
+    {
+        let (c, p) = (commands.clone(), peer.to_string());
+        win.on_unlock(move || {
+            let _ = c.send(Command::Unlock { peer: p.clone() });
+        });
+    }
+    {
         // Resolution or frame rate chosen: kept for every window, and this one asks again (Pro mirroring starts over).
         let (s, want, w, peer_id, name_s, c) = (send.clone(), want.clone(), win.as_weak(), peer.to_string(), name.to_string(), commands.clone());
         win.on_set_quality(move |res, fps| {
@@ -347,7 +420,7 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
             w.set_quality_fps(st.mirror_fps as i32);
             w.set_quality_open(false);
             want.screen(&w);
-            w.set_own_fps(features::quality::fps(0, want.0.lock().unwrap().2) as i32);
+            w.set_own_fps(features::quality::fps(0, want.0.lock().unwrap().hz) as i32);
             if pro {
                 #[cfg(target_os = "linux")]
                 {
@@ -381,13 +454,14 @@ pub fn open(peer: &str, name: &str, plat: &str, commands: UnboundedSender<Comman
     }
     // Closing (the bar's button or the desktop): stop the stream, give every key back.
     let close = {
-        let (s, i, p, grab) = (send.clone(), input.clone(), peer.to_string(), grab.clone());
+        let (s, i, p, name_s, c, grab) = (send.clone(), input.clone(), peer.to_string(), name.to_string(), commands.clone(), grab.clone());
         Rc::new(move || {
             grab.borrow_mut().take();
             for m in i.borrow_mut().release_all() {
                 s(m);
             }
             s(view::stop());
+            let _ = c.send(Command::MirrorViewing { peer: p.clone(), name: name_s.clone(), open: false });
             with_open(|o| o.remove(&p));
             WINDOWS.with(|ws| ws.borrow_mut().remove(&p));
         })
@@ -655,7 +729,7 @@ fn mods_of(down: &[u32]) -> u32 {
 }
 
 /// Decodes frames and keeps the window's status current. Only the newest picture is drawn.
-fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: impl Fn(Value) + Send + Clone + 'static, device: String, computer: bool) {
+fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: impl Fn(Value) + Send + Clone + 'static, want: Want, device: String, computer: bool) {
     let _ = std::thread::Builder::new().name("viewer".into()).spawn(move || {
         let mut dec = match media::decode::H264Decoder::new() {
             Ok(d) => d,
@@ -682,6 +756,9 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
                         }
                     }
                     v.apply(&msg, &device);
+                    if msg.get("t").and_then(|t| t.as_str()) == Some("mirror_info") {
+                        want.sync_display(&v.displays, v.display_id.as_deref());
+                    }
                     push_state(&v);
                     if matches!(v.phase, Phase::Stopped(_)) {
                         broken = true;
@@ -736,6 +813,19 @@ fn spawn_decoder(win: slint::Weak<ViewerWindow>, rx: mpsc::Receiver<In>, send: i
 
 fn apply_view(w: &ViewerWindow, v: &View) {
     w.set_cursor_shape(v.cursor.as_str().into());
+    let rows: Vec<MirrorDisplay> = v
+        .displays
+        .iter()
+        .map(|d| {
+            let label = if d.w > 0 && d.h > 0 { format!("{} ({}×{})", d.name, d.w, d.h) } else { d.name.clone() };
+            MirrorDisplay {
+                id: d.id.as_str().into(),
+                label: label.into(),
+                active: v.display_id.as_deref() == Some(d.id.as_str()),
+            }
+        })
+        .collect();
+    w.set_displays(ModelRc::from(Rc::new(VecModel::from(rows))));
     match &v.phase {
         Phase::Connecting => {
             w.set_streaming(false);

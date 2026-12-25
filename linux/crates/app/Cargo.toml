@@ -25,6 +25,7 @@ media.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rand.workspace = true
+uuid.workspace = true
 tokio.workspace = true
 slint.workspace = true
 qrcode.workspace = true

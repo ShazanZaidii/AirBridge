@@ -4,7 +4,7 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -25,11 +25,25 @@ pub struct Peer {
     /// "host:port" when this computer reached it by address (it's dialled again while it isn't connected).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub addr: Option<String>,
+    /// Clipboard sync disabled for this device.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub clipboard_off: bool,
+    /// Unix epoch seconds when this device was last seen (0 = unknown/pre-migration, never expires immediately).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub last_seen: u64,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 
 impl Peer {
     pub fn new(name: &str, plat: &str, key: [u8; 32], hw: Option<String>) -> Peer {
-        Peer { name: name.into(), plat: plat.into(), key: B64.encode(key), hw, addr: None }
+        Peer { name: name.into(), plat: plat.into(), key: B64.encode(key), hw, addr: None, clipboard_off: false, last_seen: 0 }
     }
     pub fn key(&self) -> Option<[u8; 32]> {
         B64.decode(&self.key).ok()?.try_into().ok()
@@ -105,10 +119,52 @@ impl Store {
         self.peers.iter()
     }
 
-    /// Stores a pairing.
-    pub fn save_peer(&mut self, id: &str, peer: Peer) -> io::Result<()> {
+    /// Stores a pairing, preserving per-device preferences (`clipboard_off`, `last_seen`) when updating an existing entry.
+    pub fn save_peer(&mut self, id: &str, mut peer: Peer) -> io::Result<()> {
+        if let Some(old) = self.peers.get(id) {
+            peer.clipboard_off = peer.clipboard_off || old.clipboard_off;
+            if peer.last_seen == 0 {
+                peer.last_seen = old.last_seen;
+            }
+        }
         self.peers.insert(id.into(), peer);
         self.flush()
+    }
+
+    pub fn set_clipboard_off(&mut self, id: &str, off: bool) -> io::Result<()> {
+        let Some(p) = self.peers.get_mut(id) else { return Ok(()) };
+        if p.clipboard_off == off {
+            return Ok(());
+        }
+        p.clipboard_off = off;
+        self.flush()
+    }
+
+    pub fn is_clipboard_off(&self, id: &str) -> bool {
+        self.peers.get(id).is_some_and(|p| p.clipboard_off)
+    }
+
+    pub fn touch_last_seen(&mut self, id: &str, now_secs: u64) -> io::Result<()> {
+        if now_secs == 0 {
+            return Ok(());
+        }
+        let Some(p) = self.peers.get_mut(id) else { return Ok(()) };
+        if p.last_seen == now_secs {
+            return Ok(());
+        }
+        p.last_seen = now_secs;
+        self.flush()
+    }
+
+    /// Paired devices that are not currently connected, have a recorded `last_seen > 0`, and have not been seen
+    /// for at least `days` days. Entries with `last_seen == 0` (pre-migration/unknown) never expire immediately.
+    pub fn expired_ids(&self, connected: &HashSet<String>, now_secs: u64, days: u64) -> Vec<String> {
+        let cutoff = days.saturating_mul(86_400);
+        self.peers
+            .iter()
+            .filter(|(id, p)| !connected.contains(*id) && p.last_seen > 0 && now_secs.saturating_sub(p.last_seen) >= cutoff)
+            .map(|(id, _)| id.clone())
+            .collect()
     }
 
     /// The device `id` just connected with fingerprint `hw` (and its older ones, `also`): remember the fingerprint, and
@@ -135,8 +191,17 @@ impl Store {
             .filter(|(other, p)| other.as_str() != id && !connected.contains(other) && p.hw.as_deref().is_some_and(|h| mine.contains(&h)))
             .map(|(other, _)| other.clone())
             .collect();
+        let inherit_clip_off = gone.iter().any(|g| self.peers.get(g).is_some_and(|p| p.clipboard_off));
         for g in &gone {
             self.peers.remove(g);
+        }
+        if inherit_clip_off {
+            if let Some(p) = self.peers.get_mut(id) {
+                if !p.clipboard_off {
+                    p.clipboard_off = true;
+                    changed = true;
+                }
+            }
         }
         if changed || !gone.is_empty() {
             self.flush()?;
@@ -204,5 +269,52 @@ mod tests {
         assert_eq!(s.peer("legacy").unwrap().hw.as_deref(), Some("hw9"));
         assert!(s.forget("new").unwrap());
         assert!(!s.forget("new").unwrap());
+    }
+
+    #[test]
+    fn clipboard_off_persists_across_repair_and_reinstall() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        s.save_peer("p1", Peer::new("Pixel", "android", [1; 32], Some("hw1".into()))).unwrap();
+        assert!(!s.is_clipboard_off("p1"));
+        s.set_clipboard_off("p1", true).unwrap();
+        assert!(s.is_clipboard_off("p1"));
+        // Persists on disk.
+        let mut s2 = Store::open(d.path()).unwrap();
+        assert!(s2.is_clipboard_off("p1"));
+        // Preserved on save_peer (re-pair with same id).
+        s2.save_peer("p1", Peer::new("Pixel", "android", [2; 32], Some("hw1".into()))).unwrap();
+        assert!(s2.is_clipboard_off("p1"));
+        // Preserved on reinstall (tidy replaces old entry with same hw).
+        s2.save_peer("p2", Peer::new("Pixel", "android", [3; 32], Some("hw1".into()))).unwrap();
+        assert_eq!(s2.tidy("p2", Some("hw1"), &[], &[]).unwrap(), vec!["p1".to_string()]);
+        assert!(s2.is_clipboard_off("p2"));
+        // Can be turned back on.
+        s2.set_clipboard_off("p2", false).unwrap();
+        assert!(!s2.is_clipboard_off("p2"));
+    }
+
+    #[test]
+    fn inactive_expiry_respects_unknown_connected_and_cutoff() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        let day = 86_400u64;
+        let now = 1_700_000_000u64;
+        s.save_peer("unknown", Peer::new("Old", "android", [1; 32], None)).unwrap();
+        s.save_peer("recent", Peer::new("Recent", "macos", [2; 32], None)).unwrap();
+        s.save_peer("stale", Peer::new("Stale", "windows", [3; 32], None)).unwrap();
+        s.save_peer("connected_stale", Peer::new("Live", "linux", [4; 32], None)).unwrap();
+        s.touch_last_seen("recent", now - 29 * day).unwrap();
+        s.touch_last_seen("stale", now - 30 * day).unwrap();
+        s.touch_last_seen("connected_stale", now - 60 * day).unwrap();
+
+        let connected: HashSet<String> = ["connected_stale".to_string()].into_iter().collect();
+        let expired = s.expired_ids(&connected, now, 30);
+        assert_eq!(expired, vec!["stale".to_string()]);
+        // Unknown (last_seen == 0) never expires even far in the future.
+        assert_eq!(s.expired_ids(&connected, now + 1000 * day, 30), vec!["recent".to_string(), "stale".to_string()]);
+        // Persists across reload.
+        let s2 = Store::open(d.path()).unwrap();
+        assert_eq!(s2.peer("stale").unwrap().last_seen, now - 30 * day);
     }
 }

@@ -7,17 +7,29 @@ use serde_json::Value;
 
 use crate::mirror::{FLAG_KEY, KIND_VIDEO};
 
+/// One display reported by a multi-display `mirror_source` (§8.7 `mirror_info.displays`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayInfo {
+    pub id: String,
+    pub name: String,
+    pub w: u32,
+    pub h: u32,
+}
+
 /// `mirror_start` for a window of `max_w × max_h` pixels at `fps` pictures a second (see [`crate::quality`]): H.264, an
-/// ack for every frame (so the source keeps the picture live on a slow link).
-pub fn start(max_w: u32, max_h: u32, fps: u32) -> Value {
-    msg("mirror_start")
+/// ack for every frame (so the source keeps the picture live on a slow link). Optionally targets `display_id`.
+pub fn start(max_w: u32, max_h: u32, fps: u32, display_id: Option<&str>) -> Value {
+    let mut b = msg("mirror_start")
         .value("codecs", serde_json::json!(["h264"]))
         .num("maxW", max_w)
         .num("maxH", max_h)
         .num("fps", fps)
         .num("bitrate", crate::quality::bitrate(max_w, max_h, fps))
-        .num("ackEvery", 1)
-        .build()
+        .num("ackEvery", 1);
+    if let Some(id) = display_id.filter(|s| !s.is_empty()) {
+        b = b.str("displayId", id);
+    }
+    b.build()
 }
 
 pub fn ack(pts: u64) -> Value {
@@ -72,11 +84,38 @@ pub struct View {
     pub locked: bool,
     /// `mirror_cursor`: the source's cursor shape, for this computer's own pointer over the picture.
     pub cursor: String,
+    /// Multi-display source (§8.7): active displays when >1, the display currently streamed, and the user's chosen id.
+    pub displays: Vec<DisplayInfo>,
+    pub display_id: Option<String>,
+    pub requested_display_id: Option<String>,
 }
 
 impl View {
     pub fn new(computer: bool) -> View {
-        View { phase: Phase::Connecting, w: 0, h: 0, display_w: 0, display_h: 0, control: computer, typing: computer, locked: false, cursor: "arrow".into() }
+        View {
+            phase: Phase::Connecting,
+            w: 0,
+            h: 0,
+            display_w: 0,
+            display_h: 0,
+            control: computer,
+            typing: computer,
+            locked: false,
+            cursor: "arrow".into(),
+            displays: Vec::new(),
+            display_id: None,
+            requested_display_id: None,
+        }
+    }
+
+    /// Selects a display to request in subsequent `mirror_start` messages.
+    pub fn select_display(&mut self, id: Option<String>) {
+        self.requested_display_id = id.filter(|s| !s.is_empty());
+    }
+
+    /// The display id to repeat in `mirror_start` across resizes and quality changes.
+    pub fn target_display_id(&self) -> Option<&str> {
+        self.requested_display_id.as_deref().or(self.display_id.as_deref())
     }
 
     /// A message from the source. `device` names it in messages ("the phone" or a computer's name).
@@ -93,6 +132,37 @@ impl View {
                 let d = m.get("display");
                 self.display_w = d.and_then(|d| d.u("w")).map_or(w, |v| v as u32);
                 self.display_h = d.and_then(|d| d.u("h")).map_or(h, |v| v as u32);
+                let parsed_displays: Vec<DisplayInfo> = m
+                    .get("displays")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                let id = item.s("id")?.trim();
+                                if id.is_empty() {
+                                    return None;
+                                }
+                                let name = item.s("name").map(str::trim).filter(|s| !s.is_empty()).unwrap_or(id);
+                                let dw = item.u("w").unwrap_or(0) as u32;
+                                let dh = item.u("h").unwrap_or(0) as u32;
+                                Some(DisplayInfo { id: id.into(), name: name.into(), w: dw, h: dh })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.displays = if parsed_displays.len() > 1 { parsed_displays } else { Vec::new() };
+                self.display_id = m.s("displayId").filter(|s| !s.is_empty()).map(str::to_string);
+                // Clear requested_display_id if that display is no longer present (unplugged).
+                if let Some(req) = self.requested_display_id.as_deref() {
+                    let present = if !self.displays.is_empty() {
+                        self.displays.iter().any(|d| d.id == req)
+                    } else {
+                        self.display_id.as_deref() == Some(req)
+                    };
+                    if !present {
+                        self.requested_display_id = None;
+                    }
+                }
                 self.phase = Phase::Streaming;
             }
             Some("mirror_state") => {
@@ -228,9 +298,54 @@ mod tests {
 
     #[test]
     fn requests() {
-        assert_eq!(start(1920, 1080, 60).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":30000000,"ackEvery":1}"#);
-        assert!(start(1920, 1080, 120).to_string().contains(r#""fps":120,"bitrate":60000000"#));
+        assert_eq!(start(1920, 1080, 60, None).to_string(), r#"{"t":"mirror_start","codecs":["h264"],"maxW":1920,"maxH":1080,"fps":60,"bitrate":30000000,"ackEvery":1}"#);
+        assert!(start(1920, 1080, 120, None).to_string().contains(r#""fps":120,"bitrate":60000000"#));
+        assert!(start(1920, 1080, 60, Some("DP-2")).to_string().contains(r#""displayId":"DP-2""#));
+        assert!(!start(1920, 1080, 60, Some("")).to_string().contains("displayId"));
         assert_eq!(ack(5).to_string(), r#"{"t":"mirror_ack","pts":5}"#);
+    }
+
+    #[test]
+    fn multi_display_parsing_persistence_and_unplug() {
+        let mut v = View::new(true);
+        v.select_display(Some("HDMI-1".into()));
+        assert_eq!(v.target_display_id(), Some("HDMI-1"));
+        v.apply(
+            &json!({
+                "t": "mirror_info",
+                "codec": "h264",
+                "w": 1920,
+                "h": 1080,
+                "fps": 60,
+                "display": {"w": 3840, "h": 2160},
+                "displayId": "HDMI-1",
+                "displays": [
+                    {"id": "DP-1", "name": "DP-1", "w": 1920, "h": 1080},
+                    {"id": "HDMI-1", "name": "HDMI-1", "w": 3840, "h": 2160}
+                ]
+            }),
+            "Desk PC",
+        );
+        assert_eq!(v.displays.len(), 2);
+        assert_eq!(v.display_id.as_deref(), Some("HDMI-1"));
+        assert_eq!(v.requested_display_id.as_deref(), Some("HDMI-1"));
+        // HDMI-1 unplugged -> source falls back to single display DP-1.
+        v.apply(
+            &json!({
+                "t": "mirror_info",
+                "codec": "h264",
+                "w": 1920,
+                "h": 1080,
+                "fps": 60,
+                "display": {"w": 1920, "h": 1080},
+                "displayId": "DP-1"
+            }),
+            "Desk PC",
+        );
+        assert!(v.displays.is_empty());
+        assert_eq!(v.display_id.as_deref(), Some("DP-1"));
+        assert_eq!(v.requested_display_id, None, "unplugged display cleared");
+        assert_eq!(v.target_display_id(), Some("DP-1"));
     }
 
     #[test]

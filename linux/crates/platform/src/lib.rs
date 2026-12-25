@@ -30,6 +30,7 @@ pub mod previewer;
 pub mod clipboard;
 pub mod files;
 pub mod firewall;
+pub mod fprint;
 pub mod input;
 pub mod pointer;
 pub mod xdnd;

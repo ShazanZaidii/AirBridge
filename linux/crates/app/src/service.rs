@@ -9,7 +9,7 @@ use protocol::link::PairLink;
 use protocol::message::msg;
 use session::{HostPairing, Identity};
 use rand::RngCore;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -20,14 +20,18 @@ const CAPS: &[&str] = &[caps::CLIP, caps::XFER, caps::MIRROR_SINK, caps::MIRROR_
 /// For the front end.
 #[derive(Debug, Clone)]
 pub enum Notice {
-    /// Running: this device's name, the port, the pairing link, and the paired devices `(id, name, plat)`.
-    Started { name: String, port: u16, link: String, paired: Vec<(String, String, String)> },
+    /// Running: this device's name, the port, the pairing link, and the paired devices `(id, name, plat, clipboard_off)`.
+    Started { name: String, port: u16, link: String, paired: Vec<(String, String, String, bool)> },
     /// A device wants to pair: show the digits, answer with [`Command::Decide`].
     Prompt { conn: u64, name: String, plat: String, digits: String },
     PromptDone { conn: u64 },
-    Ready { id: String, name: String, plat: String, caps: Vec<String> },
+    Ready { id: String, name: String, plat: String, caps: Vec<String>, clipboard_off: bool },
     Closed { id: String, unpaired: bool },
     Forgotten { id: String },
+    /// Per-device clipboard sync toggled.
+    ClipboardOff { id: String, off: bool },
+    /// Whether `id` can currently be unlocked with this computer's fingerprint (§16).
+    UnlockState { id: String, can_unlock: bool },
     /// A file transfer started, moved on, finished or stopped.
     Transfer(crate::xfer::Transfer),
     /// Being controlled by this device now (`None` = not controlled).
@@ -98,6 +102,12 @@ pub enum Command {
     Connect { addr: String },
     /// Something done in the panel's notification list.
     Notif(crate::notif::ToNotif),
+    /// Turn clipboard sync on or off for one paired device.
+    SetClipboardOff { id: String, off: bool },
+    /// Request fingerprint unlock for a locked phone (§16).
+    Unlock { peer: String },
+    /// Mirror window opened or closed for a peer (enables in-place unlock while viewing).
+    MirrorViewing { peer: String, name: String, open: bool },
 }
 
 /// What to put in the pairing link instead of what this computer sees itself: an address and port other devices
@@ -110,7 +120,22 @@ pub struct LinkHint {
 
 pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static, mut commands: mpsc::UnboundedReceiver<Command>) -> Result<(), Box<dyn std::error::Error>> {
     let notify: Arc<dyn Fn(Notice) + Send + Sync> = Arc::new(notify);
-    let store = Store::open(&default_dir())?;
+    let mut store = Store::open(&default_dir())?;
+    // Startup sweep: forget paired devices inactive for 30+ days when the setting is enabled.
+    if crate::settings::load(&default_dir()).forget_inactive_30d {
+        let expired = store.expired_ids(&HashSet::new(), now_secs(), 30);
+        for id in expired {
+            let _ = store.forget(&id);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    crate::promirror::init_clipboard_off(
+        store
+            .peers()
+            .filter(|(_, p)| p.clipboard_off)
+            .map(|(id, _)| id.clone())
+            .collect(),
+    );
     // §8: input injection. On Wayland the desktop asks once (the guide's "Control" step); a saved permission opens silently.
     let injector = match platform::input::Injector::open_quiet().await {
         Ok(i) => Some(i),
@@ -157,6 +182,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     if crate::mirror::available() {
         caps.push(caps::MIRROR_SOURCE.into());
     }
+    // §16: unlock phones with this computer's fingerprint when fprintd has an enrolled finger.
+    let fprint_avail = platform::fprint::available().await;
+    if fprint_avail {
+        caps.push(caps::UNLOCK_SOURCE.into());
+    }
     let screen = injector.as_ref().and_then(|i| i.screen()).map(|(w, h)| (w as u32, h as u32));
     let me = Identity {
         id: store.me.id.clone(),
@@ -167,7 +197,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         screen,
         hw: machine_hw(),
     };
-    let paired = store.peers().map(|(id, p)| (id.clone(), p.name.clone(), p.plat.clone())).collect();
+    let paired = store
+        .peers()
+        .map(|(id, p)| (id.clone(), p.name.clone(), p.plat.clone(), p.clipboard_off))
+        .collect();
     let mut secret = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut secret);
     let (listener, port) = bind().await?;
@@ -225,9 +258,11 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         });
     }
     // §6: files both ways.
-    let files = crate::xfer::Hub::new(sessions.clone(), notify.clone());
+    let files = crate::xfer::Hub::new(sessions.clone(), store.clone(), notify.clone());
+    let (to_unlock, unlock_rx) = mpsc::unbounded_channel();
+    tokio::spawn(crate::unlock::run(fprint_avail, sessions.clone(), notify.clone(), unlock_rx));
     let (to_control, control_rx) = mpsc::unbounded_channel();
-    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone(), files.clone()));
+    tokio::spawn(crate::control::run(injector, sessions.clone(), notify.clone(), control_rx, to_control.clone(), files.clone(), to_unlock.clone()));
     let (to_notif, notif_rx) = mpsc::unbounded_channel();
     tokio::spawn(crate::notif::run(sessions.clone(), notify.clone(), notif_rx));
     // §17: iPhones over Bluetooth. What the notification code sends to one goes there, not to a session.
@@ -257,10 +292,10 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     tokio::spawn(crate::preview::serve());
     tokio::spawn(crate::screentime::run(sessions.clone(), notify.clone(), st_rx));
     let (to_mirror, mirror_rx) = mpsc::unbounded_channel();
-    tokio::spawn(crate::mirror::run(sessions.clone(), mirror_rx));
+    tokio::spawn(crate::mirror::run(sessions.clone(), to_control.clone(), mirror_rx));
 
     // §5: local copies go to every ready session that takes clipboard text; §5.1 copied files and images go as a
-    // clipboard transfer to the ones that take clipboard media.
+    // clipboard transfer to the ones that take clipboard media. Peers with `clipboard_off` are skipped.
     let (clip_out, mut clip_rx) = mpsc::unbounded_channel();
     let clip = crate::clip::start(clip_out);
     {
@@ -268,7 +303,7 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
         files.set_clip_sink(Box::new(move |items| sink.media(items)));
     }
     {
-        let (sessions, peer_caps, peer_names, files) = (sessions.clone(), peer_caps.clone(), peer_names.clone(), files.clone());
+        let (sessions, store, peer_caps, peer_names, files) = (sessions.clone(), store.clone(), peer_caps.clone(), peer_names.clone(), files.clone());
         #[cfg(target_os = "linux")]
         let to_iphone = to_iphone.clone();
         tokio::spawn(async move {
@@ -277,24 +312,47 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                 match out {
                     crate::clip::Out::Text(m) => {
                         for id in with(caps::CLIP) {
-                            sessions.send(&id, m.clone());
+                            if !store.lock().unwrap().is_clipboard_off(&id) {
+                                sessions.send(&id, m.clone());
+                            }
                         }
                         #[cfg(target_os = "linux")]
                         let _ = to_iphone.send(crate::iphone::ToPhone::Clip(m));
                     }
                     crate::clip::Out::Answer(peer, m) => {
-                        sessions.send(&peer, m);
+                        if !store.lock().unwrap().is_clipboard_off(&peer) {
+                            sessions.send(&peer, m);
+                        }
                     }
                     crate::clip::Out::Files(paths) => {
                         for id in with(caps::CLIP_MEDIA) {
-                            let name = peer_names.lock().unwrap().get(&id).cloned().unwrap_or_default();
-                            files.send_clip(&id, &name, paths.clone());
+                            if !store.lock().unwrap().is_clipboard_off(&id) {
+                                let name = peer_names.lock().unwrap().get(&id).cloned().unwrap_or_default();
+                                files.send_clip(&id, &name, paths.clone());
+                            }
                         }
                     }
                 }
             }
         });
     }
+
+    let sweep_inactive = |store: &Arc<Mutex<Store>>, sessions: &Sessions, to_st: &mpsc::UnboundedSender<crate::screentime::ToSt>, notify: &Arc<dyn Fn(Notice) + Send + Sync>| {
+        if !crate::settings::load(&default_dir()).forget_inactive_30d {
+            return;
+        }
+        let connected: HashSet<String> = sessions.connected().into_iter().collect();
+        let expired = store.lock().unwrap().expired_ids(&connected, now_secs(), 30);
+        for id in expired {
+            let _ = store.lock().unwrap().forget(&id);
+            let _ = to_st.send(crate::screentime::ToSt::Forget { peer: id.clone() });
+            notify(Notice::Forgotten { id });
+        }
+    };
+    let mut daily_sweep = tokio::time::interval_at(
+        tokio::time::Instant::now() + std::time::Duration::from_secs(86_400),
+        std::time::Duration::from_secs(86_400),
+    );
 
     // AirWeb: one session, made when first asked for; the panel hears about every change (coalesced).
     let mut airweb: Option<crate::airweb::Session> = None;
@@ -309,6 +367,9 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
     };
     loop {
         tokio::select! {
+            _ = daily_sweep.tick() => {
+                sweep_inactive(&store, &sessions, &to_st, &notify);
+            }
             Some(()) = aw_rx.recv() => {
                 while aw_rx.try_recv().is_ok() {}
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -324,6 +385,13 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     Event::PairRequest { conn, peer, digits } => notify(Notice::Prompt { conn, name: peer.name, plat: peer.plat, digits }),
                     Event::PairEnded { conn } => notify(Notice::PromptDone { conn }),
                     Event::Ready { peer, .. } => {
+                        let clipboard_off = {
+                            let mut st = store.lock().unwrap();
+                            let _ = st.touch_last_seen(&peer.id, now_secs());
+                            st.is_clipboard_off(&peer.id)
+                        };
+                        #[cfg(target_os = "linux")]
+                        crate::promirror::set_clipboard_off(&peer.id, clipboard_off);
                         peer_caps.lock().unwrap().insert(peer.id.clone(), peer.caps.clone());
                         peer_names.lock().unwrap().insert(peer.id.clone(), peer.name.clone());
                         let _ = to_st.send(crate::screentime::ToSt::Ready { peer: peer.id.clone(), caps: peer.caps.clone() });
@@ -338,10 +406,22 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         #[cfg(target_os = "linux")]
                         let _ = to_iphone.send(crate::iphone::ToPhone::Ready(peer.id.clone()));
                         crate::settings::note_form(&peer.id, peer.form.as_deref());
-                        notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps });
+                        notify(Notice::Ready { id: peer.id, name: peer.name, plat: peer.plat, caps: peer.caps, clipboard_off });
                     }
-                    Event::Message { msg, .. } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => clip.received(msg),
-                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("clip_request") => clip.asked(peer),
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("clip") => {
+                        if !store.lock().unwrap().is_clipboard_off(&peer) {
+                            clip.received(msg);
+                        }
+                    }
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("clip_request") => {
+                        if !store.lock().unwrap().is_clipboard_off(&peer) {
+                            clip.asked(peer);
+                        }
+                    }
+                    Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()).is_some_and(crate::unlock::is_unlock) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_default();
+                        let _ = to_unlock.send(crate::unlock::ToUnlock::Message { peer, name, msg });
+                    }
                     // §8.7: an iPhone's user started a screen broadcast for this computer; its window opens by itself.
                     Event::Message { peer, msg } if msg.get("t").and_then(|t| t.as_str()) == Some("mirror_offer") => {
                         let sends = peer_caps.lock().unwrap().get(&peer).is_some_and(|c| c.iter().any(|x| x == "mirror_source"));
@@ -409,9 +489,13 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                     }
                     Event::Message { .. } | Event::Binary { .. } => {} // not handled by this build yet
                     Event::Closed { peer, unpaired } => {
+                        if !unpaired {
+                            let _ = store.lock().unwrap().touch_last_seen(&peer, now_secs());
+                        }
                         crate::viewer::gone(&peer);
                         files.gone(&peer);
                         peer_caps.lock().unwrap().remove(&peer);
+                        let _ = to_unlock.send(crate::unlock::ToUnlock::Gone { peer: peer.clone() });
                         let _ = to_control.send(crate::control::ToControl::Gone { peer: peer.clone() });
                         let _ = to_mirror.send(crate::mirror::ToMirror::Gone { peer: peer.clone() });
                         let _ = to_notif.send(crate::notif::ToNotif::Gone { peer: peer.clone() });
@@ -537,6 +621,21 @@ pub async fn run(hint: LinkHint, notify: impl Fn(Notice) + Send + Sync + 'static
                         let _ = to_desk.send(crate::deskshare::ToDesk::Settings);
                         let _ = to_st.send(crate::screentime::ToSt::Settings);
                         let _ = to_control.send(crate::control::ToControl::Settings);
+                        let _ = to_unlock.send(crate::unlock::ToUnlock::Settings);
+                        sweep_inactive(&store, &sessions, &to_st, &notify);
+                    }
+                    Some(Command::SetClipboardOff { id, off }) => {
+                        let _ = store.lock().unwrap().set_clipboard_off(&id, off);
+                        #[cfg(target_os = "linux")]
+                        crate::promirror::set_clipboard_off(&id, off);
+                        notify(Notice::ClipboardOff { id, off });
+                    }
+                    Some(Command::Unlock { peer }) => {
+                        let name = peer_names.lock().unwrap().get(&peer).cloned().unwrap_or_else(|| "The phone".into());
+                        let _ = to_unlock.send(crate::unlock::ToUnlock::Request { peer, name });
+                    }
+                    Some(Command::MirrorViewing { peer, name, open }) => {
+                        let _ = to_unlock.send(crate::unlock::ToUnlock::MirrorOpen { peer, name, open });
                     }
                     Some(Command::ScreenTimeLooking) => {
                         let _ = to_st.send(crate::screentime::ToSt::Looking);
@@ -598,6 +697,13 @@ mod tests {
         assert_eq!(split_addr("a b"), None);
         assert_eq!(split_addr("host:port"), None);
     }
+}
+
+/// Current Unix epoch seconds.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// `hello.hw` (§3.1): a hash of this computer's machine id, never the id itself. AirBridge's own id is new on every

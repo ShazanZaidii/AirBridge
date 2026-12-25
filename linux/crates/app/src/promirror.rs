@@ -12,7 +12,7 @@ use crate::words::said;
 use features::scrcpy::{self as sc, Control, Fail, Input, Service, Unit};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -216,6 +216,26 @@ enum Ctl {
 static ACTIVE: Mutex<Option<HashMap<String, mpsc::UnboundedSender<Ctl>>>> = Mutex::new(None);
 /// Where each phone is connected from (its adb service is found by it).
 static IPS: Mutex<Option<HashMap<String, IpAddr>>> = Mutex::new(None);
+/// Peers with per-device clipboard sync disabled: gates scrcpy clipboard autosync & paste.
+static CLIP_OFF: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+pub fn init_clipboard_off(ids: HashSet<String>) {
+    *CLIP_OFF.lock().unwrap() = Some(ids);
+}
+
+pub fn set_clipboard_off(peer: &str, off: bool) {
+    let mut g = CLIP_OFF.lock().unwrap();
+    let set = g.get_or_insert_with(HashSet::new);
+    if off {
+        set.insert(peer.to_string());
+    } else {
+        set.remove(peer);
+    }
+}
+
+pub fn is_clipboard_off(peer: &str) -> bool {
+    CLIP_OFF.lock().unwrap().as_ref().is_some_and(|s| s.contains(peer))
+}
 
 pub fn remember_ip(peer: &str, ip: Option<IpAddr>) {
     if let Some(ip) = ip {
@@ -324,7 +344,8 @@ async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver
         let _ = run(&["-s", &serial, "forward", "--remove", &format!("tcp:{port}")], 5).await;
     };
     let server_err: Arc<Mutex<Option<Fail>>> = Arc::default();
-    let Some(mut cmd) = adb_command(&["-s", &serial, "shell", &sc::server_command(scid, features::quality::pro_max_size(features::quality::resolution(&quality.0)), 10_000_000, quality.1)]) else { return Err(Fail::AdbMissing) };
+    let clip_sync = !is_clipboard_off(peer);
+    let Some(mut cmd) = adb_command(&["-s", &serial, "shell", &sc::server_command_with_clipboard(scid, features::quality::pro_max_size(features::quality::resolution(&quality.0)), 10_000_000, quality.1, clip_sync)]) else { return Err(Fail::AdbMissing) };
     cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let Ok(mut server) = cmd.spawn() else { return Err(Fail::AdbMissing) };
     for pipe in [server.stdout.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), server.stderr.take().map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)].into_iter().flatten() {
@@ -383,7 +404,8 @@ async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver
             return Err(e);
         }
     }
-    // The phone's clipboard (copy / cut on it) comes here.
+    // The phone's clipboard (copy / cut on it) comes here, unless clipboard sync is off for this device.
+    let peer_clip = peer.to_string();
     tokio::spawn(async move {
         let mut parser = sc::DeviceMessages::default();
         let mut buf = vec![0u8; 16 * 1024];
@@ -392,7 +414,9 @@ async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver
                 break;
             }
             for text in parser.feed(&buf[..n]) {
-                platform::clipboard::Clipboard::new().set_text(&text);
+                if !is_clipboard_off(&peer_clip) {
+                    platform::clipboard::Clipboard::new().set_text(&text);
+                }
             }
         }
     });
@@ -442,7 +466,13 @@ async fn session(peer: &str, ip: Option<IpAddr>, mut rx: mpsc::UnboundedReceiver
         (t, frame_rx)
     };
     let (video_task, frame_rx) = video_task;
-    let paste = || platform::clipboard::Clipboard::new().text();
+    let paste = || {
+        if is_clipboard_off(peer) {
+            None
+        } else {
+            platform::clipboard::Clipboard::new().text()
+        }
+    };
     let mut ended = false;
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     while !ended {

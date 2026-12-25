@@ -47,4 +47,6 @@ pub mod caps {
     pub const BATTERY_SINK: &str = "battery_sink";
     pub const SCREENTIME_SINK: &str = "screentime_sink";
     pub const SCREENTIME_SOURCE: &str = "screentime_source";
+    pub const UNLOCK_SOURCE: &str = "unlock_source";
+    pub const UNLOCK_TARGET: &str = "unlock_target";
 }

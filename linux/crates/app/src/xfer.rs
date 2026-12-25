@@ -10,6 +10,7 @@ use std::sync::{mpsc, Arc, Mutex};
 
 use features::xfer::{self, FileInfo, Incoming, Outgoing};
 use net::host::Sessions;
+use net::store::Store;
 use protocol::message::Read as _;
 use serde_json::Value;
 
@@ -97,6 +98,7 @@ fn clip_dir() -> PathBuf {
 #[derive(Clone)]
 pub struct Hub {
     sessions: Sessions,
+    store: Arc<Mutex<Store>>,
     notify: Notify,
     incoming: ByTransfer<In>,
     outgoing: ByTransfer<mpsc::Sender<OutMsg>>,
@@ -105,8 +107,8 @@ pub struct Hub {
 }
 
 impl Hub {
-    pub fn new(sessions: Sessions, notify: Notify) -> Hub {
-        Hub { sessions, notify, incoming: Arc::default(), outgoing: Arc::default(), next_id: Arc::new(Mutex::new(1)), on_clip: Arc::default() }
+    pub fn new(sessions: Sessions, store: Arc<Mutex<Store>>, notify: Notify) -> Hub {
+        Hub { sessions, store, notify, incoming: Arc::default(), outgoing: Arc::default(), next_id: Arc::new(Mutex::new(1)), on_clip: Arc::default() }
     }
 
     /// Who puts received clipboard content on the clipboard.
@@ -188,6 +190,9 @@ impl Hub {
     fn offer(&self, peer: &str, device: &str, m: &Value) {
         let Some((id, files)) = xfer::parse_offer(m) else { return };
         let clip = m.get("clip").and_then(|v| v.as_bool()) == Some(true);
+        if clip && self.store.lock().unwrap().is_clipboard_off(peer) {
+            return;
+        }
         let dir = if clip { clip_dir() } else { save_dir() };
         if std::fs::create_dir_all(&dir).is_err() {
             self.sessions.send(peer, xfer::reject(id, "disk"));
