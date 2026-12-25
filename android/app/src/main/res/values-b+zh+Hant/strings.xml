@@ -93,4 +93,11 @@
     <string name="unlock_calib_done">已為這部手機學會應用程式鎖。</string>
     <string name="wake_on_cursor">游標過來時點亮螢幕</string>
     <string name="wake_on_cursor_sub">在電腦鍵盤上：Alt+O 關閉手機螢幕，Alt+P 開啟。</string>
+    <string name="pp_more_apps">其他銀行 App</string>
+    <string name="pp_more_apps_none">尚未新增</string>
+    <string name="pp_choose">選擇</string>
+    <string name="pp_pick_title">銀行 App</string>
+    <string name="pp_pick_sub">其中任何一個在前景時，遠端控制都會暫停，與 Paytm、PhonePe 和 Google Pay 一樣。</string>
+    <string name="pp_dev_off">同時關閉開發人員選項</string>
+    <string name="pp_dev_off_sub">有些銀行 App 在開發人員選項或 USB 偵錯開啟時無法開啟。這類 App 在前景時，AirBridge 會關閉它們，離開後再開啟。在此期間無線偵錯和 Pro 鏡像會停止。需要上面的一次性設定。</string>
 </resources>

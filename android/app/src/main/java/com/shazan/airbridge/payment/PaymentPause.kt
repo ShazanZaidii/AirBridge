@@ -305,9 +305,6 @@ object PaymentPause {
         }
     }
 
-    /** The activity in front: its package and class. */
-    private data class Front(val pkg: String?, val cls: String?)
-
     /**
      * The activity in front after replaying the usage events in [from]..[to] on top of [current]. A pause only
      * counts when it is the pause of the activity that is in front: an app's earlier screen is often paused
@@ -321,10 +318,7 @@ object PaymentPause {
             val e = UsageEvents.Event()
             while (ev.hasNextEvent()) {
                 ev.getNextEvent(e)
-                when (e.eventType) {
-                    1 /* ACTIVITY_RESUMED / MOVE_TO_FOREGROUND */ -> fg = Front(e.packageName, e.className)
-                    2 /* ACTIVITY_PAUSED / MOVE_TO_BACKGROUND */ -> if (e.packageName == fg.pkg && e.className == fg.cls) fg = Front(null, null)
-                }
+                fg = PaymentFront.next(fg, e.eventType, e.packageName, e.className)
             }
         } catch (t: Throwable) { Log.w(TAG, "usage events", t) }
         return fg
@@ -353,6 +347,7 @@ object PaymentPause {
             prefs(ctx).edit().putString(PREF_REMOVED, all.joinToString(":")).putString(PREF_REASON, REASON_PAYMENT).commit()
             val ok = try { Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next) } catch (_: Exception) { false }
             if (ok) {
+                DevOptions.switchOff(ctx)
                 Log.i(TAG, "paused ${removed.size} service(s) for $app")
                 _state.value = State(paused = true, app = app)
                 return@synchronized
@@ -370,6 +365,7 @@ object PaymentPause {
 
     /** The payment app left. Back on, unless no device is connected: then they stay off (the no-device rule). */
     private fun resume(ctx: Context) = synchronized(lock) {
+        DevOptions.restore(ctx)
         if (!connected() && leftover(ctx).isNotEmpty() && canSwitchSecurely(ctx)) {
             prefs(ctx).edit().putString(PREF_REASON, REASON_IDLE).commit()
             _state.value = State(idleOff = true)
@@ -382,6 +378,7 @@ object PaymentPause {
 
     /** Puts our entries back (what [leftover] says) and clears the state. False if it could not and should be retried. */
     private fun restoreEntries(ctx: Context): Boolean = synchronized(lock) {
+        DevOptions.restore(ctx)
         val cr = ctx.contentResolver
         val removed = leftover(ctx)
         if (removed.isNotEmpty()) {

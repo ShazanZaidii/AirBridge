@@ -98,4 +98,11 @@
     <string name="unlock_calib_done">App lock learned for this phone.</string>
     <string name="wake_on_cursor">Wake the screen when the cursor comes over</string>
     <string name="wake_on_cursor_sub">From your computer’s keyboard: Alt+O turns the phone’s screen off, Alt+P turns it on.</string>
+    <string name="pp_more_apps">Other banking apps</string>
+    <string name="pp_more_apps_none">None added</string>
+    <string name="pp_choose">Choose</string>
+    <string name="pp_pick_title">Banking apps</string>
+    <string name="pp_pick_sub">Remote control pauses while one of these is in front, the same as for Paytm, PhonePe and Google Pay.</string>
+    <string name="pp_dev_off">Also switch developer options off</string>
+    <string name="pp_dev_off_sub">Some banks won’t open while developer options or USB debugging are on. AirBridge switches them off while such an app is in front and back on when you leave it. Wireless debugging and Pro mirroring stop meanwhile. Needs the one-time setup above.</string>
 </resources>

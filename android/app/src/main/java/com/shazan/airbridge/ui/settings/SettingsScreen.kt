@@ -260,6 +260,22 @@ internal fun SettingsScreen(tab: Boolean, onBack: () -> Unit, onOpenLinkDebug: (
                     if (secureOk) StatusChip(stringResource(R.string.allowed), ChipTone.SUCCESS)
                     else TextButton(onClick = onOpenGuide, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.auto_show_how)) }
                 })
+                // #37: banks AirBridge doesn't know, added by hand, and developer options off for the ones that check.
+                RowDivider()
+                var picking by remember { mutableStateOf(false) }
+                var added by remember { mutableStateOf(com.shazan.airbridge.payment.PaymentApps.added(ctx)) }
+                val addedNames = remember(added) {
+                    added.map { pkg -> try { ctx.packageManager.let { it.getApplicationLabel(it.getApplicationInfo(pkg, 0)).toString() } } catch (_: Throwable) { pkg } }.sorted()
+                }
+                InfoRow(title = stringResource(R.string.pp_more_apps),
+                    subtitle = if (addedNames.isEmpty()) stringResource(R.string.pp_more_apps_none) else addedNames.joinToString(", "),
+                    trailing = { TextButton(onClick = { picking = true }, modifier = Modifier.height(Dimens.touch)) { Text(stringResource(R.string.pp_choose)) } })
+                if (picking) com.shazan.airbridge.ui.settings.BankingAppsDialog { picking = false; added = com.shazan.airbridge.payment.PaymentApps.added(ctx) }
+                RowDivider()
+                var devOff by remember { mutableStateOf(com.shazan.airbridge.payment.DevOptions.isOn(ctx)) }
+                SwitchRow(stringResource(R.string.pp_dev_off), stringResource(R.string.pp_dev_off_sub), devOff && secureOk, {
+                    devOff = it; com.shazan.airbridge.payment.DevOptions.setOn(ctx, it)
+                }, enabled = secureOk)
             }
 
             AdvancedSection()

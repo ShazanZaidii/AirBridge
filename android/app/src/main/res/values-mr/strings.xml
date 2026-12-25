@@ -519,4 +519,11 @@
     <string name="xfer_cancelling">रद्द होत आहे…</string>
     <string name="wake_on_cursor">कर्सर आल्यावर स्क्रीन सुरू करा</string>
     <string name="wake_on_cursor_sub">तुमच्या कॉम्प्युटरच्या कीबोर्डवरून: Alt+O फोनची स्क्रीन बंद करते, Alt+P सुरू करते.</string>
+    <string name="pp_more_apps">इतर बँकिंग ॲप्स</string>
+    <string name="pp_more_apps_none">एकही जोडले नाही</string>
+    <string name="pp_choose">निवडा</string>
+    <string name="pp_pick_title">बँकिंग ॲप्स</string>
+    <string name="pp_pick_sub">यापैकी एखादे समोर असताना रिमोट कंट्रोल थांबते, Paytm, PhonePe आणि Google Pay प्रमाणेच.</string>
+    <string name="pp_dev_off">डेव्हलपर पर्यायही बंद करा</string>
+    <string name="pp_dev_off_sub">काही बँका डेव्हलपर पर्याय किंवा USB डीबगिंग चालू असताना उघडत नाहीत. असे ॲप समोर असताना AirBridge ते बंद करते आणि तुम्ही बाहेर पडल्यावर पुन्हा चालू करते. तोपर्यंत वायरलेस डीबगिंग आणि Pro मिररिंग थांबते. वरचा एकदाचा सेटअप लागतो.</string>
 </resources>

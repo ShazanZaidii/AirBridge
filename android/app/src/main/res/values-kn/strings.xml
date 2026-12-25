@@ -519,4 +519,11 @@
     <string name="xfer_cancelling">ರದ್ದುಮಾಡಲಾಗುತ್ತಿದೆ…</string>
     <string name="wake_on_cursor">ಕರ್ಸರ್ ಬಂದಾಗ ಸ್ಕ್ರೀನ್ ಆನ್ ಮಾಡಿ</string>
     <string name="wake_on_cursor_sub">ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್ ಕೀಬೋರ್ಡ್‌ನಿಂದ: Alt+O ಫೋನ್ ಸ್ಕ್ರೀನ್ ಆಫ್ ಮಾಡುತ್ತದೆ, Alt+P ಆನ್ ಮಾಡುತ್ತದೆ.</string>
+    <string name="pp_more_apps">ಇತರ ಬ್ಯಾಂಕಿಂಗ್ ಆ್ಯಪ್‌ಗಳು</string>
+    <string name="pp_more_apps_none">ಯಾವುದೂ ಸೇರಿಸಿಲ್ಲ</string>
+    <string name="pp_choose">ಆರಿಸಿ</string>
+    <string name="pp_pick_title">ಬ್ಯಾಂಕಿಂಗ್ ಆ್ಯಪ್‌ಗಳು</string>
+    <string name="pp_pick_sub">ಇವುಗಳಲ್ಲಿ ಒಂದು ಮುಂದೆ ಇರುವಾಗ ರಿಮೋಟ್ ಕಂಟ್ರೋಲ್ ನಿಲ್ಲುತ್ತದೆ, Paytm, PhonePe ಮತ್ತು Google Pay ಗೆ ಇರುವಂತೆಯೇ.</string>
+    <string name="pp_dev_off">ಡೆವಲಪರ್ ಆಯ್ಕೆಗಳನ್ನೂ ಆಫ್ ಮಾಡಿ</string>
+    <string name="pp_dev_off_sub">ಡೆವಲಪರ್ ಆಯ್ಕೆಗಳು ಅಥವಾ USB ಡೀಬಗ್ಗಿಂಗ್ ಆನ್ ಇದ್ದರೆ ಕೆಲವು ಬ್ಯಾಂಕ್‌ಗಳು ತೆರೆಯುವುದಿಲ್ಲ. ಅಂತಹ ಆ್ಯಪ್ ಮುಂದೆ ಇರುವಾಗ AirBridge ಅವನ್ನು ಆಫ್ ಮಾಡುತ್ತದೆ, ನೀವು ಹೊರಬಂದಾಗ ಮತ್ತೆ ಆನ್ ಮಾಡುತ್ತದೆ. ಆ ಸಮಯದಲ್ಲಿ ವೈರ್‌ಲೆಸ್ ಡೀಬಗ್ಗಿಂಗ್ ಮತ್ತು Pro ಮಿರರಿಂಗ್ ನಿಲ್ಲುತ್ತವೆ. ಮೇಲಿನ ಒಮ್ಮೆಯ ಸೆಟಪ್ ಬೇಕು.</string>
 </resources>

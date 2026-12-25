@@ -519,4 +519,11 @@
     <string name="xfer_cancelling">Wird abgebrochen …</string>
     <string name="wake_on_cursor">Bildschirm einschalten, wenn der Zeiger herüberkommt</string>
     <string name="wake_on_cursor_sub">Mit der Tastatur deines Computers: Alt+O schaltet den Bildschirm des Smartphones aus, Alt+P ein.</string>
+    <string name="pp_more_apps">Weitere Banking-Apps</string>
+    <string name="pp_more_apps_none">Keine hinzugefügt</string>
+    <string name="pp_choose">Auswählen</string>
+    <string name="pp_pick_title">Banking-Apps</string>
+    <string name="pp_pick_sub">Die Fernsteuerung pausiert, solange eine davon im Vordergrund ist, wie bei Paytm, PhonePe und Google Pay.</string>
+    <string name="pp_dev_off">Auch Entwickleroptionen ausschalten</string>
+    <string name="pp_dev_off_sub">Manche Banken öffnen nicht, solange Entwickleroptionen oder USB-Debugging an sind. AirBridge schaltet sie aus, solange so eine App im Vordergrund ist, und danach wieder ein. Kabelloses Debugging und Pro-Spiegelung stoppen so lange. Braucht die einmalige Einrichtung oben.</string>
 </resources>

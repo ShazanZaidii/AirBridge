@@ -93,4 +93,11 @@
     <string name="unlock_calib_done">이 휴대폰의 앱 잠금을 익혔어요.</string>
     <string name="wake_on_cursor">커서가 오면 화면 켜기</string>
     <string name="wake_on_cursor_sub">컴퓨터 키보드에서 Alt+O는 휴대폰 화면을 끄고 Alt+P는 켭니다.</string>
+    <string name="pp_more_apps">다른 은행 앱</string>
+    <string name="pp_more_apps_none">추가한 앱 없음</string>
+    <string name="pp_choose">선택</string>
+    <string name="pp_pick_title">은행 앱</string>
+    <string name="pp_pick_sub">이 중 하나가 화면에 있는 동안 원격 제어가 멈춥니다. Paytm, PhonePe, Google Pay와 같습니다.</string>
+    <string name="pp_dev_off">개발자 옵션도 끄기</string>
+    <string name="pp_dev_off_sub">일부 은행 앱은 개발자 옵션이나 USB 디버깅이 켜져 있으면 열리지 않습니다. 그런 앱이 화면에 있는 동안 AirBridge가 이를 끄고, 나가면 다시 켭니다. 그동안 무선 디버깅과 Pro 미러링은 멈춥니다. 위의 1회 설정이 필요합니다.</string>
 </resources>

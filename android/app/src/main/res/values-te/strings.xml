@@ -519,4 +519,11 @@
     <string name="xfer_cancelling">రద్దు చేస్తోంది…</string>
     <string name="wake_on_cursor">కర్సర్ వచ్చినప్పుడు స్క్రీన్ ఆన్ చేయి</string>
     <string name="wake_on_cursor_sub">మీ కంప్యూటర్ కీబోర్డ్ నుండి: Alt+O ఫోన్ స్క్రీన్‌ను ఆఫ్ చేస్తుంది, Alt+P ఆన్ చేస్తుంది.</string>
+    <string name="pp_more_apps">ఇతర బ్యాంకింగ్ యాప్‌లు</string>
+    <string name="pp_more_apps_none">ఏవీ జోడించలేదు</string>
+    <string name="pp_choose">ఎంచుకోండి</string>
+    <string name="pp_pick_title">బ్యాంకింగ్ యాప్‌లు</string>
+    <string name="pp_pick_sub">వీటిలో ఒకటి ముందు ఉన్నప్పుడు రిమోట్ కంట్రోల్ ఆగుతుంది, Paytm, PhonePe, Google Pay లాగానే.</string>
+    <string name="pp_dev_off">డెవలపర్ ఆప్షన్‌లను కూడా ఆఫ్ చేయి</string>
+    <string name="pp_dev_off_sub">డెవలపర్ ఆప్షన్‌లు లేదా USB డీబగ్గింగ్ ఆన్‌లో ఉంటే కొన్ని బ్యాంకులు తెరుచుకోవు. అలాంటి యాప్ ముందు ఉన్నప్పుడు AirBridge వాటిని ఆఫ్ చేసి, మీరు బయటకు వచ్చాక మళ్లీ ఆన్ చేస్తుంది. అంతలో వైర్‌లెస్ డీబగ్గింగ్, Pro మిర్రరింగ్ ఆగుతాయి. పైన ఉన్న ఒక్కసారి సెటప్ అవసరం.</string>
 </resources>

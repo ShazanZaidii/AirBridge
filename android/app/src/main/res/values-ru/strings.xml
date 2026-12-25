@@ -97,4 +97,11 @@
     <string name="unlock_calib_done">Блокировка приложений для этого телефона изучена.</string>
     <string name="wake_on_cursor">Включать экран, когда приходит курсор</string>
     <string name="wake_on_cursor_sub">С клавиатуры компьютера: Alt+O выключает экран телефона, Alt+P включает.</string>
+    <string name="pp_more_apps">Другие банковские приложения</string>
+    <string name="pp_more_apps_none">Не добавлены</string>
+    <string name="pp_choose">Выбрать</string>
+    <string name="pp_pick_title">Банковские приложения</string>
+    <string name="pp_pick_sub">Удалённое управление приостанавливается, пока одно из них на экране, как для Paytm, PhonePe и Google Pay.</string>
+    <string name="pp_dev_off">Также выключать параметры разработчика</string>
+    <string name="pp_dev_off_sub">Некоторые банки не открываются при включённых параметрах разработчика или отладке по USB. AirBridge выключает их, пока такое приложение на экране, и включает обратно, когда вы уходите. Беспроводная отладка и Pro-трансляция на это время останавливаются. Нужна одноразовая настройка выше.</string>
 </resources>

@@ -288,7 +288,7 @@ private fun AppMuteDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun AppIcon(pkg: String) {
+internal fun AppIcon(pkg: String) {
     val ctx = LocalContext.current
     val img by produceState<ImageBitmap?>(null, pkg) {
         value = withContext(Dispatchers.IO) {

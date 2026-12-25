@@ -529,4 +529,11 @@
     <string name="xfer_cancelling">Cancelando…</string>
     <string name="wake_on_cursor">Encender la pantalla cuando llega el cursor</string>
     <string name="wake_on_cursor_sub">Desde el teclado de tu computadora: Alt+O apaga la pantalla del teléfono y Alt+P la enciende.</string>
+    <string name="pp_more_apps">Otras apps de banco</string>
+    <string name="pp_more_apps_none">Ninguna añadida</string>
+    <string name="pp_choose">Elegir</string>
+    <string name="pp_pick_title">Apps de banco</string>
+    <string name="pp_pick_sub">El control remoto se pausa mientras una de estas está al frente, igual que con Paytm, PhonePe y Google Pay.</string>
+    <string name="pp_dev_off">Desactivar también las opciones de desarrollador</string>
+    <string name="pp_dev_off_sub">Algunos bancos no abren con las opciones de desarrollador o la depuración USB activadas. AirBridge las desactiva mientras una de esas apps está al frente y las vuelve a activar al salir. La depuración inalámbrica y la duplicación Pro se detienen mientras tanto. Requiere la configuración única de arriba.</string>
 </resources>

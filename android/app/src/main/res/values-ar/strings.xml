@@ -93,4 +93,11 @@
     <string name="unlock_calib_done">تم تعلم قفل التطبيقات لهذا الهاتف.</string>
     <string name="wake_on_cursor">تشغيل الشاشة عندما يأتي المؤشر</string>
     <string name="wake_on_cursor_sub">من لوحة مفاتيح الكمبيوتر: Alt+O يطفئ شاشة الهاتف، وAlt+P يشغّلها.</string>
+    <string name="pp_more_apps">تطبيقات بنكية أخرى</string>
+    <string name="pp_more_apps_none">لم تتم إضافة أي تطبيق</string>
+    <string name="pp_choose">اختيار</string>
+    <string name="pp_pick_title">التطبيقات البنكية</string>
+    <string name="pp_pick_sub">يتوقف التحكم عن بُعد ما دام أحدها في المقدمة، كما مع Paytm وPhonePe وGoogle Pay.</string>
+    <string name="pp_dev_off">إيقاف خيارات المطوّرين أيضًا</string>
+    <string name="pp_dev_off_sub">بعض البنوك لا تفتح ما دامت خيارات المطوّرين أو تصحيح USB مفعّلة. يوقفها AirBridge ما دام تطبيق كهذا في المقدمة ويعيدها عند مغادرته. يتوقف التصحيح اللاسلكي وعرض Pro خلال ذلك. يتطلب الإعداد لمرة واحدة أعلاه.</string>
 </resources>

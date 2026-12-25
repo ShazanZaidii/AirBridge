@@ -519,4 +519,11 @@
     <string name="xfer_cancelling">বাতিল হচ্ছে…</string>
     <string name="wake_on_cursor">কার্সর এলে স্ক্রিন চালু করুন</string>
     <string name="wake_on_cursor_sub">আপনার কম্পিউটারের কীবোর্ড থেকে: Alt+O ফোনের স্ক্রিন বন্ধ করে, Alt+P চালু করে।</string>
+    <string name="pp_more_apps">অন্য ব্যাংকিং অ্যাপ</string>
+    <string name="pp_more_apps_none">কিছু যোগ করা হয়নি</string>
+    <string name="pp_choose">বাছুন</string>
+    <string name="pp_pick_title">ব্যাংকিং অ্যাপ</string>
+    <string name="pp_pick_sub">এগুলোর কোনোটি সামনে থাকলে রিমোট কন্ট্রোল থেমে থাকে, Paytm, PhonePe ও Google Pay-এর মতোই।</string>
+    <string name="pp_dev_off">ডেভেলপার অপশনও বন্ধ করুন</string>
+    <string name="pp_dev_off_sub">কিছু ব্যাংক ডেভেলপার অপশন বা USB ডিবাগিং চালু থাকলে খোলে না। এমন অ্যাপ সামনে থাকলে AirBridge এগুলো বন্ধ করে, আর সরে গেলে আবার চালু করে। এর মধ্যে ওয়্যারলেস ডিবাগিং ও Pro মিররিং থেমে থাকে। ওপরের একবারের সেটআপ লাগে।</string>
 </resources>

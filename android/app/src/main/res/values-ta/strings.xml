@@ -519,4 +519,11 @@
     <string name="xfer_cancelling">ரத்து செய்யப்படுகிறது…</string>
     <string name="wake_on_cursor">கர்சர் வரும்போது திரையை இயக்கு</string>
     <string name="wake_on_cursor_sub">உங்கள் கம்ப்யூட்டர் கீபோர்டிலிருந்து: Alt+O போன் திரையை அணைக்கும், Alt+P இயக்கும்.</string>
+    <string name="pp_more_apps">மற்ற வங்கி ஆப்ஸ்</string>
+    <string name="pp_more_apps_none">எதுவும் சேர்க்கவில்லை</string>
+    <string name="pp_choose">தேர்வு செய்</string>
+    <string name="pp_pick_title">வங்கி ஆப்ஸ்</string>
+    <string name="pp_pick_sub">இவற்றில் ஒன்று முன்னால் இருக்கும்போது ரிமோட் கண்ட்ரோல் நிற்கும், Paytm, PhonePe, Google Pay போலவே.</string>
+    <string name="pp_dev_off">டெவலப்பர் விருப்பங்களையும் அணை</string>
+    <string name="pp_dev_off_sub">டெவலப்பர் விருப்பங்கள் அல்லது USB பிழைதிருத்தம் இயங்கினால் சில வங்கிகள் திறக்காது. அப்படிப்பட்ட ஆப் முன்னால் இருக்கும்போது AirBridge அவற்றை அணைத்து, நீங்கள் வெளியேறியதும் மீண்டும் இயக்கும். அதுவரை வயர்லெஸ் பிழைதிருத்தமும் Pro மிரரிங்கும் நிற்கும். மேலே உள்ள ஒருமுறை அமைப்பு தேவை.</string>
 </resources>

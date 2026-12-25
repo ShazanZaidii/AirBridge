@@ -93,4 +93,11 @@
     <string name="unlock_calib_done">已为这部手机学会应用锁。</string>
     <string name="wake_on_cursor">光标过来时点亮屏幕</string>
     <string name="wake_on_cursor_sub">在电脑键盘上：Alt+O 关闭手机屏幕，Alt+P 打开。</string>
+    <string name="pp_more_apps">其他银行应用</string>
+    <string name="pp_more_apps_none">尚未添加</string>
+    <string name="pp_choose">选择</string>
+    <string name="pp_pick_title">银行应用</string>
+    <string name="pp_pick_sub">其中任何一个在前台时，远程控制都会暂停，与 Paytm、PhonePe 和 Google Pay 一样。</string>
+    <string name="pp_dev_off">同时关闭开发者选项</string>
+    <string name="pp_dev_off_sub">有些银行应用在开发者选项或 USB 调试开启时无法打开。这类应用在前台时，AirBridge 会关闭它们，离开后再打开。在此期间无线调试和 Pro 镜像会停止。需要上面的一次性设置。</string>
 </resources>

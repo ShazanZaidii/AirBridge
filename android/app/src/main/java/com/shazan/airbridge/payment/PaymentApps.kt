@@ -13,4 +13,16 @@ object PaymentApps {
     @Volatile var extra: Set<String> = emptySet()
 
     fun isPayment(pkg: String?): Boolean = pkg != null && (pkg in packages || pkg in extra)
+
+    private const val PREF_EXTRA = "PAYMENT_PAUSE_EXTRA"
+
+    /** The banking apps the user added (#37: Mashreq Pakistan and the like). */
+    fun added(ctx: android.content.Context): Set<String> =
+        ctx.getSharedPreferences("AirBridgePrefs", android.content.Context.MODE_PRIVATE).getString(PREF_EXTRA, null)
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
+    fun setAdded(ctx: android.content.Context, pkgs: Set<String>) {
+        ctx.getSharedPreferences("AirBridgePrefs", android.content.Context.MODE_PRIVATE).edit().putString(PREF_EXTRA, pkgs.sorted().joinToString(",")).apply()
+        extra = pkgs
+    }
 }
