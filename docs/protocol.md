@@ -1443,8 +1443,8 @@ that a registered fingerprint just matched; it never learns the credential. Off 
 enrols their lock. This is the sideloaded build's feature, not a Play build's.
 
 ```json
-S→K {"t":"unlock_state","locked":true,"allowed":true,"enrolled":true,"ready":true}
-K→S {"t":"unlock_request","id":"3f1c…"}
+S→K {"t":"unlock_state","locked":true,"allowed":true,"enrolled":true,"ready":true,"nonce":"<base64, 16 bytes>"}
+K→S {"t":"unlock_request","id":"3f1c…","pk":"<base64, 65 bytes>","sig":"<base64, DER ECDSA-SHA256>"}
 S→K {"t":"unlock_result","id":"3f1c…","ok":true}
 ```
 
@@ -1457,17 +1457,30 @@ S→K {"t":"unlock_result","id":"3f1c…","ok":true}
   enrolled for whatever is locked now; `ready` = `allowed` and the phone can open it (enrolled, or a non-secure lock).
   `what` (optional) = which lock: `"app"` (an app lock in front of an open phone), `"screen"` (the lock screen, lit),
   `"off"` (the screen is dark); absent when nothing is locked. Sent the moment an app lock comes forward or goes away.
+  `nonce` (optional, present when `locked` is `true`) = 16 random bytes encoded as base64, rotated whenever the phone
+  enters a locked state and immediately after every `unlock_request` (prevents replays without adding a round-trip).
   `bt_name` may be present but is unused.
 - `unlock_request` carries no target: the phone decides from what is on screen. Its own lock screen takes priority; else
   an app lock in front; else there is nothing to do. It wakes the screen, reveals the credential view (an accessibility
   swipe-up brings up the keyguard bouncer where injected input cannot), reads the pattern grid / PIN pad / password field
   live from the window tree, and replays the enrolled credential (a stroke through the pattern's dots, taps on the PIN
   keys, or typed text). For an app lock it first switches from face/fingerprint to the password entry.
+- **Hardware biometric proof (optional, Secure Enclave):** peers with a hardware Secure Enclave (macOS Touch ID / iOS
+  Face ID & Touch ID) hold a non-exportable P-256 key gated by `.biometryCurrentSet` + `.privateKeyUsage` and include two
+  optional fields in `unlock_request` whenever the phone sent a `nonce`:
+  - `pk`: 65-byte uncompressed ANSI X9.63 P-256 public key (`0x04 ‖ X ‖ Y`), base64.
+  - `sig`: ASN.1 DER ECDSA-SHA256 signature over the UTF-8 string `"airbridge-unlock|" + id + "|" + nonce`, base64.
+  Once a peer presents a valid proof, the phone **pins** `pk` for that `peerId` and requires a valid signature from that
+  pinned key over the current `nonce` on every subsequent `unlock_request` from that peer (rejecting missing, replayed,
+  tampered, or mismatched-key requests with `reason:"bad_proof"`). Unpairing/forgetting the peer or re-enrolling/clearing
+  the phone's lock clears the pin. Peers without a Secure Enclave (Windows Hello, Linux fprintd, non-SE Macs, older
+  builds) omit `pk` and `sig` and continue working seamlessly as long as no key is pinned for that `peerId`.
 - Calibration: the phone learns its own lock by watching the user open it once (which buttons lead to the credential
   entry, the app-lock host package), so replay adapts across Android skins without the credential ever being read.
 - `unlock_result.reason`: `not_allowed` (switch off), `needs_enroll` / `needs_enroll_app` (nothing enrolled for the lock
-  that is up), `rejected` (the credential was entered but the lock refused it — e.g. the user changed it), `replay_failed`,
-  `service_off` (the accessibility service is off), `already_open`, `failed`. On `ok` the lock is open.
+  that is up), `bad_proof` (missing/invalid Secure Enclave signature, replayed/stale nonce, or key differs from the
+  pinned key for this peer), `rejected` (the credential was entered but the lock refused it — e.g. the user changed it),
+  `replay_failed`, `service_off` (the accessibility service is off), `already_open`, `failed`. On `ok` the lock is open.
 - The computer side only offers Touch ID when the phone is locked and set up, offers it the moment the cursor crosses onto
   a locked device (no menu), its own cursor or one passing on through it (§8.6), and again, with the cursor already on
   the phone (or its screen on show), when `what` turns to `"app"` or `"screen"` (a locked app opened, the lock screen lit),
