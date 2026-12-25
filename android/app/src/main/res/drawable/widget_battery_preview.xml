@@ -1,71 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp"
-    android:height="120dp"
+    android:height="112dp"
     android:viewportWidth="320"
-    android:viewportHeight="120">
+    android:viewportHeight="112">
 
-    <!-- Slot 1 track + green ring (85%) -->
+    <!-- Frosted dark glass card -->
     <path
-        android:pathData="M48,22 A28,28 0 1,1 47.99,22 Z"
-        android:strokeColor="#FF3A3A3C"
-        android:strokeWidth="6.5" />
+        android:fillColor="#BE1F1F23"
+        android:pathData="M26,1 L294,1 A25,25 0 0,1 319,26 L319,86 A25,25 0 0,1 294,111 L26,111 A25,25 0 0,1 1,86 L1,26 A25,25 0 0,1 26,1 Z"
+        android:strokeColor="#34FFFFFF"
+        android:strokeWidth="1.2" />
+
+    <!-- Slot 1: Laptop (73%) -->
     <path
-        android:pathData="M48,22 A28,28 0 1,1 25.3,33.6"
+        android:pathData="M50,20 A26,26 0 1,1 49.99,20 Z"
+        android:strokeColor="#8A48484D"
+        android:strokeWidth="6.4" />
+    <path
+        android:pathData="M50,20 A26,26 0 1,1 24.3,49.8"
         android:strokeColor="#FF30D158"
         android:strokeLineCap="round"
-        android:strokeWidth="6.5" />
-    <!-- Phone icon -->
+        android:strokeWidth="6.4" />
     <path
-        android:pathData="M42,38 L54,38 Q56,38 56,40 L56,60 Q56,62 54,62 L42,62 Q40,62 40,60 L40,40 Q40,38 42,38 Z"
+        android:fillColor="#38EBEBF0"
+        android:pathData="M39.5,38 L60.5,38 Q62,38 62,39.5 L62,50 Q62,51.5 60.5,51.5 L39.5,51.5 Q38,51.5 38,50 L38,39.5 Q38,38 39.5,38 Z"
         android:strokeColor="#FFEBEBF0"
+        android:strokeWidth="1.9" />
+    <path
+        android:fillColor="#FFEBEBF0"
+        android:pathData="M35,53 L65,53 A1.2,1.2 0 0,1 65,55.4 L35,55.4 A1.2,1.2 0 0,1 35,53 Z" />
+
+    <!-- Slot 2: Phone (35% charging) -->
+    <path
+        android:pathData="M123.3,20 A26,26 0 1,1 123.29,20 Z"
+        android:strokeColor="#8A48484D"
+        android:strokeWidth="6.4" />
+    <path
+        android:pathData="M123.3,20 A26,26 0 0,1 144.3,61.3"
+        android:strokeColor="#FF30D158"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.4" />
+    <path
+        android:fillColor="#22EBEBF0"
+        android:pathData="M117.5,34.5 L129.1,34.5 Q131,34.5 131,36.4 L131,55.6 Q131,57.5 129.1,57.5 L117.5,57.5 Q115.6,57.5 115.6,55.6 L115.6,36.4 Q115.6,34.5 117.5,34.5 Z"
+        android:strokeColor="#FFEBEBF0"
+        android:strokeWidth="1.9" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M124.8,13.5 L119.3,20.4 L123,20.4 L121.8,26.5 L127.3,19.6 L123.6,19.6 Z" />
+
+    <!-- Slot 3: Headphones (60%) -->
+    <path
+        android:pathData="M196.7,20 A26,26 0 1,1 196.69,20 Z"
+        android:strokeColor="#8A48484D"
+        android:strokeWidth="6.4" />
+    <path
+        android:pathData="M196.7,20 A26,26 0 1,1 181.4,67.0"
+        android:strokeColor="#FF30D158"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.4" />
+    <path
+        android:pathData="M187.2,48.5 A9.5,9.5 0 0,1 206.2,48.5"
+        android:strokeColor="#FFEBEBF0"
+        android:strokeLineCap="round"
         android:strokeWidth="2.2" />
-
-    <!-- Slot 2 track + green ring (72%) -->
-    <path
-        android:pathData="M122.7,22 A28,28 0 1,1 122.69,22 Z"
-        android:strokeColor="#FF3A3A3C"
-        android:strokeWidth="6.5" />
-    <path
-        android:pathData="M122.7,22 A28,28 0 1,1 95.2,55.2"
-        android:strokeColor="#FF30D158"
-        android:strokeLineCap="round"
-        android:strokeWidth="6.5" />
-    <!-- Laptop icon -->
-    <path
-        android:pathData="M112,41 L133.4,41 Q135,41 135,42.6 L135,54 Q135,55.6 133.4,55.6 L112,55.6 Q110.4,55.6 110.4,54 L110.4,42.6 Q110.4,41 112,41 Z"
-        android:strokeColor="#FFEBEBF0"
-        android:strokeWidth="2.1" />
     <path
         android:fillColor="#FFEBEBF0"
-        android:pathData="M107,58.5 L138.4,58.5 A1.2,1.2 0 0,1 138.4,61 L107,61 A1.2,1.2 0 0,1 107,58.5 Z" />
-
-    <!-- Slot 3 track + green ring (60%) -->
-    <path
-        android:pathData="M197.3,22 A28,28 0 1,1 197.29,22 Z"
-        android:strokeColor="#FF3A3A3C"
-        android:strokeWidth="6.5" />
-    <path
-        android:pathData="M197.3,22 A28,28 0 1,1 180.8,72.7"
-        android:strokeColor="#FF30D158"
-        android:strokeLineCap="round"
-        android:strokeWidth="6.5" />
-    <!-- Headphones icon -->
-    <path
-        android:pathData="M187.3,51 A10,10 0 0,1 207.3,51"
-        android:strokeColor="#FFEBEBF0"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.3" />
+        android:pathData="M186,47 L189.8,47 Q191,47 191.4,48.5 L192.4,55.5 Q192.6,57 191,57 L188,57 Q186.5,57 186.1,55.5 L185.1,48.5 Q184.9,47 186,47 Z" />
     <path
         android:fillColor="#FFEBEBF0"
-        android:pathData="M185.3,49 L190,49 Q191,49 191,50 L191,59 Q191,60 190,60 L185.3,60 Q184.3,60 184.3,59 L184.3,50 Q184.3,49 185.3,49 Z" />
-    <path
-        android:fillColor="#FFEBEBF0"
-        android:pathData="M204.6,49 L209.3,49 Q210.3,49 210.3,50 L210.3,59 Q210.3,60 209.3,60 L204.6,60 Q203.6,60 203.6,59 L203.6,50 Q203.6,49 204.6,49 Z" />
+        android:pathData="M203.6,47 L207.4,47 Q208.5,47 208.3,48.5 L207.3,55.5 Q206.9,57 205.4,57 L202.4,57 Q200.8,57 201,55.5 L202,48.5 Q202.4,47 203.6,47 Z" />
 
-    <!-- Slot 4 empty subtle ring track -->
+    <!-- Slot 4: Empty frosted ring track -->
     <path
-        android:pathData="M272,22 A28,28 0 1,1 271.99,22 Z"
-        android:strokeColor="#FF3A3A3C"
-        android:strokeWidth="6.5" />
+        android:pathData="M270,20 A26,26 0 1,1 269.99,20 Z"
+        android:strokeColor="#8A48484D"
+        android:strokeWidth="6.4" />
+
+    <!-- Subtle percentage placeholders -->
+    <path
+        android:fillColor="#CCF5F5F7"
+        android:pathData="M39,85 L61,85 A2.5,2.5 0 0,1 61,90 L39,90 A2.5,2.5 0 0,1 39,85 Z" />
+    <path
+        android:fillColor="#CCF5F5F7"
+        android:pathData="M112.3,85 L134.3,85 A2.5,2.5 0 0,1 134.3,90 L112.3,90 A2.5,2.5 0 0,1 112.3,85 Z" />
+    <path
+        android:fillColor="#CCF5F5F7"
+        android:pathData="M185.7,85 L207.7,85 A2.5,2.5 0 0,1 207.7,90 L185.7,90 A2.5,2.5 0 0,1 185.7,85 Z" />
 </vector>

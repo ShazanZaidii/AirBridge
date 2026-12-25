@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="196dp"
+    android:viewportWidth="320"
+    android:viewportHeight="196">
+
+    <!-- Frosted dark glass card -->
+    <path
+        android:fillColor="#BE1F1F23"
+        android:pathData="M26,1 L294,1 A25,25 0 0,1 319,26 L319,170 A25,25 0 0,1 294,195 L26,195 A25,25 0 0,1 1,170 L1,26 A25,25 0 0,1 26,1 Z" />
+
+    <!-- Deeper lower glass band -->
+    <path
+        android:fillColor="#30000000"
+        android:pathData="M1,110 L319,110 L319,170 A25,25 0 0,1 294,195 L26,195 A25,25 0 0,1 1,170 Z" />
+
+    <!-- Hairline divider -->
+    <path
+        android:pathData="M1,110 L319,110"
+        android:strokeColor="#24FFFFFF"
+        android:strokeWidth="1" />
+
+    <!-- Headline & subtitle pills -->
+    <path
+        android:fillColor="#F5F5F7"
+        android:pathData="M16,18 L92,18 A6,6 0 0,1 92,30 L16,30 A6,6 0 0,1 16,18 Z" />
+    <path
+        android:fillColor="#88AEAEB2"
+        android:pathData="M16,36 L112,36 A3,3 0 0,1 112,42 L16,42 A3,3 0 0,1 16,36 Z" />
+
+    <!-- Translucent green delta chip -->
+    <path
+        android:fillColor="#2930D158"
+        android:pathData="M254,16 L304,16 A8,8 0 0,1 304,32 L254,32 A8,8 0 0,1 254,16 Z"
+        android:strokeColor="#4030D158"
+        android:strokeWidth="0.8" />
+    <path
+        android:fillColor="#FF34D759"
+        android:pathData="M265,22.5 L293,22.5 A1.5,1.5 0 0,1 293,25.5 L265,25.5 A1.5,1.5 0 0,1 265,22.5 Z" />
+
+    <!-- Smooth luminous blue trend curve -->
+    <path
+        android:pathData="M18,74 L302,74"
+        android:strokeColor="#18FFFFFF"
+        android:strokeWidth="0.9" />
+    <path
+        android:pathData="M18,94 L302,94"
+        android:strokeColor="#18FFFFFF"
+        android:strokeWidth="0.9" />
+    <path
+        android:fillColor="#385C9EFF"
+        android:pathData="M18,68 C62,62 96,82 140,78 C192,72 238,66 300,82 L300,94 L18,94 Z" />
+    <path
+        android:pathData="M18,68 C62,62 96,82 140,78 C192,72 238,66 300,82"
+        android:strokeColor="#FF5C9EFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#455C9EFF"
+        android:pathData="M300,76 A6,6 0 1,1 299.99,76 Z" />
+    <path
+        android:fillColor="#FF5C9EFF"
+        android:pathData="M300,79 A3,3 0 1,1 299.99,79 Z" />
+
+    <!-- App Row 1 -->
+    <path
+        android:fillColor="#3D5C9EFF"
+        android:pathData="M20,120 L28,120 A4,4 0 0,1 32,124 L32,131 A4,4 0 0,1 28,135 L20,135 A4,4 0 0,1 16,131 L16,124 A4,4 0 0,1 20,120 Z" />
+    <path
+        android:fillColor="#CCF2F2F7"
+        android:pathData="M39,124.5 L118,124.5 A3,3 0 0,1 118,130.5 L39,130.5 A3,3 0 0,1 39,124.5 Z" />
+    <path
+        android:fillColor="#1EFFFFFF"
+        android:pathData="M18,139 L302,139 A2,2 0 0,1 302,143 L18,143 A2,2 0 0,1 18,139 Z" />
+    <path
+        android:fillColor="#FF5C9EFF"
+        android:pathData="M18,139 L158,139 A2,2 0 0,1 158,143 L18,143 A2,2 0 0,1 18,139 Z" />
+
+    <!-- App Row 2 -->
+    <path
+        android:fillColor="#3DFF375F"
+        android:pathData="M20,152 L28,152 A4,4 0 0,1 32,156 L32,163 A4,4 0 0,1 28,167 L20,167 A4,4 0 0,1 16,163 L16,156 A4,4 0 0,1 20,152 Z" />
+    <path
+        android:fillColor="#CCF2F2F7"
+        android:pathData="M39,156.5 L102,156.5 A3,3 0 0,1 102,162.5 L39,162.5 A3,3 0 0,1 39,156.5 Z" />
+    <path
+        android:fillColor="#1EFFFFFF"
+        android:pathData="M18,171 L302,171 A2,2 0 0,1 302,175 L18,175 A2,2 0 0,1 18,171 Z" />
+    <path
+        android:fillColor="#FFFF375F"
+        android:pathData="M18,171 L108,171 A2,2 0 0,1 108,175 L18,175 A2,2 0 0,1 18,171 Z" />
+
+    <!-- Outer top-lit glass rim -->
+    <path
+        android:pathData="M26,1 L294,1 A25,25 0 0,1 319,26 L319,170 A25,25 0 0,1 294,195 L26,195 A25,25 0 0,1 1,170 L1,26 A25,25 0 0,1 26,1 Z"
+        android:strokeColor="#34FFFFFF"
+        android:strokeWidth="1.2" />
+</vector>

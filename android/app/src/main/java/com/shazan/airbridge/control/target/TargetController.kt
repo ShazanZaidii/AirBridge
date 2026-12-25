@@ -14,6 +14,7 @@ import com.shazan.airbridge.connection.PeerInfo
 import com.shazan.airbridge.control.ControlLease
 import com.shazan.airbridge.control.InputRouter
 import com.shazan.airbridge.control.NetHooks
+import com.shazan.airbridge.phone.unlock.PhoneUnlock
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -230,6 +231,7 @@ class TargetController(internal val service: AccessibilityService) {
                 Log.i(TAG, "ctl_enter from $peerId -> ${reply.optString("t")} ${reply.optString("reason")}".trimEnd())
                 PeerBus.send(peerId, reply)
                 if (reply.optString("t") == TargetAck.ACK) {
+                    PhoneUnlock.onCrossedIn(peerId)
                     welcomeKeyboard(msg.optString("from"), peerId)
                     main.postDelayed({ if (controllerId == peerId && ControlGuide.showOnce(service, isPc(peerId))) cursor.toFront() }, 700)
                 }

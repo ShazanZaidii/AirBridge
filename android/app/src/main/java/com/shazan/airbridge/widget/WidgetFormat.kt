@@ -18,6 +18,7 @@ data class BatteryEntry(
     val isLocal: Boolean = false,
     val kind: String = "",
     val hostPeerId: String? = null,
+    val altNames: Set<String> = emptySet(),
 ) {
     /** Resolved icon kind ("laptop", "phone", "headphones", "earbuds", "watch", "speaker", "keyboard", "mouse", "accessory"). */
     fun resolvedKind(): String = kind.ifBlank { WidgetFormat.defaultKindForPlatform(plat) }
@@ -71,7 +72,41 @@ data class CombinedScreenTimeSummary(
     val topApps: List<AppUsageRow>,
     val deviceCount: Int,
     val deviceNames: List<String>,
+    val deviceTotals: List<Pair<String, Long>> = emptyList(),
 )
+
+/** Pure dp-space layout budget for the Screen Time widget, guaranteeing zero clipping across all heights. */
+data class ScreenTimeLayout(
+    val widthDp: Float,
+    val heightDp: Float,
+    val padX: Float,
+    val topPad: Float,
+    val headlineSp: Float,
+    val subtitleSp: Float,
+    val headerH: Float,
+    val chartTop: Float,
+    val chartH: Float,
+    val showWeekdayLabels: Boolean,
+    val dividerY: Float,
+    val lowerPadTop: Float,
+    val lowerPadBottom: Float,
+    val rowStartY: Float,
+    val rowH: Float,
+    val rowGap: Float,
+    val badgeSize: Float,
+    val visibleRows: Int,
+    val showDeviceFooter: Boolean,
+    val footerY: Float,
+    val footerH: Float,
+) {
+    /** Bottom edge (in dp) of the last rendered app row, or [dividerY] if no rows are shown. */
+    val lastRowBottomDp: Float
+        get() = if (visibleRows <= 0) dividerY else rowStartY + visibleRows * rowH + (visibleRows - 1) * rowGap
+
+    /** Bottom edge (in dp) of the lowest rendered content inside the lower band. */
+    val contentBottomDp: Float
+        get() = if (showDeviceFooter) maxOf(lastRowBottomDp, footerY + footerH) else lastRowBottomDp
+}
 
 /**
  * Pure formatting, sorting, filtering, merging and persistence helpers for the home-screen widgets.
@@ -79,7 +114,7 @@ data class CombinedScreenTimeSummary(
  */
 object WidgetFormat {
     const val MAX_BATTERY_ROWS = 8
-    const val MAX_APP_ROWS = 3
+    const val MAX_APP_ROWS = 5
     const val MAX_SCREEN_TIME_DAYS = 7
     /** Keep recently-seen paired devices visible for up to 24 hours after disconnect. */
     const val RECENT_PEER_TTL_MS = 24L * 60 * 60 * 1000
@@ -91,7 +126,17 @@ object WidgetFormat {
         "headphones", "earbuds", "watch", "speaker", "keyboard", "mouse", "accessory",
     )
 
+    private val AUDIO_ACCESSORY_KINDS = setOf("headphones", "earbuds")
+
+    private val GENERIC_AUDIO_TOKENS = setOf(
+        "buds", "earbuds", "headphones", "headset", "wireless", "bluetooth", "audio",
+        "pro", "air", "max", "mini", "plus", "ultra", "lite", "le", "stereo", "hands", "free",
+    )
+
     private val DAY_KEY_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    private val MAC_EXTRACT_REGEX = Regex("(?i)(?:^|[^0-9a-f])([0-9a-f]{2}(?:[:-][0-9a-f]{2}){5})(?:$|[^0-9a-f])")
+    private val INVISIBLE_CHARS_REGEX = Regex("[\\p{Cc}\\p{Cf}]")
+    private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{Nd}]+")
 
     fun clampPercent(pct: Int): Int = pct.coerceIn(0, 100)
 
@@ -106,6 +151,77 @@ object WidgetFormat {
 
     fun normalizeName(name: String): String =
         name.trim().lowercase().replace(Regex("\\s+"), " ")
+
+    /**
+     * Extracts a canonical lowercase colon-separated Bluetooth MAC (`xx:xx:xx:xx:xx:xx`) from
+     * accessory IDs such as `"bt:98:47:44:ed:65:52"`, `"acc:mac1:bt:98:47:44:ed:65:52"`, or
+     * `"98-47-44-ED-65-52"`. Returns null if no 6-byte MAC address is present.
+     */
+    fun extractBluetoothMac(id: String): String? {
+        val m = MAC_EXTRACT_REGEX.find(id) ?: return null
+        return m.groupValues[1].replace('-', ':').lowercase()
+    }
+
+    /**
+     * Strips invisible/control characters, lowercases, replaces punctuation with spaces, and
+     * collapses whitespace so multipoint Bluetooth names compare identically across OSes.
+     */
+    fun canonicalAccessoryKey(name: String): String {
+        val cleaned = INVISIBLE_CHARS_REGEX.replace(name, "")
+        return NON_ALNUM_REGEX.replace(cleaned.lowercase(), " ").trim()
+    }
+
+    private fun isCaseAccessory(entry: BatteryEntry): Boolean {
+        if (entry.id.lowercase().endsWith(":case")) return true
+        val tokens = canonicalAccessoryKey(entry.name).split(' ')
+        return "case" in tokens
+    }
+
+    private fun canonicalNamesOf(entry: BatteryEntry): Set<String> {
+        val out = LinkedHashSet<String>()
+        canonicalAccessoryKey(entry.name).takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        for (alt in entry.altNames) {
+            canonicalAccessoryKey(alt).takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** Returns true when two Bluetooth accessory entries refer to the same physical accessory. */
+    internal fun isSameAccessory(a: BatteryEntry, b: BatteryEntry): Boolean {
+        if (isCaseAccessory(a) != isCaseAccessory(b)) return false
+
+        val macA = extractBluetoothMac(a.id)
+        val macB = extractBluetoothMac(b.id)
+        if (macA != null && macB != null && macA == macB) return true
+
+        val namesA = canonicalNamesOf(a)
+        val namesB = canonicalNamesOf(b)
+        if (namesA.isEmpty() || namesB.isEmpty()) {
+            return a.id.equals(b.id, ignoreCase = true)
+        }
+        if (namesA.any { it in namesB }) return true
+
+        if (a.resolvedKind() in AUDIO_ACCESSORY_KINDS && b.resolvedKind() in AUDIO_ACCESSORY_KINDS) {
+            for (ka in namesA) {
+                for (kb in namesB) {
+                    if (ka.length >= 4 && kb.length >= 4 && (ka.contains(kb) || kb.contains(ka))) {
+                        return true
+                    }
+                    val tokensA = ka.split(' ').filter { it.isNotEmpty() }.toSet()
+                    val tokensB = kb.split(' ').filter { it.isNotEmpty() }.toSet()
+                    val shared = tokensA.intersect(tokensB)
+                    if (shared.size >= 2) {
+                        val hasDistinctiveToken = shared.any { it !in GENERIC_AUDIO_TOKENS }
+                        val minSize = minOf(tokensA.size, tokensB.size).coerceAtLeast(1)
+                        if (hasDistinctiveToken && shared.size.toFloat() / minSize >= 0.6f) {
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        return false
+    }
 
     /** Compact status text (e.g. "87% · Charging" or "87%"), suitable for labels and content descriptions. */
     fun formatBatteryStatus(pct: Int, charging: Boolean, chargingLabel: String): String {
@@ -182,7 +298,11 @@ object WidgetFormat {
             val name = o.optString("name").trim().takeIf { it.isNotBlank() } ?: continue
             val rawId = o.optString("id").trim().ifBlank { normalizeName(name) }
             val rawKind = o.optString("kind").trim().lowercase()
-            val kind = if (rawKind in VALID_ACCESSORY_KINDS) rawKind else "accessory"
+            val kind = when {
+                rawKind == "earbuds" && "airpods" !in name.lowercase() -> "headphones"
+                rawKind in VALID_ACCESSORY_KINDS -> rawKind
+                else -> "accessory"
+            }
             val charging = o.optBoolean("charging", false)
             out.add(
                 BatteryEntry(
@@ -244,34 +364,20 @@ object WidgetFormat {
                     .thenBy { it.id },
             )
 
-        val seenAccessoryNames = HashSet<String>()
         val mergedAccessories = ArrayList<BatteryEntry>()
-        for (a in localAccessories) {
-            val key = normalizeName(a.name).ifBlank { a.id.lowercase() }
-            if (seenAccessoryNames.add(key)) {
-                mergedAccessories.add(
-                    a.copy(
-                        pct = clampPercent(a.pct),
-                        connected = true,
-                        isLocal = false,
-                        kind = a.resolvedKind(),
-                    ),
-                )
+        fun tryAddAccessory(raw: BatteryEntry) {
+            val normalized = raw.copy(
+                pct = clampPercent(raw.pct),
+                connected = true,
+                isLocal = false,
+                kind = raw.resolvedKind(),
+            )
+            if (mergedAccessories.none { existing -> isSameAccessory(existing, normalized) }) {
+                mergedAccessories.add(normalized)
             }
         }
-        for (a in peerAccessories) {
-            val key = normalizeName(a.name).ifBlank { a.id.lowercase() }
-            if (seenAccessoryNames.add(key)) {
-                mergedAccessories.add(
-                    a.copy(
-                        pct = clampPercent(a.pct),
-                        connected = true,
-                        isLocal = false,
-                        kind = a.resolvedKind(),
-                    ),
-                )
-            }
-        }
+        for (a in localAccessories) tryAddAccessory(a)
+        for (a in peerAccessories) tryAddAccessory(a)
 
         val out = ArrayList<BatteryEntry>(maxRows)
         if (local != null) {
@@ -419,6 +525,7 @@ object WidgetFormat {
         val hourly = LongArray(24)
         val mergedApps = ArrayList<MergedApp>()
         val deviceNames = ArrayList<String>()
+        val deviceTodayTotals = LinkedHashMap<String, Long>()
 
         fun addApp(app: ScreenTimeApp) {
             if (app.seconds <= 0L) return
@@ -458,16 +565,21 @@ object WidgetFormat {
             if (cleanName.isNotEmpty() && cleanName !in deviceNames) {
                 deviceNames.add(cleanName)
             }
+            var deviceTodaySec = 0L
             for (d in filtered) {
                 val sec = d.seconds.coerceAtLeast(0L)
                 dailyTotals[d.day] = (dailyTotals[d.day] ?: 0L) + sec
                 if (d.day == todayKey) {
+                    deviceTodaySec += sec
                     val h = d.hours
                     if (h != null && h.size == 24) {
                         for (i in 0 until 24) hourly[i] += h[i].coerceAtLeast(0L)
                     }
                     for (app in d.apps) addApp(app)
                 }
+            }
+            if (cleanName.isNotEmpty()) {
+                deviceTodayTotals[cleanName] = (deviceTodayTotals[cleanName] ?: 0L) + deviceTodaySec
             }
         }
 
@@ -507,6 +619,10 @@ object WidgetFormat {
             )
         }
 
+        val deviceTotals = deviceTodayTotals.entries
+            .map { it.key to it.value }
+            .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first.lowercase() })
+
         return CombinedScreenTimeSummary(
             todaySeconds = todaySeconds,
             dailySeconds = dailyList,
@@ -516,6 +632,155 @@ object WidgetFormat {
             topApps = topApps,
             deviceCount = deviceNames.size,
             deviceNames = deviceNames,
+            deviceTotals = deviceTotals,
+        )
+    }
+
+    /**
+     * Computes a guaranteed non-clipping, zero-dead-space dp layout for the Screen Time widget at
+     * any live launcher dimensions ([widthDp] x [heightDp]).
+     */
+    fun computeScreenTimeLayout(
+        widthDp: Float,
+        heightDp: Float,
+        appCount: Int,
+        deviceTotalsCount: Int = 0,
+    ): ScreenTimeLayout {
+        val w = widthDp.coerceAtLeast(140f)
+        val h = heightDp.coerceAtLeast(88f)
+        val ultraCompact = h < 120f
+        val compact = h < 140f
+        val tall = h >= 215f
+
+        val padX = if (w < 240f) 13f else 16f
+        val topPad = when {
+            ultraCompact -> 7.5f
+            compact -> 9.5f
+            tall -> 12.5f
+            else -> 10.5f
+        }
+        val headlineSp = when {
+            ultraCompact -> 19.5f
+            compact -> 22f
+            tall -> 27.5f
+            else -> 25f
+        }
+        val subtitleSp = when {
+            ultraCompact -> 10f
+            compact -> 10.5f
+            else -> 11.5f
+        }
+        val headerH = headlineSp * 1.08f + 2f + subtitleSp * 1.20f
+        val showWeekdayLabels = h >= 128f
+        val headerToChartGap = when {
+            ultraCompact -> 3f
+            compact -> 3.5f
+            else -> 4.5f
+        }
+        val chartH = when {
+            h < 128f -> ((h - 96f) * 0.30f + 21f).coerceIn(18f, 30f)
+            compact -> 35f
+            !tall -> (41f + (h - 140f) * 0.14f).coerceIn(41f, 51f)
+            else -> (52f + (h - 215f) * 0.12f).coerceIn(52f, 62f)
+        }
+        val chartToDividerGap = when {
+            ultraCompact -> 3f
+            compact -> 3.5f
+            else -> 4.5f
+        }
+
+        val chartTop = topPad + headerH + headerToChartGap
+        val dividerY = chartTop + chartH + chartToDividerGap
+        val lowerH = (h - dividerY).coerceAtLeast(0f)
+
+        val lowerPadTop = when {
+            ultraCompact -> 3.5f
+            compact -> 5f
+            tall -> 6.5f
+            else -> 5.5f
+        }
+        val lowerPadBottom = when {
+            ultraCompact -> 4f
+            compact -> 5.5f
+            tall -> 7.5f
+            else -> 6f
+        }
+        val rowH = when {
+            ultraCompact -> 18.5f
+            compact -> 20.5f
+            else -> 21f
+        }
+        val badgeSize = when {
+            ultraCompact -> 13.5f
+            compact -> 14.5f
+            else -> 15.5f
+        }
+        val minRowGap = when {
+            ultraCompact -> 3.5f
+            tall -> 4f
+            else -> 4.5f
+        }
+        val footerH = 16.5f
+        val footerGap = 5.5f
+        // Only reveal the per-device footer strip once at least 3 full rows still fit above it.
+        val minThreeRowsH = 3f * rowH + 2f * minRowGap
+        val showDeviceFooter = tall && deviceTotalsCount >= 2 &&
+            lowerH >= (lowerPadTop + lowerPadBottom + footerH + footerGap + minThreeRowsH)
+        val footerReserve = if (showDeviceFooter) (footerH + footerGap) else 0f
+        val availAppsH = (lowerH - lowerPadTop - lowerPadBottom - footerReserve).coerceAtLeast(0f)
+
+        val maxFittingRows = if (availAppsH < rowH) {
+            0
+        } else {
+            ((availAppsH + minRowGap) / (rowH + minRowGap)).toInt().coerceIn(0, MAX_APP_ROWS)
+        }
+        val visibleRows = appCount.coerceIn(0, maxFittingRows)
+
+        val rowGap: Float
+        val rowStartY: Float
+        when {
+            visibleRows <= 0 -> {
+                rowGap = 0f
+                rowStartY = dividerY + lowerPadTop
+            }
+            visibleRows == 1 -> {
+                val extra = (availAppsH - rowH).coerceAtLeast(0f)
+                rowGap = 0f
+                rowStartY = dividerY + lowerPadTop + (extra * 0.42f).coerceAtMost(10f)
+            }
+            else -> {
+                val totalRowH = visibleRows * rowH
+                val extra = (availAppsH - totalRowH).coerceAtLeast(0f)
+                rowGap = (extra / (visibleRows - 1)).coerceIn(minRowGap, 13f)
+                val usedH = totalRowH + rowGap * (visibleRows - 1)
+                val leftover = (availAppsH - usedH).coerceAtLeast(0f)
+                rowStartY = dividerY + lowerPadTop + leftover * 0.35f
+            }
+        }
+        val footerY = if (showDeviceFooter) (h - lowerPadBottom - footerH) else h
+
+        return ScreenTimeLayout(
+            widthDp = w,
+            heightDp = h,
+            padX = padX,
+            topPad = topPad,
+            headlineSp = headlineSp,
+            subtitleSp = subtitleSp,
+            headerH = headerH,
+            chartTop = chartTop,
+            chartH = chartH,
+            showWeekdayLabels = showWeekdayLabels,
+            dividerY = dividerY,
+            lowerPadTop = lowerPadTop,
+            lowerPadBottom = lowerPadBottom,
+            rowStartY = rowStartY,
+            rowH = rowH,
+            rowGap = rowGap,
+            badgeSize = badgeSize,
+            visibleRows = visibleRows,
+            showDeviceFooter = showDeviceFooter,
+            footerY = footerY,
+            footerH = footerH,
         )
     }
 

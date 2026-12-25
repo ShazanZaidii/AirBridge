@@ -47,6 +47,8 @@ object BluetoothBattery {
         val kind: String,
         val pct: Int,
         val charging: Boolean = false,
+        val hardwareName: String = "",
+        val address: String = "",
     )
 
     /** Live levels reported via ACTION_BATTERY_LEVEL_CHANGED, keyed by uppercase Bluetooth address. */
@@ -82,21 +84,21 @@ object BluetoothBattery {
 
     /**
      * Pure classifier mapping Bluetooth Class of Device + device name into protocol §14 `kind`.
+     * Matches macOS native Batteries iconography: only AirPods use the stem-earbuds glyph; all
+     * other Bluetooth headsets/buds use the headphones glyph.
      */
     fun classifyKind(majorClass: Int, deviceClass: Int, name: String): String {
         val lower = name.lowercase()
-        if (
-            "airpods" in lower || "earbud" in lower || "buds" in lower ||
-            "pods" in lower || "wf-" in lower
-        ) return "earbuds"
+        if ("airpods" in lower) return "earbuds"
         if ("watch" in lower || "band" in lower || deviceClass == DEVICE_WEARABLE_WRIST_WATCH) return "watch"
         if ("speaker" in lower || deviceClass == DEVICE_AUDIO_VIDEO_LOUDSPEAKER) return "speaker"
         if ("keyboard" in lower || deviceClass == DEVICE_PERIPHERAL_KEYBOARD) return "keyboard"
-        if ("mouse" in lower || deviceClass == DEVICE_PERIPHERAL_POINTING) return "mouse"
+        if ("mouse" in lower || "trackpad" in lower || deviceClass == DEVICE_PERIPHERAL_POINTING) return "mouse"
         if (
-            "headphone" in lower || "headset" in lower || "wh-" in lower ||
-            "xm" in lower || "qc" in lower || "bose" in lower ||
-            "sony" in lower || "jbl" in lower || "beats" in lower
+            "headphone" in lower || "headset" in lower || "buds" in lower ||
+            "earbud" in lower || "pods" in lower || "realme" in lower ||
+            "wh-" in lower || "wf-" in lower || "xm" in lower || "qc" in lower ||
+            "bose" in lower || "sony" in lower || "jbl" in lower || "beats" in lower
         ) return "headphones"
         if (
             deviceClass == DEVICE_AUDIO_VIDEO_HEADPHONES ||
@@ -106,6 +108,16 @@ object BluetoothBattery {
         if (majorClass == MAJOR_AUDIO_VIDEO) return "headphones"
         return "accessory"
     }
+
+    /** Normalizes a Bluetooth MAC address to lowercase colon-separated `xx:xx:xx:xx:xx:xx`, or empty if invalid. */
+    fun normalizeAddress(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        val normalized = trimmed.replace('-', ':').lowercase()
+        return if (MAC_REGEX.matches(normalized)) normalized else ""
+    }
+
+    private val MAC_REGEX = Regex("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")
 
     fun hasConnectPermission(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -145,8 +157,11 @@ object BluetoothBattery {
         val out = ArrayList<Accessory>()
         for (dev in bonded) {
             try {
-                val addr = dev.address?.trim()?.uppercase().orEmpty()
-                val name = readDeviceName(dev)
+                val rawAddr = dev.address?.trim().orEmpty()
+                val addr = rawAddr.uppercase()
+                val normalizedAddr = normalizeAddress(rawAddr)
+                val hardwareName = try { dev.name?.trim().orEmpty() } catch (_: Throwable) { "" }
+                val name = readDeviceName(dev, hardwareName)
                 val btClass: BluetoothClass? = try { dev.bluetoothClass } catch (_: Throwable) { null }
                 val major = btClass?.majorDeviceClass ?: 0
                 val devClass = btClass?.deviceClass ?: 0
@@ -158,9 +173,29 @@ object BluetoothBattery {
                 if (!isDeviceConnected(dev, addr, gattConnected, headsetConnected, major)) continue
 
                 val pct = readBatteryLevel(dev, addr) ?: continue
-                val id = if (addr.isNotEmpty()) "bt:${addr.lowercase()}" else "bt:${name.lowercase()}"
-                val kind = classifyKind(major, devClass, name)
-                out.add(Accessory(id = id, name = name, kind = kind, pct = pct, charging = false))
+                val id = when {
+                    normalizedAddr.isNotEmpty() -> "bt:$normalizedAddr"
+                    addr.isNotEmpty() -> "bt:${addr.lowercase()}"
+                    else -> "bt:${name.lowercase()}"
+                }
+                val kind = classifyKind(major, devClass, name).let { k ->
+                    when {
+                        hardwareName.isNotEmpty() && "airpods" in hardwareName.lowercase() -> "earbuds"
+                        k == "accessory" && hardwareName.isNotEmpty() -> classifyKind(major, devClass, hardwareName)
+                        else -> k
+                    }
+                }
+                out.add(
+                    Accessory(
+                        id = id,
+                        name = name,
+                        kind = kind,
+                        pct = pct,
+                        charging = false,
+                        hardwareName = hardwareName,
+                        address = normalizedAddr,
+                    ),
+                )
             } catch (_: SecurityException) {
                 return emptyList()
             } catch (_: Throwable) {
@@ -171,13 +206,12 @@ object BluetoothBattery {
     }
 
     @SuppressLint("MissingPermission")
-    private fun readDeviceName(dev: BluetoothDevice): String {
+    private fun readDeviceName(dev: BluetoothDevice, hardwareName: String): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val alias = try { dev.alias?.trim() } catch (_: Throwable) { null }
             if (!alias.isNullOrEmpty()) return alias
         }
-        val name = try { dev.name?.trim() } catch (_: Throwable) { null }
-        return if (!name.isNullOrEmpty()) name else "Bluetooth Device"
+        return if (hardwareName.isNotEmpty()) hardwareName else "Bluetooth Device"
     }
 
     private fun isDeviceConnected(

@@ -49,7 +49,7 @@ class WidgetFormatTest {
     }
 
     @Test fun bluetoothAccessoryClassificationCoversClassesAndNameHints() {
-        // Earbuds take priority over generic headset class and brand tokens like Sony/XM.
+        // Only AirPods use the stem-earbuds glyph (matching native macOS Batteries widget).
         assertEquals(
             "earbuds",
             BluetoothBattery.classifyKind(
@@ -59,15 +59,23 @@ class WidgetFormatTest {
             ),
         )
         assertEquals(
-            "earbuds",
+            "headphones",
+            BluetoothBattery.classifyKind(
+                BluetoothBattery.MAJOR_AUDIO_VIDEO,
+                BluetoothBattery.DEVICE_AUDIO_VIDEO_WEARABLE_HEADSET,
+                "realme Buds Wireless 3",
+            ),
+        )
+        assertEquals(
+            "headphones",
             BluetoothBattery.classifyKind(
                 BluetoothBattery.MAJOR_AUDIO_VIDEO,
                 BluetoothBattery.DEVICE_AUDIO_VIDEO_HEADPHONES,
                 "Sony WF-1000XM5",
             ),
         )
-        assertEquals("earbuds", BluetoothBattery.classifyKind(0, 0, "Galaxy Buds2 Pro"))
-        assertEquals("earbuds", BluetoothBattery.classifyKind(0, 0, "Nothing Earbuds"))
+        assertEquals("headphones", BluetoothBattery.classifyKind(0, 0, "Galaxy Buds2 Pro"))
+        assertEquals("headphones", BluetoothBattery.classifyKind(0, 0, "Nothing Earbuds"))
 
         // Headphones by name hints and Bluetooth class.
         assertEquals("headphones", BluetoothBattery.classifyKind(0, 0, "WH-1000XM5"))
@@ -96,6 +104,20 @@ class WidgetFormatTest {
         assertEquals("mouse", BluetoothBattery.classifyKind(0, BluetoothBattery.DEVICE_PERIPHERAL_POINTING, "MX"))
         assertEquals("mouse", BluetoothBattery.classifyKind(0, 0, "Logitech Mouse"))
         assertEquals("accessory", BluetoothBattery.classifyKind(0, 0, "Tracker Tag"))
+    }
+
+    @Test fun extractBluetoothMacAndCanonicalAccessoryKeyNormalizeIdsAndNames() {
+        assertEquals("98:47:44:ed:65:52", WidgetFormat.extractBluetoothMac("bt:98:47:44:ed:65:52"))
+        assertEquals("98:47:44:ed:65:52", WidgetFormat.extractBluetoothMac("acc:mac1:bt:98:47:44:ed:65:52"))
+        assertEquals("98:47:44:ed:65:52", WidgetFormat.extractBluetoothMac("acc:mac1:98-47-44-ED-65-52"))
+        assertEquals("98:47:44:ed:65:52", WidgetFormat.extractBluetoothMac("98-47-44-ED-65-52"))
+        assertNull(WidgetFormat.extractBluetoothMac("bt:my-headphones"))
+        assertNull(WidgetFormat.extractBluetoothMac("acc:mac1:1234567890abcdef"))
+
+        assertEquals(
+            "realme buds wireless 3",
+            WidgetFormat.canonicalAccessoryKey("  realme Buds\u200B Wireless-3! "),
+        )
     }
 
     @Test fun deviceBatteryMessageIncludesOptionalAccessoriesOnlyWhenPresent() {
@@ -210,6 +232,94 @@ class WidgetFormatTest {
         assertEquals(60, rows.first { it.id == "bt:xm5" }.pct)
     }
 
+    @Test fun selectBatteryRowsDeduplicatesMultipointByMacAltNamesAndAudioTokensWithoutFalseMerges() {
+        val now = 300_000_000L
+        val local = BatteryEntry("__local__", "V2404", "android", 36, true, true, now, isLocal = true, kind = "phone")
+
+        // 1. Same Bluetooth MAC address with completely different custom nicknames on Android vs Mac.
+        val macMatchRows = WidgetFormat.selectBatteryRows(
+            local = local,
+            localAccessories = listOf(
+                BatteryEntry(
+                    id = "bt:98:47:44:ed:65:52",
+                    name = "My Gym Buds",
+                    plat = "accessory",
+                    pct = 60,
+                    charging = false,
+                    connected = true,
+                    updatedAt = now,
+                    kind = "headphones",
+                ),
+            ),
+            peers = listOf(
+                BatteryEntry("mac1", "MacBook Pro", "macos", 64, false, true, now, kind = "laptop"),
+                BatteryEntry(
+                    id = "acc:mac1:bt:98:47:44:ed:65:52",
+                    name = "realme Buds Wireless 3",
+                    plat = "accessory",
+                    pct = 60,
+                    charging = false,
+                    connected = true,
+                    updatedAt = now,
+                    kind = "headphones",
+                    hostPeerId = "mac1",
+                ),
+            ),
+            nowMs = now,
+        )
+        assertEquals(listOf("__local__", "mac1", "bt:98:47:44:ed:65:52"), macMatchRows.map { it.id })
+
+        // 2. Different alias vs hardware name matched through altNames (no MAC in peer ID).
+        val altNameRows = WidgetFormat.selectBatteryRows(
+            local = local,
+            localAccessories = listOf(
+                BatteryEntry(
+                    id = "bt:alias-only",
+                    name = "Shazan's Buds",
+                    plat = "accessory",
+                    pct = 60,
+                    charging = false,
+                    connected = true,
+                    updatedAt = now,
+                    kind = "headphones",
+                    altNames = setOf("Shazan's Buds", "realme Buds Wireless 3"),
+                ),
+            ),
+            peers = listOf(
+                BatteryEntry("mac1", "MacBook Pro", "macos", 64, false, true, now, kind = "laptop"),
+                BatteryEntry(
+                    id = "acc:mac1:realme-buds-wireless-3",
+                    name = "realme Buds Wireless 3",
+                    plat = "accessory",
+                    pct = 60,
+                    charging = false,
+                    connected = true,
+                    updatedAt = now,
+                    kind = "headphones",
+                    hostPeerId = "mac1",
+                ),
+            ),
+            nowMs = now,
+        )
+        assertEquals(listOf("__local__", "mac1", "bt:alias-only"), altNameRows.map { it.id })
+
+        // 3. Two genuinely different headphones at the exact same 60% MUST NOT collapse, and AirPods Case stays separate.
+        val distinctRows = WidgetFormat.selectBatteryRows(
+            local = local,
+            localAccessories = listOf(
+                BatteryEntry("bt:11:22:33:44:55:66", "Sony WH-1000XM5", "accessory", 60, false, true, now, kind = "headphones"),
+                BatteryEntry("bt:aa:bb:cc:dd:ee:ff", "AirPods Pro", "accessory", 60, false, true, now, kind = "earbuds"),
+            ),
+            peers = listOf(
+                BatteryEntry("acc:mac1:aa-bb-cc-dd-ee-ff:case", "AirPods Pro Case", "accessory", 80, false, true, now, kind = "earbuds", hostPeerId = "mac1"),
+                BatteryEntry("acc:mac1:other", "Galaxy Buds Pro", "accessory", 60, false, true, now, kind = "headphones", hostPeerId = "mac1"),
+                BatteryEntry("acc:mac1:other2", "Nothing Buds Pro", "accessory", 60, false, true, now, kind = "headphones", hostPeerId = "mac1"),
+            ),
+            nowMs = now,
+        )
+        assertEquals(6, distinctRows.size)
+    }
+
     @Test fun screenTimeSummarySortsTopAppsAndComputesProportionalBars() {
         val day = ScreenTimeCompute.DayOut(
             day = "2026-12-25",
@@ -295,6 +405,60 @@ class WidgetFormatTest {
         // Top 3 merged apps: Chrome (7800), WhatsApp (3800), VS Code (3600).
         assertEquals(listOf("Chrome", "WhatsApp", "VS Code"), combined.topApps.map { it.name })
         assertEquals(listOf(7800L, 3800L, 3600L), combined.topApps.map { it.seconds })
+        // Per-device today totals sorted descending by today's seconds.
+        assertEquals(listOf("MacBook Pro" to 10800L, "Pixel 9" to 5400L), combined.deviceTotals)
+    }
+
+    @Test fun computeScreenTimeLayoutNeverClipsAcrossWidgetHeights() {
+        assertEquals(5, WidgetFormat.MAX_APP_ROWS)
+
+        val heights = listOf(100f, 115f, 130f, 145f, 165f, 200f, 220f, 260f, 300f)
+        var prevRows = 0
+        for (h in heights) {
+            val layout = WidgetFormat.computeScreenTimeLayout(
+                widthDp = 320f,
+                heightDp = h,
+                appCount = 5,
+                deviceTotalsCount = 2,
+            )
+            assertTrue("divider above bottom at h=$h", layout.dividerY < h)
+            assertTrue(
+                "last row must never clip at h=$h (bottom=${layout.lastRowBottomDp}, max=${h - layout.lowerPadBottom})",
+                layout.lastRowBottomDp <= h - layout.lowerPadBottom + 0.01f,
+            )
+            assertTrue(
+                "content must never clip at h=$h (bottom=${layout.contentBottomDp}, max=${h - layout.lowerPadBottom})",
+                layout.contentBottomDp <= h - layout.lowerPadBottom + 0.01f,
+            )
+            assertTrue("visibleRows should grow monotonically (h=$h)", layout.visibleRows >= prevRows)
+            prevRows = layout.visibleRows
+        }
+
+        // Spot-check key height breakpoints.
+        val h100 = WidgetFormat.computeScreenTimeLayout(320f, 100f, appCount = 5, deviceTotalsCount = 2)
+        assertFalse(h100.showWeekdayLabels)
+        assertFalse(h100.showDeviceFooter)
+        assertEquals(1, h100.visibleRows)
+
+        val h130 = WidgetFormat.computeScreenTimeLayout(320f, 130f, appCount = 5, deviceTotalsCount = 2)
+        assertTrue(h130.showWeekdayLabels)
+        assertEquals(1, h130.visibleRows)
+
+        val h165 = WidgetFormat.computeScreenTimeLayout(320f, 165f, appCount = 5, deviceTotalsCount = 2)
+        assertEquals(2, h165.visibleRows)
+
+        val h200 = WidgetFormat.computeScreenTimeLayout(320f, 200f, appCount = 5, deviceTotalsCount = 2)
+        assertEquals(3, h200.visibleRows)
+        assertFalse(h200.showDeviceFooter)
+
+        val h260Multi = WidgetFormat.computeScreenTimeLayout(320f, 260f, appCount = 5, deviceTotalsCount = 2)
+        assertTrue(h260Multi.showDeviceFooter)
+        assertEquals(4, h260Multi.visibleRows)
+        assertTrue(h260Multi.lastRowBottomDp < h260Multi.footerY)
+
+        val h260Single = WidgetFormat.computeScreenTimeLayout(320f, 260f, appCount = 5, deviceTotalsCount = 1)
+        assertFalse(h260Single.showDeviceFooter)
+        assertEquals(5, h260Single.visibleRows)
     }
 
     @Test fun combineScreenTimeSupportsHourlyFallbackAndPeerOnlyWithoutLocalPermission() {

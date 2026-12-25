@@ -17,4 +17,5 @@ object PhoneUnlock {
     fun onPeerReady(peerId: String) {}
     fun onPeerGone(peerId: String) {}
     fun onPeerForgotten(peerId: String) {}
+    fun onCrossedIn(peerId: String) {}
 }

@@ -7,6 +7,9 @@ import kotlin.math.min
 /** One raw pointer event fed to the recognisers (no Android/Compose types). */
 enum class TouchAction { DOWN, MOVE, UP, CANCEL }
 
+/** One pointer position sample inside a batched input frame move. */
+data class PointerMove(val id: Long, val x: Float, val y: Float, val pressure: Float = Float.NaN)
+
 enum class SwipeDir { UP, DOWN, LEFT, RIGHT }
 
 /** What the trackpad recogniser wants the sender to do. Deltas are raw phone pixels. */
@@ -66,8 +69,10 @@ class TrackpadGestureMachine(
         val swipePx: Float = 120f,
         val pinchPx: Float = 80f,
         /** Two-finger pinch: distance change that starts zooming, and the change per zoom step. */
-        val zoomStartPx: Float = 40f,
-        val zoomStepPx: Float = 56f,
+        val zoomStartPx: Float = 44f,
+        val zoomStepPx: Float = 36f,
+        /** Multiplier applied to emitted [GestureIntent.Scroll] deltas (set to `0.9f / density` on screen). */
+        val scrollScale: Float = 1f,
         val tapMaxMs: Long = 180,
         val doubleTapMs: Long = 300,
         val doubleTapSlopPx: Float = 100f,
@@ -87,7 +92,12 @@ class TrackpadGestureMachine(
 
     enum class State { Idle, Pending, Moving, Dragging, MultiPending, Scrolling, Zooming, Multi, Finished }
 
-    private class Ptr(override var x: Float, override var y: Float) : FingerPos
+    private class Ptr(
+        override var x: Float,
+        override var y: Float,
+        var multiStartX: Float = x,
+        var multiStartY: Float = y,
+    ) : FingerPos
 
     var naturalScroll: Boolean = config.naturalScroll
 
@@ -120,6 +130,9 @@ class TrackpadGestureMachine(
     private var multiX = 0f // accumulated centroid travel (two/three fingers)
     private var multiY = 0f
     private var zoomBase = 0f     // distance between the two fingers at the last zoom step (or when they landed)
+    private var lastZoomDir = 0   // +1 = outward (zoom_in), -1 = inward (zoom_out), 0 = none
+    private var scrollEmaX = 0f   // short EMA of |dx| during Scrolling for dominant-axis stabilization
+    private var scrollEmaY = 0f   // short EMA of |dy| during Scrolling for dominant-axis stabilization
     private var tapAllowed = true
     private var firstLiftAt = -1L
     private var lastLiftAt = -1L
@@ -151,6 +164,41 @@ class TrackpadGestureMachine(
             TouchAction.CANCEL -> cancel(t)
         }
         if (action != TouchAction.CANCEL && action != TouchAction.UP) pressed(id, pressure, t)
+    }
+
+    /**
+     * Batched frame moves: updates all pointers from one input frame together so multi-finger
+     * scroll emits a single centroid delta per frame and pinch/zoom evaluates end-of-frame geometry.
+     */
+    fun onMoves(moves: List<PointerMove>, t: Long) {
+        if (moves.isEmpty()) return
+        if (ptrs.isEmpty()) {
+            val first = moves[0]
+            startSequence(first.id, first.x, first.y, t, adopted = true)
+            pressed(first.id, first.pressure, t)
+            return
+        }
+        var sumDx = 0f
+        var sumDy = 0f
+        var primaryDx = 0f
+        var primaryDy = 0f
+        var anyKnown = false
+        var anyMoved = false
+        for (m in moves) {
+            val p = ptrs[m.id] ?: continue
+            anyKnown = true
+            val dx = m.x - p.x
+            val dy = m.y - p.y
+            p.x = m.x; p.y = m.y
+            if (dx != 0f || dy != 0f) {
+                anyMoved = true
+                sumDx += dx; sumDy += dy
+                if (m.id == primary) { primaryDx += dx; primaryDy += dy }
+            }
+        }
+        if (anyKnown) lastEvent = t
+        if (anyMoved) processMovedFrame(sumDx, sumDy, primaryDx, primaryDy)
+        for (m in moves) pressed(m.id, m.pressure, t)
     }
 
     /** Pressure of the only finger down, from the raw event stream ([PressureFeed]); [t] = its event time. */
@@ -210,8 +258,11 @@ class TrackpadGestureMachine(
             State.Pending, State.Moving -> {
                 state = State.MultiPending
                 multiX = 0f; multiY = 0f
+                scrollEmaX = 0f; scrollEmaY = 0f
+                lastZoomDir = 0
                 firstLiftAt = -1L; lastLiftAt = -1L
                 zoomBase = pairDistance()
+                for (p in ptrs.values) { p.multiStartX = p.x; p.multiStartY = p.y }
             }
             // A third finger ends scroll / zoom; from then on only 4- and 5-finger gestures count.
             State.MultiPending, State.Scrolling, State.Zooming -> if (ptrs.size >= 3) {
@@ -238,6 +289,8 @@ class TrackpadGestureMachine(
         startX = x; startY = y
         travelX = 0f; travelY = 0f
         multiX = 0f; multiY = 0f
+        scrollEmaX = 0f; scrollEmaY = 0f
+        lastZoomDir = 0
         firstLiftAt = -1L; lastLiftAt = -1L
         tapAllowed = !adopted && t - lastMultiEnd >= config.multiCooldownMs
         multi.reset()
@@ -259,22 +312,30 @@ class TrackpadGestureMachine(
         val dy = y - p.y
         p.x = x; p.y = y
         if (dx == 0f && dy == 0f) return
+        val pDx = if (id == primary) dx else 0f
+        val pDy = if (id == primary) dy else 0f
+        processMovedFrame(dx, dy, pDx, pDy)
+    }
+
+    private fun processMovedFrame(sumDx: Float, sumDy: Float, primaryDx: Float, primaryDy: Float) {
         val n = ptrs.size.toFloat()
         when (state) {
-            State.Pending -> if (id == primary) {
-                travelX += dx; travelY += dy
+            State.Pending -> if (primaryDx != 0f || primaryDy != 0f) {
+                travelX += primaryDx; travelY += primaryDy
                 if (hypot(travelX, travelY) >= config.slopPx) {
                     state = State.Moving
                     tapCount = 0
                     emit(GestureIntent.Move(travelX, travelY))
                 }
             }
-            State.Moving, State.Dragging -> if (id == primary) emit(GestureIntent.Move(dx, dy))
+            State.Moving, State.Dragging -> if (primaryDx != 0f || primaryDy != 0f) {
+                emit(GestureIntent.Move(primaryDx, primaryDy))
+            }
             State.MultiPending -> {
-                multiX += dx / n; multiY += dy / n
+                multiX += sumDx / n; multiY += sumDy / n
                 val travel = hypot(multiX, multiY)
                 val pinchDelta = if (ptrs.size == 2) pairDistance() - zoomBase else 0f
-                if (ptrs.size == 2 && abs(pinchDelta) >= config.zoomStartPx && abs(pinchDelta) > travel) {
+                if (shouldStartZoom(pinchDelta, travel)) {
                     state = State.Zooming
                     zoomSteps()
                 } else if (travel >= config.slopPx) {
@@ -286,9 +347,9 @@ class TrackpadGestureMachine(
                     }
                 }
             }
-            State.Scrolling -> scroll(dx / n, dy / n)
+            State.Scrolling -> if (sumDx != 0f || sumDy != 0f) scroll(sumDx / n, sumDy / n)
             State.Zooming -> if (ptrs.size == 2) zoomSteps()
-            State.Multi -> when (val r = multi.onMove(dx, dy, ptrs.values)) {
+            State.Multi -> when (val r = multi.onMove(sumDx, sumDy, ptrs.values)) {
                 is MultiFingerResult.Swipe -> { state = State.Finished; emit(GestureIntent.Swipe(r.dir, r.fingers.coerceAtMost(5))) }
                 is MultiFingerResult.Pinch -> { state = State.Finished; emit(GestureIntent.Pinch(r.spread)) }
                 null -> Unit
@@ -355,6 +416,8 @@ class TrackpadGestureMachine(
             lastMultiEnd = t
             tapCount = 0
         }
+        scrollEmaX = 0f; scrollEmaY = 0f
+        lastZoomDir = 0
         state = State.Idle
         primary = -1
         maxFingers = 0
@@ -370,6 +433,8 @@ class TrackpadGestureMachine(
             null -> Unit
         }
         ptrs.clear()
+        scrollEmaX = 0f; scrollEmaY = 0f
+        lastZoomDir = 0
         state = State.Idle
         primary = -1
         maxFingers = 0
@@ -380,25 +445,100 @@ class TrackpadGestureMachine(
 
     private fun pairDistance(): Float {
         if (ptrs.size != 2) return 0f
-        val (a, b) = ptrs.values.toList()
+        val it = ptrs.values.iterator()
+        val a = it.next()
+        val b = it.next()
         return hypot(a.x - b.x, a.y - b.y)
     }
 
-    /** Emits one [GestureIntent.Zoom] per [Config.zoomStepPx] of change in the two-finger distance. */
+    /**
+     * Requires significant spread/pinch exceeding centroid travel AND rejects parallel finger motion
+     * (two fingers scrolling together with slight splay never hijack into pinch-to-zoom).
+     */
+    private fun shouldStartZoom(pinchDelta: Float, travel: Float): Boolean {
+        if (ptrs.size != 2) return false
+        val absPinch = abs(pinchDelta)
+        if (absPinch < config.zoomStartPx) return false
+        if (absPinch <= travel * ZOOM_TO_TRAVEL_RATIO) return false
+        val it = ptrs.values.iterator()
+        val a = it.next()
+        val b = it.next()
+        val dx1 = a.x - a.multiStartX
+        val dy1 = a.y - a.multiStartY
+        val dx2 = b.x - b.multiStartX
+        val dy2 = b.y - b.multiStartY
+        val m1 = hypot(dx1, dy1)
+        val m2 = hypot(dx2, dy2)
+        if (m1 > PINCH_MIN_FINGER_MOVE_PX && m2 > PINCH_MIN_FINGER_MOVE_PX) {
+            val cos = (dx1 * dx2 + dy1 * dy2) / (m1 * m2)
+            if (cos >= PINCH_MAX_COS) return false
+        }
+        return true
+    }
+
+    /**
+     * Emits one [GestureIntent.Zoom] per [Config.zoomStepPx] of change in the two-finger distance,
+     * with reversal hysteresis and base reset after stepping so step-boundary jitter cannot flip
+     * `zoom_in` into `zoom_out` milliseconds later.
+     */
     private fun zoomSteps() {
         val d = pairDistance()
-        while (d - zoomBase >= config.zoomStepPx) { emit(GestureIntent.Zoom(inward = false)); zoomBase += config.zoomStepPx }
-        while (zoomBase - d >= config.zoomStepPx) { emit(GestureIntent.Zoom(inward = true)); zoomBase -= config.zoomStepPx }
+        val step = config.zoomStepPx.coerceAtLeast(1f)
+        var stepped = false
+        while (true) {
+            val outThreshold = if (lastZoomDir < 0) step * ZOOM_REVERSE_MULT else step
+            val inThreshold = if (lastZoomDir > 0) step * ZOOM_REVERSE_MULT else step
+            when {
+                d - zoomBase >= outThreshold -> {
+                    emit(GestureIntent.Zoom(inward = false))
+                    zoomBase += outThreshold
+                    lastZoomDir = 1
+                    stepped = true
+                }
+                zoomBase - d >= inThreshold -> {
+                    emit(GestureIntent.Zoom(inward = true))
+                    zoomBase -= inThreshold
+                    lastZoomDir = -1
+                    stepped = true
+                }
+                else -> break
+            }
+        }
+        if (stepped) zoomBase = d
     }
 
     private fun scroll(fingerDx: Float, fingerDy: Float) {
+        val ax = abs(fingerDx)
+        val ay = abs(fingerDy)
+        if (scrollEmaX == 0f && scrollEmaY == 0f) {
+            scrollEmaX = ax
+            scrollEmaY = ay
+        } else {
+            scrollEmaX = scrollEmaX * SCROLL_EMA_KEEP + ax * SCROLL_EMA_NEW
+            scrollEmaY = scrollEmaY * SCROLL_EMA_KEEP + ay * SCROLL_EMA_NEW
+        }
+        var dx = fingerDx
+        var dy = fingerDy
+        when {
+            scrollEmaY > scrollEmaX * SCROLL_AXIS_RATIO -> dx = 0f
+            scrollEmaX > scrollEmaY * SCROLL_AXIS_RATIO -> dy = 0f
+        }
         // §8.2: positive dy = content moves up. Natural scrolling: content follows the fingers.
-        val s = if (naturalScroll) -1f else 1f
-        emit(GestureIntent.Scroll(fingerDx * s, fingerDy * s))
+        val s = (if (naturalScroll) -1f else 1f) * config.scrollScale
+        val sx = dx * s
+        val sy = dy * s
+        if (sx != 0f || sy != 0f) emit(GestureIntent.Scroll(sx, sy))
     }
 
     private companion object {
         const val FIRM_MIN_MS = 120L
         const val FIRM_RISE = 1.25f
+        const val ZOOM_TO_TRAVEL_RATIO = 1.6f
+        const val PINCH_MIN_FINGER_MOVE_PX = 8f
+        const val PINCH_MAX_COS = 0.25f
+        const val ZOOM_REVERSE_MULT = 1.5f
+        const val SCROLL_AXIS_RATIO = 2.2f
+        const val SCROLL_EMA_KEEP = 0.6f
+        const val SCROLL_EMA_NEW = 0.4f
     }
 }

@@ -75,6 +75,30 @@ class PhoneUnlockTest {
         assertEquals("", what(open, app = false))
     }
 
+    @Test fun screenOffThenWakeToKeyguardTransitionsToOpenableScreenStateWithNonce() {
+        val nonce = UnlockProof.generateNonce()
+        val offUnsecured = Lock(screenOn = false, keyguard = false, needsCredential = false)
+        val offLocked = Lock(screenOn = false, keyguard = true, needsCredential = true)
+        val wokeLocked = Lock(screenOn = true, keyguard = true, needsCredential = true)
+
+        val m0 = PhoneUnlock.stateMessage(allowed = true, hasScreen = true, hasApps = false, appLock = false, l = offUnsecured, nonce = nonce)
+        assertTrue(m0.getBoolean("locked"))
+        assertEquals("off", m0.optString("what"))
+        assertEquals(nonce, m0.optString("nonce"))
+
+        val m1 = PhoneUnlock.stateMessage(allowed = true, hasScreen = true, hasApps = false, appLock = false, l = offLocked, nonce = nonce)
+        assertTrue(m1.getBoolean("locked"))
+        assertTrue(m1.getBoolean("ready"))
+        assertEquals("off", m1.optString("what"))
+        assertEquals(nonce, m1.optString("nonce"))
+
+        val m2 = PhoneUnlock.stateMessage(allowed = true, hasScreen = true, hasApps = false, appLock = false, l = wokeLocked, nonce = nonce)
+        assertTrue(m2.getBoolean("locked"))
+        assertTrue(m2.getBoolean("ready"))
+        assertEquals("screen", m2.optString("what"))
+        assertEquals(nonce, m2.optString("nonce"))
+    }
+
     @Test fun stateMessageIncludesNonceOnlyWhenLocked() {
         val nonce = UnlockProof.generateNonce()
         assertEquals(nonce, PhoneUnlock.stateMessage(true, true, true, false, secureLocked, nonce = nonce).optString("nonce"))

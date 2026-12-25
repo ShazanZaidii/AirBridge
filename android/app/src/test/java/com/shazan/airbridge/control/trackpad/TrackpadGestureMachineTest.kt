@@ -248,6 +248,87 @@ class TrackpadGestureMachineTest {
         assertTrue(out.none { it is Zoom })
     }
 
+    @Test fun twoFingerParallelVerticalScrollWithSplayStaysScrollNeverZooms() {
+        // Two fingers scrolling down while splaying apart by > 20 px (and > 44 px overall) in parallel
+        // directions must stay Scrolling and never hijack into pinch-to-zoom.
+        ev(1, DOWN, 300f, 400f, 0); ev(2, DOWN, 500f, 400f, 10)
+        for (i in 1..10) {
+            m.onMoves(
+                listOf(
+                    PointerMove(1, 300f - 3f * i, 400f + 10f * i),
+                    PointerMove(2, 500f + 3f * i, 400f + 10f * i),
+                ),
+                20L + i * 16,
+            )
+        }
+        ev(1, UP, 270f, 500f, 250); ev(2, UP, 530f, 500f, 250)
+        val scrolls = out.filterIsInstance<Scroll>()
+        assertTrue("expected scroll intents, got $out", scrolls.isNotEmpty())
+        assertTrue("must never emit Zoom during parallel scroll, got $out", out.none { it is Zoom })
+        assertEquals(-100.0, scrolls.sumOf { it.dy.toDouble() }, 0.01)
+    }
+
+    @Test fun intentionalPinchOutAndInEmitZoomWithoutBoundaryOscillation() {
+        // Pinch out: opposing vectors >= zoomStartPx (44), then slight inward jitter around boundary.
+        ev(1, DOWN, 300f, 400f, 0); ev(2, DOWN, 500f, 400f, 10) // d = 200
+        m.onMoves(listOf(PointerMove(1, 285f, 400f), PointerMove(2, 515f, 400f)), 26) // d = 230 (< 44)
+        assertTrue(out.isEmpty())
+        m.onMoves(listOf(PointerMove(1, 275f, 400f), PointerMove(2, 525f, 400f)), 42) // d = 250 (+50 >= 44) -> Zoom(false)
+        assertEquals(listOf(Zoom(inward = false)), out)
+        // Small noisy inward jitter right after the step (e.g. -20 px, less than 1.5 * 36 = 54 px)
+        // must NOT fire an immediate zoom_out.
+        m.onMoves(listOf(PointerMove(1, 285f, 400f), PointerMove(2, 515f, 400f)), 55) // d = 230
+        m.onMoves(listOf(PointerMove(1, 276f, 400f), PointerMove(2, 524f, 400f)), 68) // d = 248
+        assertEquals(listOf(Zoom(inward = false)), out)
+        // Continue spreading cleanly for a second zoom_in step.
+        m.onMoves(listOf(PointerMove(1, 255f, 400f), PointerMove(2, 545f, 400f)), 84) // d = 290 (+40 from 250)
+        assertEquals(listOf(Zoom(inward = false), Zoom(inward = false)), out)
+        ev(1, UP, 255f, 400f, 100); ev(2, UP, 545f, 400f, 100)
+
+        // Fresh pinch-in gesture: opposing vectors inward >= zoomStartPx.
+        out.clear()
+        ev(3, DOWN, 200f, 400f, 300); ev(4, DOWN, 600f, 400f, 310) // d = 400
+        m.onMoves(listOf(PointerMove(3, 225f, 400f), PointerMove(4, 575f, 400f)), 326) // d = 350 (-50)
+        m.onMoves(listOf(PointerMove(3, 215f, 400f), PointerMove(4, 585f, 400f)), 339) // +20 px jitter must not flip
+        m.onMoves(listOf(PointerMove(3, 245f, 400f), PointerMove(4, 555f, 400f)), 355) // d = 310 (-40 from 350)
+        ev(3, UP, 245f, 400f, 380); ev(4, UP, 555f, 400f, 380)
+        assertEquals(listOf(Zoom(inward = true), Zoom(inward = true)), out)
+    }
+
+    @Test fun batchedTwoFingerMovesEmitSingleCentroidScrollWithAxisStabilizationAndScale() {
+        val scaled = TrackpadGestureMachine(cfg.copy(scrollScale = 0.3f)) { out += it }
+        // Vertical scroll with slight sideways drift (dx = +2 per frame, dy = -12 per frame -> ratio 6 > 2.2).
+        scaled.onTouch(1, DOWN, 100f, 400f, 0)
+        scaled.onTouch(2, DOWN, 200f, 400f, 5)
+        // Frame 1: crosses slop (centroid dy = -20, dx = +2) -> 1 scroll intent with dx stabilized to 0.
+        scaled.onMoves(listOf(PointerMove(1, 101f, 382f), PointerMove(2, 203f, 378f)), 20)
+        // Frame 2: centroid dy = -12, dx = +2 -> 1 scroll intent (not 2!), dx stabilized to 0.
+        scaled.onMoves(listOf(PointerMove(1, 103f, 372f), PointerMove(2, 205f, 364f)), 36)
+        // Frame 3: centroid dy = -10, dx = +1 -> 1 scroll intent, dx stabilized to 0.
+        scaled.onMoves(listOf(PointerMove(1, 104f, 362f), PointerMove(2, 206f, 354f)), 52)
+        scaled.onTouch(1, UP, 104f, 362f, 80)
+        scaled.onTouch(2, UP, 206f, 354f, 85)
+
+        val scrolls = out.filterIsInstance<Scroll>()
+        assertEquals(3, scrolls.size)
+        assertTrue("expected vertical axis stabilization (dx=0), got $scrolls", scrolls.all { it.dx == 0f })
+        assertEquals(20f * 0.3f, scrolls[0].dy, 0.001f)
+        assertEquals(12f * 0.3f, scrolls[1].dy, 0.001f)
+        assertEquals(10f * 0.3f, scrolls[2].dy, 0.001f)
+
+        // True diagonal scroll preserves both dx and dy.
+        out.clear()
+        scaled.onTouch(3, DOWN, 100f, 400f, 300)
+        scaled.onTouch(4, DOWN, 200f, 400f, 305)
+        scaled.onMoves(listOf(PointerMove(3, 120f, 380f), PointerMove(4, 220f, 380f)), 320) // centroid (+20, -20)
+        scaled.onTouch(3, UP, 120f, 380f, 350)
+        scaled.onTouch(4, UP, 220f, 380f, 355)
+        val diag = out.filterIsInstance<Scroll>()
+        assertEquals(1, diag.size)
+        assertEquals(-20f * 0.3f, diag[0].dx, 0.001f)
+        assertEquals(20f * 0.3f, diag[0].dy, 0.001f)
+    }
+
     @Test fun fiveFingerPinchInIsLaunchpad() {
         val pos = fingersDown(5)
         moveAll(pos, 10, 0f, 0f, dr = -10f)

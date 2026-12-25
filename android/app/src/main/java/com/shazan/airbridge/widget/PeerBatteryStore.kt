@@ -62,10 +62,16 @@ object PeerBatteryStore {
                 kind = WidgetFormat.defaultKindForPlatform(resolvedPlat),
                 hostPeerId = null,
             )
-            // Replace previous accessories belonging to this peer.
+            // Replace previous accessories belonging to this peer (deduplicated within the payload).
             val oldAccKeys = map.values.filter { it.hostPeerId == peerId }.map { it.id }
             for (k in oldAccKeys) map.remove(k)
-            for (acc in accessories) map[acc.id] = acc
+            val keptPeerAccessories = ArrayList<BatteryEntry>(accessories.size)
+            for (acc in accessories) {
+                if (keptPeerAccessories.none { WidgetFormat.isSameAccessory(it, acc) }) {
+                    keptPeerAccessories.add(acc)
+                    map[acc.id] = acc
+                }
+            }
             persistLocked(ctx, map)
         }
         AirBridgeWidgets.refreshBattery(ctx)
@@ -144,6 +150,7 @@ object PeerBatteryStore {
         val now = System.currentTimeMillis()
         val staleIds = mutableListOf<String>()
         val result = ArrayList<BatteryEntry>(snapshot.size)
+        val seenPeerAccessories = ArrayList<BatteryEntry>()
         for (entry in snapshot) {
             val hostId = entry.hostPeerId
             if (hostId != null) {
@@ -151,7 +158,13 @@ object PeerBatteryStore {
                     staleIds.add(entry.id)
                     continue
                 }
-                result.add(entry.copy(connected = true))
+                if (seenPeerAccessories.any { it.hostPeerId == hostId && WidgetFormat.isSameAccessory(it, entry) }) {
+                    staleIds.add(entry.id)
+                    continue
+                }
+                val activeEntry = entry.copy(connected = true)
+                seenPeerAccessories.add(activeEntry)
+                result.add(activeEntry)
                 continue
             }
             val paired = pairedById[entry.id]
@@ -188,8 +201,13 @@ object PeerBatteryStore {
     fun readLocalAccessories(ctx: Context): List<BatteryEntry> {
         val now = System.currentTimeMillis()
         return BluetoothBattery.readConnected(ctx).map { acc ->
+            val altNames = buildSet {
+                if (acc.name.isNotBlank()) add(acc.name)
+                if (acc.hardwareName.isNotBlank()) add(acc.hardwareName)
+            }
+            val resolvedId = if (acc.address.isNotBlank()) "bt:${acc.address}" else acc.id
             BatteryEntry(
-                id = acc.id,
+                id = resolvedId,
                 name = acc.name,
                 plat = "accessory",
                 pct = acc.pct,
@@ -199,6 +217,7 @@ object PeerBatteryStore {
                 isLocal = false,
                 kind = acc.kind,
                 hostPeerId = null,
+                altNames = altNames,
             )
         }
     }

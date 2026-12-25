@@ -219,6 +219,50 @@ internal fun feedPointerEvent(event: PointerEvent, sink: TouchSink) {
 }
 
 /**
+ * Feeds one Compose [PointerEvent] with all held-pointer MOVEs batched into a single [onMoves]
+ * call per frame so multi-finger scrolling computes one smooth centroid delta per frame.
+ */
+internal fun feedPointerEventBatched(
+    event: PointerEvent,
+    onTouch: (id: Long, action: TouchAction, x: Float, y: Float, t: Long, pressure: Float) -> Unit,
+    onMoves: (moves: List<PointerMove>, t: Long) -> Unit,
+) {
+    var cancelled = false
+    var hasUps = false
+    var moves: MutableList<PointerMove>? = null
+    var moveTime = 0L
+    for (c in event.changes) {
+        when {
+            c.pressed && !c.previousPressed ->
+                onTouch(c.id.value, TouchAction.DOWN, c.position.x, c.position.y, c.uptimeMillis, c.pressure)
+            !c.pressed && c.previousPressed -> {
+                if (c.isConsumed) cancelled = true else hasUps = true
+            }
+            c.pressed -> {
+                if (moves == null) moves = ArrayList(event.changes.size)
+                moves.add(PointerMove(c.id.value, c.position.x, c.position.y, c.pressure))
+                if (c.uptimeMillis > moveTime) moveTime = c.uptimeMillis
+            }
+        }
+    }
+    if (hasUps) {
+        for (c in event.changes) {
+            if (!c.pressed && c.previousPressed && !c.isConsumed) {
+                onTouch(c.id.value, TouchAction.UP, c.position.x, c.position.y, c.uptimeMillis, c.pressure)
+            }
+        }
+    }
+    if (moves != null && !cancelled) {
+        onMoves(moves, moveTime)
+    }
+    if (cancelled) {
+        val t = event.changes.firstOrNull()?.uptimeMillis ?: SystemClock.uptimeMillis()
+        onTouch(-1, TouchAction.CANCEL, 0f, 0f, t, Float.NaN)
+    }
+    event.changes.forEach { it.consume() }
+}
+
+/**
  * The trackpad surface: a thin adapter from Compose pointer events to [TrackpadGestureMachine]
  * (see its KDoc for the gesture rules). Wakes up for long-press / watchdog deadlines and to flush
  * coalesced motion; resets (releasing any drag) when the pointer input is cancelled.
@@ -237,8 +281,9 @@ suspend fun PointerInputScope.trackpadGestures(
         doubleTapMs = viewConfiguration.doubleTapTimeoutMillis,
         doubleTapSlopPx = 48.dp.toPx(),
         pinchPx = 40.dp.toPx(),
-        zoomStartPx = 16.dp.toPx(),
-        zoomStepPx = 24.dp.toPx(),
+        zoomStartPx = 44.dp.toPx(),
+        zoomStepPx = 36.dp.toPx(),
+        scrollScale = 0.9f / density.coerceAtLeast(1f),
         naturalScroll = prefs().naturalScroll,
     )
     // Sees the same touches: a 3+ finger touch cancelled before we recognised anything = the system took it.
@@ -295,24 +340,31 @@ suspend fun PointerInputScope.trackpadGestures(
                 }
                 val event = if (wait == null) awaitPointerEvent()
                 else withTimeoutOrNull(wait) { awaitPointerEvent() }
-                if (event != null) feedPointerEvent(event) { id, a, x, y, t, pr ->
-                    // The recogniser first: a touch the phone took away may still be recovered (and then
-                    // marked handled) before the loss detector counts it.
-                    trace.onTouch(id, a)
-                    machine.onTouch(id, a, x, y, t, pr)
-                    loss.onTouch(id, a, t)
-                    if (a == TouchAction.CANCEL) trace.cancelled()
-                    if (a == TouchAction.UP && machine.isIdle) {
-                        val m = machine.multiDiag
-                        trace.ended(m.maxTravel, m.maxPinch, m.swipeThreshold, m.pinchThreshold, machine.lastWasFirm)
-                        FirmPress.touchEnded(machine.lastTouchFingers, machine.peakPressure, machine.lastWasFirm)
-                        if (com.shazan.airbridge.BuildConfig.DEBUG) android.util.Log.d(
-                            "AirBridgeTouch",
-                            "touch end fingers=${machine.lastTouchFingers} peak=${machine.peakPressure} firm=${machine.lastWasFirm} " +
-                                "threshold=${FirmPress.threshold()} samples=${FirmPress.calibrator.sampleCount}",
-                        )
-                    }
-                }
+                if (event != null) feedPointerEventBatched(
+                    event,
+                    onTouch = { id, a, x, y, t, pr ->
+                        // The recogniser first: a touch the phone took away may still be recovered (and then
+                        // marked handled) before the loss detector counts it.
+                        trace.onTouch(id, a)
+                        machine.onTouch(id, a, x, y, t, pr)
+                        loss.onTouch(id, a, t)
+                        if (a == TouchAction.CANCEL) trace.cancelled()
+                        if (a == TouchAction.UP && machine.isIdle) {
+                            val m = machine.multiDiag
+                            trace.ended(m.maxTravel, m.maxPinch, m.swipeThreshold, m.pinchThreshold, machine.lastWasFirm)
+                            FirmPress.touchEnded(machine.lastTouchFingers, machine.peakPressure, machine.lastWasFirm)
+                            if (com.shazan.airbridge.BuildConfig.DEBUG) android.util.Log.d(
+                                "AirBridgeTouch",
+                                "touch end fingers=${machine.lastTouchFingers} peak=${machine.peakPressure} firm=${machine.lastWasFirm} " +
+                                    "threshold=${FirmPress.threshold()} samples=${FirmPress.calibrator.sampleCount}",
+                            )
+                        }
+                    },
+                    onMoves = { moves, t ->
+                        machine.onMoves(moves, t)
+                        for (mv in moves) loss.onTouch(mv.id, TouchAction.MOVE, t)
+                    },
+                )
                 // Time runs on the touch events' own clock while events are flowing; the wall clock only
                 // when none arrived (timeout). A busy main thread that falls behind must never turn queued
                 // touches into a long-press or a watchdog reset.

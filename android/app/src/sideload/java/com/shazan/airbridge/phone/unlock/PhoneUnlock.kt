@@ -32,10 +32,15 @@ object PhoneUnlock {
     const val CAP_SOURCE = "unlock_source"
     const val PREF = "UNLOCK_FROM_COMPUTER"
     private const val PIN_PREFS = "AirBridgeUnlockPins"
+    private const val SCREEN_OFF_LOCK_DELAY_MS = 6_000L
+    private const val CROSS_RECHECK_1_MS = 300L
+    private const val CROSS_RECHECK_2_MS = 850L
 
     private val worker: Handler by lazy { Handler(HandlerThread("phone-unlock").apply { start() }.looper) }
     private lateinit var app: Context
     private val lastSent = HashMap<String, String>()
+    private val crossPushes = HashMap<String, List<Runnable>>()
+    private val screenOffRecheck = Runnable { pushAll() }
     private var activeNonce: String? = null
 
     /** What the lock screen looks like right now. */
@@ -98,7 +103,21 @@ object PhoneUnlock {
         app = ctx.applicationContext
         worker.post {
             val r = object : BroadcastReceiver() {
-                override fun onReceive(c: Context?, i: Intent?) { worker.post { pushAll() } }
+                override fun onReceive(c: Context?, i: Intent?) {
+                    when (i?.action) {
+                        Intent.ACTION_SCREEN_OFF -> worker.post {
+                            pushAll()
+                            // Android's default 5 s "Lock after screen timeout" engages keyguard without a broadcast.
+                            worker.removeCallbacks(screenOffRecheck)
+                            worker.postDelayed(screenOffRecheck, SCREEN_OFF_LOCK_DELAY_MS)
+                        }
+                        Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> worker.post {
+                            worker.removeCallbacks(screenOffRecheck)
+                            pushAll()
+                        }
+                        else -> worker.post { pushAll() }
+                    }
+                }
             }
             val f = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
@@ -138,22 +157,55 @@ object PhoneUnlock {
 
     private fun sources() = ConnectionHub.peers().filter { CAP_SOURCE in it.caps }
 
-    fun onPeerReady(peerId: String) = worker.post {
-        lastSent.remove(peerId)
-        if (ConnectionHub.readySession(peerId)?.info()?.caps?.contains(CAP_SOURCE) == true) {
-            val l = read()
-            val appLock = AppLockWatch.inFront()
-            syncNonce(l.keyguard || !l.screenOn || appLock)
-            push(peerId, l, appLock)
+    private fun isSource(peerId: String): Boolean =
+        ConnectionHub.readySession(peerId)?.info()?.caps?.contains(CAP_SOURCE) == true
+
+    private fun pushToPeer(peerId: String, force: Boolean) {
+        val l = read()
+        val appLock = AppLockWatch.inFront()
+        syncNonce(l.keyguard || !l.screenOn || appLock)
+        if (force) lastSent.remove(peerId)
+        push(peerId, l, appLock)
+    }
+
+    /**
+     * A computer's cursor just crossed onto this phone (possibly waking a dark, locked screen).
+     * Push the current `unlock_state` right away and re-check shortly after so the moment
+     * [WakeActivity] lights the lock screen (`what="screen"`, fresh `nonce`) reaches the peer
+     * immediately on the first crossing.
+     */
+    fun onCrossedIn(peerId: String) {
+        if (!::app.isInitialized) return
+        worker.post {
+            crossPushes.remove(peerId)?.forEach { worker.removeCallbacks(it) }
+            if (!isSource(peerId)) return@post
+            pushToPeer(peerId, force = true)
+            val r1 = Runnable { if (isSource(peerId)) pushToPeer(peerId, force = false) }
+            val r2 = Runnable {
+                crossPushes.remove(peerId)
+                if (isSource(peerId)) pushToPeer(peerId, force = false)
+            }
+            crossPushes[peerId] = listOf(r1, r2)
+            worker.postDelayed(r1, CROSS_RECHECK_1_MS)
+            worker.postDelayed(r2, CROSS_RECHECK_2_MS)
         }
     }
 
-    fun onPeerGone(peerId: String) = worker.post { lastSent.remove(peerId) }
+    fun onPeerReady(peerId: String) = worker.post {
+        lastSent.remove(peerId)
+        if (isSource(peerId)) pushToPeer(peerId, force = false)
+    }
+
+    fun onPeerGone(peerId: String) = worker.post {
+        crossPushes.remove(peerId)?.forEach { worker.removeCallbacks(it) }
+        lastSent.remove(peerId)
+    }
 
     /** Forget any pinned Secure Enclave key when a peer is unpaired or forgotten (§16). */
     fun onPeerForgotten(peerId: String) {
         if (!::app.isInitialized) return
         worker.post {
+            crossPushes.remove(peerId)?.forEach { worker.removeCallbacks(it) }
             lastSent.remove(peerId)
             pinPrefs().edit().remove(peerId).apply()
         }
