@@ -265,7 +265,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1114,7 +1114,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "aes-gcm",
  "hex",
@@ -1477,7 +1477,7 @@ dependencies = [
 
 [[package]]
 name = "features"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3100,7 +3100,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "openh264",
  "openh264-sys2",
@@ -3280,7 +3280,7 @@ dependencies = [
 
 [[package]]
 name = "net"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "base64 0.22.1",
  "crypto",
@@ -4069,7 +4069,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "arboard",
  "ashpd",
@@ -4254,7 +4254,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "protocol"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "base64 0.22.1",
  "serde_json",
@@ -4843,7 +4843,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "3.6.3"
+version = "3.6.4"
 dependencies = [
  "base64 0.22.1",
  "crypto",
