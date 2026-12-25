@@ -154,26 +154,39 @@ internal fun DevicesScreen(
     }
 }
 
-/** Whether AirBridge's control service is switched on in the system's accessibility settings, kept current as it changes. */
+/**
+ * Whether AirBridge's control service is allowed: switched on in the system's accessibility settings, or switched off for
+ * a while by AirBridge itself (a payment app in front, no computer connected), which it saves before it switches them
+ * off. Off only counts once it has stayed off for [OFF_FOR_MS]: the card used to flash in the moment between AirBridge
+ * switching its services off and saying it was AirBridge.
+ */
 @Composable
 private fun rememberControlPermitted(): Boolean {
     val ctx = LocalContext.current
     fun read(): Boolean {
+        if (com.shazan.airbridge.payment.PaymentPause.removedEntries(ctx).isNotEmpty()) return true
         val want = android.content.ComponentName(ctx, ControlAccessibilityService::class.java).flattenToString()
         val on = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         return com.shazan.airbridge.payment.EnabledServices.split(on).any {
             com.shazan.airbridge.payment.EnabledServices.normal(it) == com.shazan.airbridge.payment.EnabledServices.normal(want)
         }
     }
-    var permitted by remember { mutableStateOf(read()) }
+    var permitted by remember { mutableStateOf(true) } // off is only believed once it has lasted
     androidx.compose.runtime.DisposableEffect(Unit) {
-        val obs = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { permitted = read() }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val confirmOff = Runnable { permitted = read() }
+        val obs = object : android.database.ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) {
+                main.removeCallbacks(confirmOff)
+                if (read()) permitted = true else main.postDelayed(confirmOff, OFF_FOR_MS)
+            }
         }
         ctx.contentResolver.registerContentObserver(
             android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, obs)
-        permitted = read()
-        onDispose { ctx.contentResolver.unregisterContentObserver(obs) }
+        if (read()) permitted = true else main.postDelayed(confirmOff, OFF_FOR_MS)
+        onDispose { ctx.contentResolver.unregisterContentObserver(obs); main.removeCallbacks(confirmOff) }
     }
     return permitted
 }
+
+private const val OFF_FOR_MS = 2_000L
