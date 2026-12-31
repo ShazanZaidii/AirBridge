@@ -1,0 +1,46 @@
+<Window x:Class="AirBridge.PairPromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:w="clr-namespace:AirBridge"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{w:T 'AirBridge pairing request'}" Width="380" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource AB.Background}"
+        Topmost="True" ShowInTaskbar="True" ResizeMode="NoResize">
+    <Border Style="{StaticResource AB.Window.Card}">
+        <StackPanel Margin="24">
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="40" Height="40" CornerRadius="10" Background="{StaticResource AB.Fill}">
+                    <TextBlock Style="{StaticResource AB.Glyph}" Text="{StaticResource AB.G.Link}" FontSize="18"/>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource AB.Text.Title}" Text="{w:T 'Pairing request'}"/>
+                    <TextBlock x:Name="WhoText" Style="{StaticResource AB.Text.Caption}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Grid>
+
+            <Border Background="{StaticResource AB.Fill}" CornerRadius="12" Padding="16,14">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource AB.Text.Caption}" Text="{w:T 'Confirmation code'}" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="DigitsText" Style="{StaticResource AB.Text.Digits}" Margin="0,4,0,0"
+                               AutomationProperties.Name="{w:T 'Confirmation code'}"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="HintText" Style="{StaticResource AB.Text.Caption}" Margin="2,12,2,0"/>
+            <TextBlock x:Name="ExpiryText" Style="{StaticResource AB.Text.Caption}" Margin="2,6,2,0"/>
+
+            <Grid Margin="0,20,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="RejectButton" Content="_Reject" Style="{StaticResource AB.Button.Secondary}" IsCancel="True" Click="Reject_Click"/>
+                <Button Grid.Column="2" x:Name="AcceptButton" Content="_Accept" Style="{StaticResource AB.Button.Primary}" Click="Accept_Click"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

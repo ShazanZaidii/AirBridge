@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>{{NAME}} · AirWeb</title>
+<style>
+  :root {
+    --bg: #f4f4f3; --card: #ffffff; --line: #dcdcda; --text: #1b1b1b; --muted: #5f5f5c;
+    --btn: #1b1b1b; --btn-text: #ffffff; --track: #e6e6e4; --fill: #3a3a3a; --bad: #9a2c22; --chip: #ececea;
+    --hover: #f2f2f0; --sel: #e7e7e4;
+    --r-card: 20px; --r-row: 16px; --r-btn: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161616; --card: #1f1f1f; --line: #353533; --text: #ececea; --muted: #a3a3a0;
+      --btn: #ececea; --btn-text: #161616; --track: #333331; --fill: #cfcfcc; --bad: #e08a80; --chip: #2b2b29;
+      --hover: #272725; --sel: #333331;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 17px; line-height: 1.45;
+  }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  main { max-width: 40rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+  body.sheet-on main { padding-bottom: 11rem; }
+  header { margin: 0.5rem 0 1.25rem; }
+  .eyebrow { font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: 0.2rem 0 0.4rem; word-wrap: break-word; overflow-wrap: anywhere; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  .status { display: flex; align-items: flex-start; gap: 0.5rem; color: var(--muted); font-size: 0.95rem; margin: 0; }
+  .dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--muted); margin-top: 0.45rem; }
+  .status.bad { color: var(--bad); }
+  .status.bad .dot { background: var(--bad); }
+  .banner { margin: 0.75rem 0 0; padding: 0.75rem 0.9rem; border-radius: var(--r-row); background: var(--card); border: 2px solid var(--text); }
+  .banner-text { margin: 0; font-size: 0.95rem; font-weight: 600; }
+  .banner-links { display: grid; gap: 0.4rem; margin-top: 0.6rem; }
+  .banner-links a { display: block; padding: 0.6rem 0.8rem; min-height: 2.75rem; border-radius: var(--r-btn); background: var(--btn); color: var(--btn-text); text-decoration: none; font-weight: 600; font-size: 0.9rem; overflow-wrap: anywhere; }
+  .who { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+  .who li { display: block; padding: 0.15rem 0.65rem; border-radius: 999px; background: var(--chip); font-size: 0.82rem; color: var(--muted); border: 0; }
+  .who li.me { color: var(--text); font-weight: 600; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 1rem; margin-bottom: 1rem; }
+  .sec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.6rem; margin: 0 0 0.35rem; min-height: 2.75rem; }
+  .pill { display: inline-block; min-width: 1.6rem; padding: 0.05rem 0.55rem; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 0.82rem; font-weight: 600; text-align: center; }
+  .head-actions { display: flex; gap: 0.5rem; margin-inline-start: auto; }
+  .lead { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.6rem; }
+  .hint { color: var(--muted); font-size: 0.875rem; margin: 0.6rem 0 0; }
+  .empty { color: var(--muted); margin: 0.25rem 0 0; }
+  .hidden { display: none !important; }
+
+  /* rows: soft rounded cards that light up as a whole, no hard dividers */
+  ul.list { list-style: none; margin: 0 -0.5rem; padding: 0; display: grid; gap: 0.3rem; }
+  ul.list:empty { display: none; }
+  ul.list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0.75rem; border-radius: var(--r-row); background: transparent; transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+  @media (hover: hover) { ul.list li.pick:hover { background: var(--hover); } }
+  ul.list li.pick { cursor: pointer; }
+  ul.list li.pick:active { background: var(--sel); }
+  .info { flex: 1 1 auto; min-width: 0; }
+  .name { margin: 0; word-wrap: break-word; overflow-wrap: anywhere; font-weight: 500; }
+  .sub { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.875rem; }
+  .sub.bad { color: var(--bad); }
+  ul.list li.got .info { opacity: 0.6; }
+  ul.list li.sel { background: var(--sel); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 35%, transparent); }
+
+  /* buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; flex: none; min-height: 2.75rem; padding: 0.55rem 1.05rem;
+    border-radius: var(--r-btn); font: inherit; font-size: 0.95rem; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); -webkit-appearance: none; appearance: none;
+    transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+  }
+  @media (hover: hover) { .btn:hover { background: var(--hover); } .btn.primary:hover { opacity: 0.88; background: var(--btn); } }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
+  .btn[disabled] { opacity: 0.5; cursor: default; }
+  .btn svg { width: 1.15rem; height: 1.15rem; flex: none; }
+  ul.list li.got .btn { color: var(--muted); font-weight: 500; }
+  .chipbtn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0.3rem 1rem; border-radius: 999px;
+    font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; color: var(--text); background: var(--chip); border: 1px solid transparent;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+  }
+  @media (hover: hover) { .chipbtn:hover { background: var(--sel); } }
+  .chipbtn:active { transform: scale(0.96); }
+  .chipbtn.solid { background: var(--btn); color: var(--btn-text); }
+  .others-modes, .selecting-modes { display: none; gap: 0.5rem; }
+  #others-sec.can .others-modes { display: flex; }
+  #others-sec.selecting .others-modes { display: none; }
+  #others-sec.selecting .selecting-modes { display: flex; }
+  @media (max-width: 30rem) {
+    .btn.dl { padding: 0; width: 2.75rem; border-radius: 14px; }
+    .btn.dl .t { display: none; }
+  }
+
+  /* the round tick that appears in select mode */
+  .tick { display: none; position: relative; flex: none; width: 2.75rem; height: 2.75rem; margin: -0.25rem 0 -0.25rem -0.4rem; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; }
+  #others-sec.selecting .tick { display: inline-flex; }
+  #others-sec.selecting .btn.dl { display: none; }
+  .tick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .tickbox { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 2px solid var(--muted); color: var(--btn-text); transition: background-color 0.15s ease, border-color 0.15s ease; pointer-events: none; }
+  .tickbox svg { width: 1rem; height: 1rem; opacity: 0; transform: scale(0.4); transition: opacity 0.12s ease, transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .tick input:checked + .tickbox { background: var(--btn); border-color: var(--btn); animation: pop 0.24s ease-out; }
+  .tick input:checked + .tickbox svg { opacity: 1; transform: scale(1); }
+  .tick input:focus-visible + .tickbox { outline: 2px solid var(--text); outline-offset: 2px; }
+  @keyframes pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+  .badge { flex: none; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.65rem; border-radius: 999px; background: var(--chip); color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+  .badge svg { width: 0.85rem; height: 0.85rem; }
+
+  /* add files */
+  .dz { position: relative; display: flex; align-items: center; gap: 0.9rem; padding: 0.85rem 1rem; border: 2px dashed var(--line); border-radius: 18px; cursor: pointer; overflow: hidden; transition: background-color 0.15s ease, border-color 0.15s ease; }
+  @media (hover: hover) { .dz:hover { background: var(--hover); border-color: var(--muted); } }
+  .dz:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+  .dz input { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; }
+  .dz-icon { display: grid; place-items: center; flex: none; width: 2.9rem; height: 2.9rem; border-radius: 16px; background: var(--btn); color: var(--btn-text); transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .dz:hover .dz-icon { transform: rotate(90deg); }
+  .dz-icon svg { width: 1.4rem; height: 1.4rem; }
+  .dz-text { display: grid; min-width: 0; }
+  .dz-text strong { font-size: 1.02rem; }
+  .dz-text small { color: var(--muted); font-size: 0.85rem; }
+  #uploads { margin-top: 0.5rem; }
+  .bar { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin-top: 0.4rem; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--fill); border-radius: 3px; transition: width 0.2s ease; }
+  #mine { margin-top: 0.35rem; }
+
+  /* invite */
+  .invite { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .invite .qrbox { flex: none; width: 9.5rem; height: 9.5rem; background: #fff; border-radius: 16px; padding: 0.35rem; border: 1px solid var(--line); }
+  .invite .qrbox img { display: block; width: 100%; height: 100%; }
+  .invite .side { flex: 1 1 12rem; min-width: 0; }
+  .link, .shorturl { direction: ltr; unicode-bidi: isolate; } /* web addresses read left to right, also on a right-to-left page */
+  .link { font-size: 0.85rem; color: var(--muted); word-break: break-all; margin: 0 0 0.6rem; user-select: all; -webkit-user-select: all; }
+  .shortask { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-height: 2.75rem; margin-top: 0.75rem; padding: 0.4rem 0.9rem; border: 0; border-radius: 14px; background: var(--chip); color: var(--text); font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer; text-align: left; transition: background-color 0.15s ease; }
+  @media (hover: hover) { .shortask:hover { background: var(--sel); } }
+  .shortask svg { width: 1.1rem; height: 1.1rem; flex: none; transition: transform 0.2s ease; }
+  .shortask[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .shortbox { margin-top: 0.6rem; padding: 0.85rem 0.9rem; border-radius: 16px; background: var(--hover); }
+  .shorturl { margin: 0.1rem 0 0.6rem; font-size: 1.15rem; word-break: break-all; user-select: all; -webkit-user-select: all; font-variant-numeric: tabular-nums; }
+  .shorturl .short-host { color: var(--muted); }
+  .shorturl .short-code { letter-spacing: 0.08em; }
+  .shortbtns { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+  /* the bar that appears while selecting or downloading in bulk */
+  .sheet {
+    position: fixed; left: 50%; bottom: max(0.75rem, env(safe-area-inset-bottom)); z-index: 5; width: min(36rem, calc(100% - 1.5rem));
+    transform: translateX(-50%); padding: 0.8rem; border-radius: 24px; background: var(--btn); color: var(--btn-text);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3); animation: rise 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  }
+  @keyframes rise { from { transform: translate(-50%, 28px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+  .sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0 0.3rem 0.5rem; }
+  .sheet .count { font-weight: 700; }
+  .sheet-link { min-height: 2.25rem; padding: 0 0.7rem; border: 0; border-radius: 999px; background: transparent; color: var(--btn-text); font: inherit; font-size: 0.9rem; text-decoration: underline; cursor: pointer; opacity: 0.85; }
+  .sheet-actions { display: flex; gap: 0.5rem; }
+  .sbtn { flex: 1 1 0; min-height: 2.9rem; padding: 0.4rem 0.8rem; border-radius: 16px; font: inherit; font-weight: 700; cursor: pointer; color: var(--btn-text); background: transparent; border: 1.5px solid color-mix(in srgb, var(--btn-text) 50%, transparent); transition: transform 0.12s ease, opacity 0.15s ease; }
+  .sbtn.primary { background: var(--btn-text); color: var(--btn); border-color: var(--btn-text); }
+  .sbtn:active { transform: scale(0.97); }
+  .sbtn[disabled] { opacity: 0.4; cursor: default; }
+  .sheet-status { margin: 0.55rem 0.3rem 0.1rem; font-size: 0.875rem; opacity: 0.9; }
+  .sheet :focus-visible { outline-color: var(--btn-text); }
+
+  #drop {
+    position: fixed; inset: 0.6rem; z-index: 10; border: 2px dashed var(--muted); border-radius: 22px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent); display: none; align-items: center; justify-content: center;
+    font-size: 1.2rem; font-weight: 600; color: var(--muted); pointer-events: none;
+  }
+  #drop.on { display: flex; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body data-name="{{NAME}}" data-stop="">
+<main>
+  <header>
+    <p class="eyebrow">AirWeb</p>
+    <h1 id="title">{{NAME}}</h1>
+    <p id="status" class="status" aria-live="polite"><span class="dot"></span><span id="status-text" data-w>Connected</span></p>
+    <div id="banner" class="banner hidden" role="alert">
+      <p id="banner-text" class="banner-text"></p>
+      <div id="banner-links" class="banner-links"></div>
+    </div>
+    <ul id="who" class="who" data-wl aria-label="Devices connected"></ul>
+  </header>
+
+  <section aria-labelledby="mine-h">
+    <div class="sec-head">
+      <h2 id="mine-h" data-w>Shared by you</h2>
+      <span id="mine-count" class="pill hidden"></span>
+    </div>
+    <label class="dz">
+      <span class="dz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span class="dz-text"><strong data-w>Add files</strong><small data-w>Everyone here can download them.</small></span>
+      <input id="pick" type="file" multiple data-wl aria-label="Choose files to share">
+    </label>
+    <p class="hint" data-w>A copy is saved on <span class="pname">{{NAME}}</span>. Keep this page open until the files are sent. On a computer you can also drop files anywhere on the page.</p>
+    <ul id="uploads" class="list"></ul>
+    <ul id="mine" class="list"></ul>
+  </section>
+
+  <section id="others-sec" aria-labelledby="oth-h">
+    <div class="sec-head">
+      <h2 id="oth-h" data-w>From others</h2>
+      <span id="oth-count" class="pill hidden"></span>
+      <div class="head-actions">
+        <div class="others-modes">
+          <button id="getall" class="chipbtn" type="button" data-w>Get all</button>
+          <button id="selmode" class="chipbtn" type="button" data-w>Select</button>
+        </div>
+        <div class="selecting-modes">
+          <button id="selall" class="chipbtn" type="button" data-w>Select all</button>
+          <button id="seldone" class="chipbtn solid" type="button" data-w>Done</button>
+        </div>
+      </div>
+    </div>
+    <p class="lead" data-w>What <span class="pname">{{NAME}}</span> and everyone else connected has shared.</p>
+    <p id="dl-empty" class="empty" data-w>Nothing here yet. When <span class="pname">{{NAME}}</span> or anyone else adds a file, it shows up for you.</p>
+    <ul id="files" class="list"></ul>
+  </section>
+
+  <section aria-labelledby="inv-h">
+    <h2 id="inv-h" class="sec-head" data-w>Invite someone</h2>
+    <p class="lead" data-w>Anyone on the same Wi-Fi who opens this link joins the same files, no matter who showed it to them.</p>
+    <div class="invite">
+      <div class="qrbox"><img id="qr" data-wl alt="QR code of this page's link" width="152" height="152"></div>
+      <div class="side">
+        <p id="link" class="link"></p>
+        <button id="copy" class="btn" type="button" data-w>Copy link</button>
+      </div>
+    </div>
+    <button id="short-ask" class="shortask" type="button" aria-expanded="false" aria-controls="short-box">
+      <span data-w>Need a short link?</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <div id="short-box" class="shortbox hidden">
+      <p class="lead" data-w>For a computer where you can't scan the code or type the long link. It works for 10 minutes. The full link above is still the one to trust.</p>
+      <p id="short-url" class="shorturl" aria-live="polite"></p>
+      <div class="shortbtns">
+        <button id="short-copy" class="btn primary" type="button" data-w>Copy short link</button>
+        <button id="short-new" class="btn hidden" type="button" data-w>Get a new short link</button>
+      </div>
+      <p id="short-left" class="hint" role="status"></p>
+    </div>
+  </section>
+</main>
+
+<div id="bulk" class="sheet hidden" role="region" data-wl aria-label="Download several files">
+  <div class="sheet-top">
+    <span id="selcount" class="count" aria-live="polite" data-w>Tap files to select</span>
+    <button id="clear" class="sheet-link hidden" type="button" data-w>Clear</button>
+  </div>
+  <div class="sheet-actions">
+    <button id="dl-zip" class="sbtn primary" type="button" data-w>As one zip</button>
+    <button id="dl-files" class="sbtn" type="button" data-w>As separate files</button>
+    <button id="dl-stop" class="sbtn hidden" type="button" data-w>Stop</button>
+  </div>
+  <p id="bulk-status" class="sheet-status hidden" role="status"></p>
+</div>
+<div id="drop" aria-hidden="true" data-w>Drop files to share them</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- the page in the language of the browser that opened it; English when there is no translation ----
+  // The English text is the key. tools/i18n/build.py fills this line in from i18n/*.json, in every app's copy of the page.
+  var WORDS = {"en":["+{0} more","1 file selected","A copy is saved on {0}. Keep this page open until the files are sent. On a computer you can also drop files anywhere on the page.","Add files","Again","All {0} files downloaded","Anyone on the same Wi-Fi who opens this link joins the same files, no matter who showed it to them.","As one zip","As separate files","Can't reach {0}. Keep AirWeb open on it and stay on the same Wi-Fi.","Choose files to share","Clear","Connected","Copied","Copy link","Copy short link","Couldn't make a short link. Try again.","Couldn't reach {0}. Try again.","Couldn't send","Couldn't send. Check the Wi-Fi and try again.","Devices connected","Done","Download","Download again","Download several files","Download {0}","Download {0} again","Downloaded","Downloading {0} files. If your browser asks to allow multiple downloads, choose Allow.","Downloading {0} of {1}…","Downloading…","Downloads","Drop files to share them","Everyone here can download them.","For a computer where you can't scan the code or type the long link. It works for 10 minutes. The full link above is still the one to trust.","From others","From {0}","Get a new short link","Get all","Invite someone","Making a short link…","Need a short link?","None","Not enough space on {0}","Nothing here yet. When {0} or anyone else adds a file, it shows up for you.","Now","On a device that is already connected, open the Invite section and ask for a new short link.","Open the new link","Preparing a zip of {0} files…","QR code of this page's link","Scan the code again to get a new link.","Select","Select all","Select it and copy","Select {0}","Sending","Sent","Shared","Shared by you","Still waiting for the zip to start. If nothing is downloading, your browser may be blocking it. Allow downloads for this page and try again.","Stop","Stopped. {0} of {1} were downloaded.","Tap files to select","That short link has expired.","The zip with {0} files has finished downloading.","This link has been replaced.","This link has been replaced. Continue on the new link.","This link has stopped working","This link has stopped working. Scan the new code on {0}.","This short link has expired or isn't right","Too many files here already","Too many wrong tries","Try again","Try {0}","Wait a minute, then type the short link again.","Waiting","Waiting for a turn","What {0} and everyone else connected has shared.","Works for {0} more, for anyone on this Wi-Fi.","Your browser didn't start the downloads. Allow multiple downloads for this page (the address bar usually offers it), or use the zip.","Zip: {0} of {1} files through…","{0} (you)","{0} devices here","{0} files selected","{0} h","{0} h {1} min","{0} hr ago","{0} isn't answering here. It may have moved to another network address:","{0} min","{0} min ago","{0} min {1} s","{0} of {1}","{0} of {1} downloaded; {2} weren't started by your browser.","{0} s","{0} sec ago"],"acm":["+{0} أخرى","تم تحديد ملف واحد","انحفظت نسخة على {0}. خلّي هاي الصفحة مفتوحة لحد ما تندز الملفات. على الكمبيوتر تكدر هم تذب الملفات بأي مكان بالصفحة.","إضافة ملفات","مرة أخرى","كل الملفات ({0}) نزلت","أي واحد على نفس الـ Wi-Fi يفتح هالرابط يدخل لنفس الملفات، شما يكون منو اللي راواه.","كملف zip واحد","كملفات منفصلة","ما كدرت أوصل لـ {0}. خلّي AirWeb مفتوح عليه وابقى على نفس الـ Wi-Fi.","اختار ملفات تشاركها","مسح","متصل","تم النسخ","نسخ الرابط","نسخ الرابط المختصر","ما كدرت أسوي رابط قصير. جرّب مرة لخ.","ما كدرت أوصل لـ {0}. جرّب مرة لخ.","تعذّر الإرسال","ما كدرت أدز. شيّك على الـ Wi-Fi وجرّب مرة لخ.","الأجهزة المتصلة","تم","تنزيل","تنزيل مرة أخرى","تنزيل عدة ملفات","تنزيل {0}","تنزيل {0} مرة أخرى","تم التنزيل","دا ينزّل {0} ملفات. إذا المتصفح طلب تسمح بتنزيلات هواية، اختار السماح.","دا ينزّل {0} من {1}…","جارٍ التنزيل…","التنزيلات","ذب الملفات حتى تشاركها","كل اللي هنا يكدرون ينزّلوها.","لكمبيوتر ما تكدر تمسح عليه الرمز لو تكتب الرابط الطويل. يشتغل 10 دقايق. والرابط الكامل اللي فوك هو اللي تثق بي.","من الآخرين","من {0}","جيب رابط قصير جديد","تنزيل الكل","دعوة شخص","دا أسوي رابط قصير…","تريد رابط قصير؟","لا شيء","ماكو مساحة كافية على {0}","بعد ماكو شي هنا. من {0} لو أي واحد ثاني يضيف ملف، راح يطلعلك.","الآن","على جهاز متصل من كبل، افتح قسم الدعوة واطلب رابط قصير جديد.","افتح الرابط الجديد","دا أجهّز ملف zip من {0} ملفات…","رمز QR لرابط هاي الصفحة","امسح الرمز مرة لخ حتى تاخذ رابط جديد.","تحديد","تحديد الكل","حدده وانسخه","تحديد {0}","جارٍ الإرسال","تم الإرسال","مُشارَك","شاركته أنت","بعده ينتظر الـ zip يبدي. إذا ماكو شي دا ينزل، يمكن المتصفح مانعه. اسمح بالتنزيلات لهاي الصفحة وجرّب مرة لخ.","إيقاف","وكف. نزل {0} من {1}.","دوس على الملفات حتى تختارها","هذا الرابط القصير خلصت مدته.","الـ zip اللي بي {0} ملفات خلص تنزيله.","هذا الرابط تبدّل.","هذا الرابط تبدّل. كمّل على الرابط الجديد.","هذا الرابط بطّل يشتغل","هذا الرابط بطّل يشتغل. امسح الرمز الجديد على {0}.","هذا الرابط القصير خلصت مدته لو مو صحيح","اكو ملفات هواية هنا من كبل","محاولات غلط هواية","حاول مرة أخرى","جرّب {0}","انتظر دقيقة، وبعدين اكتب الرابط القصير مرة لخ.","في الانتظار","ينتظر السرة","اللي شاركه {0} وكل المتصلين.","يشتغل بعد {0}، لأي واحد على هالـ Wi-Fi.","المتصفح مالتك ما بدا التنزيلات. اسمح بتنزيلات هواية لهاي الصفحة (عادةً شريط العنوان يعرضها)، لو استخدم الـ zip.","Zip: خلص {0} من {1} ملفات…","{0} (أنت)","الأجهزة هنا: {0}","الملفات المحددة: {0}","{0} س","{0} س {1} د","منذ {0} س","{0} ما دا يرد هنا. يمكن انتقل لعنوان شبكة ثاني:","{0} د","منذ {0} د","{0} د {1} ث","{0} من {1}","نزل {0} من {1}؛ و{2} ما بداهن المتصفح مالتك.","{0} ث","منذ {0} ث"],"afb":["+{0} أخرى","تم تحديد ملف واحد","انحفظت نسخة على {0}. خل هالصفحة مفتوحة لين تنرسل الملفات. على الكمبيوتر تقدر بعد تسقط الملفات في أي مكان بالصفحة.","إضافة ملفات","مرة أخرى","كل الملفات ({0}) تنزّلت","أي أحد على نفس الـ Wi-Fi يفتح هالرابط يدخل على نفس الملفات، مهما كان منو اللي ورّاه إياه.","كملف zip واحد","كملفات منفصلة","ما قدرت أوصل لـ {0}. خل AirWeb مفتوح عليه وخلك على نفس الـ Wi-Fi.","اختر ملفات تشاركها","مسح","متصل","تم النسخ","نسخ الرابط","نسخ الرابط المختصر","ما قدرت أسوي رابط قصير. جرّب مرة ثانية.","ما قدرت أوصل لـ {0}. جرّب مرة ثانية.","تعذّر الإرسال","ما قدرت أرسل. شيّك على الـ Wi-Fi وجرّب مرة ثانية.","الأجهزة المتصلة","تم","تنزيل","تنزيل مرة أخرى","تنزيل عدة ملفات","تنزيل {0}","تنزيل {0} مرة أخرى","تم التنزيل","قاعد ينزّل {0} ملفات. إذا طلب المتصفح تسمح بتنزيلات وايد، اختر السماح.","قاعد ينزّل {0} من {1}…","جارٍ التنزيل…","التنزيلات","نزّل الملفات عشان تشاركها","كل اللي هني يقدرون ينزّلونها.","لكمبيوتر ما تقدر تمسح عليه الرمز أو تكتب الرابط الطويل. يشتغل 10 دقايق. والرابط الكامل اللي فوق هو اللي تثق فيه.","من الآخرين","من {0}","هات رابط قصير جديد","تنزيل الكل","دعوة شخص","أسوي رابط قصير…","تبي رابط قصير؟","لا شيء","ما فيه مساحة كافية على {0}","للحين ما فيه شي هني. لين {0} أو أي أحد ثاني يضيف ملف، بيطلع لك.","الآن","على جهاز متصل من قبل، افتح قسم الدعوة واطلب رابط قصير جديد.","افتح الرابط الجديد","أجهّز ملف zip من {0} ملفات…","رمز QR لرابط هالصفحة","امسح الرمز مرة ثانية عشان تاخذ رابط جديد.","تحديد","تحديد الكل","حدده وانسخه","تحديد {0}","جارٍ الإرسال","تم الإرسال","مُشارَك","شاركته أنت","للحين ينتظر الـ zip يبدأ. إذا ما فيه شي ينزل، يمكن المتصفح مانعه. اسمح بالتنزيلات لهالصفحة وجرّب مرة ثانية.","إيقاف","وقف. تنزّل {0} من {1}.","اضغط على الملفات عشان تختارها","هالرابط القصير انتهت صلاحيته.","الـ zip اللي فيه {0} ملفات خلص تنزيله.","هالرابط تغيّر.","هالرابط تغيّر. كمّل على الرابط الجديد.","هالرابط وقف عن الشغل","هالرابط وقف عن الشغل. امسح الرمز الجديد على {0}.","هالرابط القصير انتهت صلاحيته أو مو صحيح","فيه ملفات وايد هني من قبل","محاولات غلط وايد","حاول مرة أخرى","جرّب {0}","انتظر دقيقة، وبعدين اكتب الرابط القصير مرة ثانية.","في الانتظار","ينتظر الدور","اللي شاركه {0} وكل المتصلين.","يشتغل بعد {0}، لأي أحد على هالـ Wi-Fi.","متصفحك ما بدأ التنزيلات. اسمح بتنزيلات وايد لهالصفحة (عادة شريط العنوان يعرضها)، أو استخدم الـ zip.","Zip: خلص {0} من {1} ملفات…","{0} (أنت)","الأجهزة هنا: {0}","الملفات المحددة: {0}","{0} س","{0} س {1} د","منذ {0} س","{0} ما يرد هني. يمكن انتقل لعنوان شبكة ثاني:","{0} د","منذ {0} د","{0} د {1} ث","{0} من {1}","تنزّل {0} من {1}؛ و{2} ما بدأها متصفحك.","{0} ث","منذ {0} ث"],"apc":["+{0} أخرى","تم تحديد ملف واحد","انحفظت نسخة على {0}. خلّي هالصفحة مفتوحة لحتى تنبعت الملفات. عالكمبيوتر فيك كمان تزت الملفات بأي محل بالصفحة.","إضافة ملفات","مرة أخرى","كل الملفات ({0}) نزلت","أي حدا على نفس الـ Wi-Fi بيفتح هالرابط بيفوت على نفس الملفات، شو ما كان مين فرجاه ياه.","كملف zip واحد","كملفات منفصلة","ما عم إقدر أوصل لـ {0}. خلّي AirWeb مفتوح عليه وضلّك على نفس الـ Wi-Fi.","اختار ملفات لتشاركها","مسح","متصل","تم النسخ","نسخ الرابط","نسخ الرابط المختصر","ما قدرت أعمل رابط قصير. جرّب مرة تانية.","ما قدرت أوصل لـ {0}. جرّب مرة تانية.","تعذّر الإرسال","ما قدرت إبعت. شيك عالـ Wi-Fi وجرّب مرة تانية.","الأجهزة المتصلة","تم","تنزيل","تنزيل مرة أخرى","تنزيل عدة ملفات","تنزيل {0}","تنزيل {0} مرة أخرى","تم التنزيل","عم ينزّل {0} ملفات. إذا المتصفح طلب تسمح بتنزيلات كتيرة، اختار السماح.","عم ينزّل {0} من {1}…","جارٍ التنزيل…","التنزيلات","زتّ الملفات لتشاركها","كل يلي هون فيهن ينزّلوها.","لكمبيوتر ما فيك تمسح عليه الرمز أو تكتب الرابط الطويل. بيشتغل 10 دقايق. والرابط الكامل يلي فوق هو يلي بتوثق فيه.","من الآخرين","من {0}","جيب رابط قصير جديد","تنزيل الكل","دعوة شخص","عم أعمل رابط قصير…","بدك رابط قصير؟","لا شيء","ما في مساحة كفاية على {0}","لسا ما في شي هون. لما {0} أو أي حدا تاني يضيف ملف، رح يبيّنلك.","الآن","على جهاز متصل من قبل، افتح قسم الدعوة واطلب رابط قصير جديد.","افتح الرابط الجديد","عم جهّز ملف zip من {0} ملفات…","رمز QR لرابط هالصفحة","امسح الرمز مرة تانية لتاخد رابط جديد.","تحديد","تحديد الكل","حددو وانسخو","تحديد {0}","جارٍ الإرسال","تم الإرسال","مُشارَك","شاركته أنت","لسا ناطر الـ zip يبلّش. إذا ما في شي عم ينزل، ممكن المتصفح مانعو. اسمح بالتنزيلات لهالصفحة وجرّب مرة تانية.","إيقاف","وقف. نزل {0} من {1}.","اكبس عالملفات لتختارها","هالرابط القصير خلصت مدّتو.","الـ zip يلي فيه {0} ملفات خلص تنزيل.","هالرابط تغيّر.","هالرابط تغيّر. كفّي عالرابط الجديد.","هالرابط وقف يشتغل","هالرابط وقف يشتغل. امسح الرمز الجديد على {0}.","هالرابط القصير خلصت مدتو أو مش مزبوط","في ملفات كتير هون من قبل","محاولات غلط كتير","حاول مرة أخرى","جرّب {0}","استنى دقيقة، وبعدين اكتب الرابط القصير مرة تانية.","في الانتظار","ناطر الدور","يلي شاركو {0} وكل المتصلين.","بيشتغل كمان {0}، لأي حدا على هالـ Wi-Fi.","المتصفح تبعك ما بلّش التنزيلات. اسمح بتنزيلات كتيرة لهالصفحة (عادة شريط العنوان بيعرضها)، أو استعمل الـ zip.","Zip: خلص {0} من {1} ملفات…","{0} (أنت)","الأجهزة هنا: {0}","الملفات المحددة: {0}","{0} س","{0} س {1} د","منذ {0} س","{0} ما عم يرد هون. ممكن يكون انتقل لعنوان شبكة تاني:","{0} د","منذ {0} د","{0} د {1} ث","{0} من {1}","نزل {0} من {1}؛ و{2} ما بلّشهن المتصفح تبعك.","{0} ث","منذ {0} ث"],"ar":["+{0} أخرى","تم تحديد ملف واحد","حُفظت نسخة على {0}. أبقِ هذه الصفحة مفتوحة حتى تُرسل الملفات. على الكمبيوتر يمكنك أيضًا إفلات الملفات في أي مكان من الصفحة.","إضافة ملفات","مرة أخرى","تم تنزيل كل الملفات ({0})","أي شخص على شبكة Wi-Fi نفسها يفتح هذا الرابط ينضم إلى الملفات نفسها، أيًّا كان من أراه إياه.","كملف zip واحد","كملفات منفصلة","تعذّر الوصول إلى {0}. أبقِ AirWeb مفتوحًا عليه وابقَ على شبكة Wi-Fi نفسها.","اختر ملفات لمشاركتها","مسح","متصل","تم النسخ","نسخ الرابط","نسخ الرابط المختصر","تعذّر إنشاء رابط مختصر. حاول مرة أخرى.","تعذّر الوصول إلى {0}. حاول مرة أخرى.","تعذّر الإرسال","تعذّر الإرسال. تحقق من شبكة Wi-Fi وحاول مرة أخرى.","الأجهزة المتصلة","تم","تنزيل","تنزيل مرة أخرى","تنزيل عدة ملفات","تنزيل {0}","تنزيل {0} مرة أخرى","تم التنزيل","جارٍ تنزيل {0} من الملفات. إذا طلب متصفحك السماح بتنزيلات متعددة، فاختر السماح.","جارٍ تنزيل {0} من {1}…","جارٍ التنزيل…","التنزيلات","أفلت الملفات لمشاركتها","يمكن لكل الموجودين هنا تنزيلها.","لكمبيوتر لا يمكنك فيه مسح الرمز أو كتابة الرابط الطويل. يعمل لمدة 10 دقائق. يظل الرابط الكامل أعلاه هو الموثوق.","من الآخرين","من {0}","الحصول على رابط مختصر جديد","تنزيل الكل","دعوة شخص","جارٍ إنشاء رابط مختصر…","هل تحتاج إلى رابط مختصر؟","لا شيء","لا توجد مساحة كافية على {0}","لا شيء هنا بعد. عندما يضيف {0} أو أي شخص آخر ملفًا، سيظهر لك.","الآن","على جهاز متصل بالفعل، افتح قسم الدعوة واطلب رابطًا مختصرًا جديدًا.","فتح الرابط الجديد","جارٍ تجهيز ملف zip من {0} من الملفات…","رمز QR لرابط هذه الصفحة","امسح الرمز مرة أخرى للحصول على رابط جديد.","تحديد","تحديد الكل","حدّده وانسخه","تحديد {0}","جارٍ الإرسال","تم الإرسال","مُشارَك","شاركته أنت","لا يزال في انتظار بدء ملف zip. إذا لم يُنزَّل شيء، فربما يحظره متصفحك. اسمح بالتنزيلات لهذه الصفحة وحاول مرة أخرى.","إيقاف","توقف. تم تنزيل {0} من {1}.","انقر على الملفات لتحديدها","انتهت صلاحية ذلك الرابط المختصر.","انتهى تنزيل ملف zip الذي يضم {0} من الملفات.","تم استبدال هذا الرابط.","تم استبدال هذا الرابط. تابع على الرابط الجديد.","توقف هذا الرابط عن العمل","توقف هذا الرابط عن العمل. امسح الرمز الجديد على {0}.","انتهت صلاحية هذا الرابط المختصر أو أنه غير صحيح","توجد ملفات كثيرة جدًا هنا بالفعل","محاولات خاطئة كثيرة جدًا","حاول مرة أخرى","جرّب {0}","انتظر دقيقة، ثم اكتب الرابط المختصر مرة أخرى.","في الانتظار","في انتظار الدور","ما شاركه {0} وكل المتصلين الآخرين.","يعمل لمدة {0} أخرى، لأي شخص على شبكة Wi-Fi هذه.","لم يبدأ متصفحك التنزيلات. اسمح بتنزيلات متعددة لهذه الصفحة (عادةً يعرض شريط العنوان ذلك)، أو استخدم ملف zip.","Zip: اكتمل {0} من {1} من الملفات…","{0} (أنت)","الأجهزة هنا: {0}","الملفات المحددة: {0}","{0} س","{0} س {1} د","منذ {0} س","{0} لا يُجيب هنا. ربما انتقل إلى عنوان شبكة آخر:","{0} د","منذ {0} د","{0} د {1} ث","{0} من {1}","تم تنزيل {0} من {1}؛ ولم يبدأ متصفحك {2}.","{0} ث","منذ {0} ث"],"ary":["+{0} أخرى","تم تحديد ملف واحد","تحفظات نسخة على {0}. خلّي هاد الصفحة محلولة حتى يتصيفطو الملفات. فالكمبيوتر تقدر حتى تلوح الملفات فأي بلاصة فالصفحة.","إضافة ملفات","مرة أخرى","كاع الملفات ({0}) تنزلو","أي واحد فنفس الـ Wi-Fi يحل هاد الرابط كايدخل لنفس الملفات، كيفما كان شكون لي وراهولو.","كملف zip واحد","كملفات منفصلة","ما قدرتش نوصل لـ {0}. خلّي AirWeb محلول فيه وبقا فنفس الـ Wi-Fi.","ختار الملفات لي تبارطاجي","مسح","متصل","تم النسخ","نسخ الرابط","نسخ الرابط المختصر","ما قدرتش نصاوب رابط قصير. عاود جرب.","ما قدرتش نوصل لـ {0}. عاود جرب.","تعذّر الإرسال","ما قدرتش نصيفط. شوف الـ Wi-Fi وعاود جرب.","الأجهزة المتصلة","تم","تنزيل","تنزيل مرة أخرى","تنزيل عدة ملفات","تنزيل {0}","تنزيل {0} مرة أخرى","تم التنزيل","كاينزّل {0} ديال الملفات. إلا طلب منك المتصفح تسمح بزاف ديال التنزيلات، ختار السماح.","كاينزّل {0} من {1}…","جارٍ التنزيل…","التنزيلات","لوّح الملفات باش تبارطاجيهم","كاع لي هنا يقدرو ينزّلوهم.","لشي كمبيوتر ما تقدرش تسكاني فيه الكود ولا تكتب الرابط الطويل. كايخدم 10 دقايق. والرابط الكامل لي الفوق هو لي تيق فيه.","من الآخرين","من {0}","جيب رابط قصير جديد","تنزيل الكل","دعوة شخص","كانصاوب رابط قصير…","خاصك رابط قصير؟","لا شيء","ما كايناش البلاصة كافية فـ {0}","مازال والو هنا. ملي {0} ولا شي واحد آخر يزيد شي ملف، غادي يبان ليك.","الآن","فشي جهاز متاصل ديجا، حل القسم ديال الدعوة وطلب رابط قصير جديد.","حل الرابط الجديد","كانوجد ملف zip من {0} ديال الملفات…","كود QR ديال الرابط ديال هاد الصفحة","عاود سكاني الكود باش تاخد رابط جديد.","تحديد","تحديد الكل","حددو ونسخو","تحديد {0}","جارٍ الإرسال","تم الإرسال","مُشارَك","شاركته أنت","مازال كانتسنى الـ zip يبدا. إلا ما كاين والو كاينزل، يقدر المتصفح يكون بلوكاه. سمح بالتنزيلات لهاد الصفحة وعاود جرب.","إيقاف","توقف. تنزلو {0} من {1}.","دق على الملفات باش تختارهم","داك الرابط القصير سالات المدة ديالو.","الـ zip لي فيه {0} ديال الملفات سالا التنزيل.","هاد الرابط تبدل.","هاد الرابط تبدل. كمل فالرابط الجديد.","هاد الرابط حبس ما بقاش خدام","هاد الرابط حبس ما بقاش خدام. سكاني الكود الجديد فـ {0}.","هاد الرابط القصير سالات المدة ديالو ولا ماشي صحيح","كاينين بزاف ديال الملفات هنا ديجا","بزاف ديال المحاولات غالطين","حاول مرة أخرى","جرّب {0}","تسنى دقيقة، ومن بعد عاود كتب الرابط القصير.","في الانتظار","كايتسنى النوبة","داكشي لي بارطاجا {0} وكاع المتاصلين.","خدام مازال {0}، لأي واحد فهاد الـ Wi-Fi.","المتصفح ديالك ما بداش التنزيلات. سمح ببزاف ديال التنزيلات لهاد الصفحة (غالبًا شريط العنوان كايعرضها)، ولا ستعمل الـ zip.","Zip: سالاو {0} من {1} ديال الملفات…","{0} (أنت)","الأجهزة هنا: {0}","الملفات المحددة: {0}","{0} س","{0} س {1} د","منذ {0} س","{0} ما كايجاوبش هنا. يقدر يكون تبدل لعنوان شبكة آخر:","{0} د","منذ {0} د","{0} د {1} ث","{0} من {1}","تنزلو {0} من {1}؛ و{2} ما بداهمش المتصفح ديالك.","{0} ث","منذ {0} ث"],"arz":["+{0} أخرى","تم تحديد ملف واحد","اتحفظت نسخة على {0}. خلّي الصفحة دي مفتوحة لحد ما الملفات تتبعت. على الكمبيوتر تقدر كمان ترمي الملفات في أي حتة في الصفحة.","إضافة ملفات","مرة أخرى","كل الملفات ({0}) اتنزلت","أي حد على نفس الـ Wi-Fi يفتح اللينك ده بيدخل على نفس الملفات، مهما كان مين اللي وراهوله.","كملف zip واحد","كملفات منفصلة","مش قادر أوصل لـ {0}. خلّي AirWeb مفتوح عليه وخليك على نفس الـ Wi-Fi.","اختار ملفات تشاركها","مسح","متصل","تم النسخ","نسخ الرابط","نسخ الرابط المختصر","معرفتش أعمل لينك قصير. جرّب تاني.","مقدرتش أوصل لـ {0}. جرّب تاني.","تعذّر الإرسال","مقدرتش أبعت. شوف الـ Wi-Fi وجرّب تاني.","الأجهزة المتصلة","تم","تنزيل","تنزيل مرة أخرى","تنزيل عدة ملفات","تنزيل {0}","تنزيل {0} مرة أخرى","تم التنزيل","بينزّل {0} ملفات. لو المتصفح طلب إنك تسمح بتنزيلات كتير، اختار السماح.","بينزّل {0} من {1}…","جارٍ التنزيل…","التنزيلات","ارمي الملفات عشان تشاركها","كل اللي هنا يقدروا ينزّلوها.","لكمبيوتر مش هتقدر تمسح عليه الكود أو تكتب اللينك الطويل. شغال 10 دقايق. واللينك الكامل اللي فوق هو اللي تثق فيه.","من الآخرين","من {0}","هات لينك قصير جديد","تنزيل الكل","دعوة شخص","بعمل لينك قصير…","محتاج لينك قصير؟","لا شيء","مفيش مساحة كفاية على {0}","لسه مفيش حاجة هنا. لما {0} أو أي حد تاني يضيف ملف، هيظهرلك.","الآن","على جهاز متوصل أصلًا، افتح قسم الدعوة واطلب لينك قصير جديد.","افتح اللينك الجديد","بجهّز ملف zip من {0} ملفات…","كود QR للينك الصفحة دي","امسح الكود تاني عشان تاخد لينك جديد.","تحديد","تحديد الكل","حدده وانسخه","تحديد {0}","جارٍ الإرسال","تم الإرسال","مُشارَك","شاركته أنت","لسه مستني الـ zip يبدأ. لو مفيش حاجة بتنزل، ممكن المتصفح يكون مانعه. اسمح بالتنزيلات للصفحة دي وجرّب تاني.","إيقاف","وقف. اتنزّل {0} من {1}.","دوس على الملفات عشان تختارها","اللينك القصير ده خلصت مدته.","الـ zip اللي فيه {0} ملفات خلص تنزيل.","اللينك ده اتغيّر.","اللينك ده اتغيّر. كمّل على اللينك الجديد.","اللينك ده بطّل يشتغل","اللينك ده بطّل يشتغل. امسح الكود الجديد على {0}.","اللينك القصير ده خلصت مدته أو مش مظبوط","فيه ملفات كتير قوي هنا أصلًا","محاولات غلط كتير قوي","حاول مرة أخرى","جرّب {0}","استنى دقيقة، وبعدين اكتب اللينك القصير تاني.","في الانتظار","مستني الدور","اللي شاركه {0} وكل اللي متوصلين.","شغال كمان {0}، لأي حد على الـ Wi-Fi ده.","المتصفح بتاعك مبدأش التنزيلات. اسمح بتنزيلات كتير للصفحة دي (غالبًا شريط العنوان بيعرض كده)، أو استخدم الـ zip.","Zip: خلص {0} من {1} ملفات…","{0} (أنت)","الأجهزة هنا: {0}","الملفات المحددة: {0}","{0} س","{0} س {1} د","منذ {0} س","{0} مش بيرد هنا. ممكن يكون اتنقل لعنوان شبكة تاني:","{0} د","منذ {0} د","{0} د {1} ث","{0} من {1}","اتنزّل {0} من {1}؛ و{2} المتصفح بتاعك مبدأهمش.","{0} ث","منذ {0} ث"],"bn":["+{0} আরও","1টি ফাইল বাছা হয়েছে","{0}-এ একটি কপি সেভ হয়। ফাইল পাঠানো শেষ না হওয়া পর্যন্ত এই পেজ খোলা রাখুন। কম্পিউটারে আপনি পেজের যেকোনো জায়গায় ফাইল ছেড়েও দিতে পারেন।","ফাইল যোগ করুন","আবার","{0}টি ফাইলই ডাউনলোড হয়েছে","একই Wi-Fi-এ যে-ই এই লিংক খুলবেন, তিনি একই ফাইলগুলোতে যুক্ত হবেন, লিংকটি যে-ই দেখাক না কেন।","একটি zip হিসেবে","আলাদা ফাইল হিসেবে","{0}-এ পৌঁছানো যাচ্ছে না। সেখানে AirWeb খোলা রাখুন এবং একই Wi-Fi-এ থাকুন।","শেয়ার করার ফাইল বাছুন","মুছুন","কানেক্ট করা আছে","কপি হয়েছে","লিঙ্ক কপি করুন","ছোট লিংক কপি করুন","ছোট লিংক বানানো গেল না। আবার চেষ্টা করুন।","{0}-এ পৌঁছানো গেল না। আবার চেষ্টা করুন।","পাঠানো গেল না","পাঠানো গেল না। Wi-Fi দেখে আবার চেষ্টা করুন।","যুক্ত ডিভাইস","হয়ে গেছে","ডাউনলোড","আবার ডাউনলোড করুন","একসঙ্গে কয়েকটি ফাইল ডাউনলোড করুন","{0} ডাউনলোড করুন","{0} আবার ডাউনলোড করুন","ডাউনলোড হয়েছে","{0}টি ফাইল ডাউনলোড হচ্ছে। ব্রাউজার একসঙ্গে একাধিক ডাউনলোডের অনুমতি চাইলে অনুমতি দিন।","{1}টির মধ্যে {0}টি ডাউনলোড হচ্ছে…","ডাউনলোড হচ্ছে…","ডাউনলোড","শেয়ার করতে ফাইল এখানে ছাড়ুন","এখানে সবাই এগুলো ডাউনলোড করতে পারবেন।","এমন কম্পিউটারের জন্য যেখানে কোড স্ক্যান করা বা লম্বা লিংক লেখা যায় না। এটি 10 মিনিট কাজ করে। উপরের পুরো লিংকটিই ভরসার।","অন্যদের থেকে","{0}-এর কাছ থেকে","নতুন ছোট লিংক নিন","সব নিন","কাউকে আমন্ত্রণ জানান","ছোট লিংক তৈরি হচ্ছে…","ছোট লিংক লাগবে?","কোনোটি নয়","{0}-এ যথেষ্ট জায়গা নেই","এখানে এখনও কিছু নেই। {0} বা অন্য কেউ ফাইল যোগ করলে এখানে দেখা যাবে।","এখন","আগে থেকেই যুক্ত কোনো ডিভাইসে আমন্ত্রণের অংশটি খুলে নতুন ছোট লিংক চেয়ে নিন।","নতুন লিংক খুলুন","{0}টি ফাইলের zip তৈরি হচ্ছে…","এই পেজের লিংকের QR কোড","নতুন লিংক পেতে কোডটি আবার স্ক্যান করুন।","বাছুন","সব বাছুন","এটি বেছে কপি করুন","{0} বাছুন","পাঠানো হচ্ছে","পাঠানো হয়েছে","শেয়ার করা","আপনি শেয়ার করেছেন","Zip শুরু হওয়ার অপেক্ষা চলছে। কিছু ডাউনলোড না হলে ব্রাউজার হয়তো আটকাচ্ছে। এই পেজের জন্য ডাউনলোডের অনুমতি দিয়ে আবার চেষ্টা করুন।","বন্ধ করুন","থামানো হয়েছে। {1}টির মধ্যে {0}টি ডাউনলোড হয়েছে।","বাছতে ফাইলে ট্যাপ করুন","ওই ছোট লিংকের মেয়াদ শেষ।","{0}টি ফাইলের zip ডাউনলোড শেষ হয়েছে।","এই লিংকটি বদলানো হয়েছে।","এই লিংকটি বদলানো হয়েছে। নতুন লিংকে যান।","এই লিংকটি আর কাজ করে না","এই লিংকটি আর কাজ করে না। {0}-এ নতুন কোডটি স্ক্যান করুন।","এই ছোট লিঙ্কের মেয়াদ শেষ বা এটি ঠিক নয়","এখানে আগে থেকেই অনেক বেশি ফাইল আছে","অনেকবার ভুল চেষ্টা","আবার চেষ্টা করুন","{0} চেষ্টা করুন","এক মিনিট অপেক্ষা করুন, তারপর ছোট লিঙ্কটি আবার লিখুন।","অপেক্ষায়","পালার অপেক্ষায়","{0} এবং যুক্ত থাকা বাকি সবাই যা শেয়ার করেছেন।","আরও {0} কাজ করবে, এই Wi-Fi-এর সবার জন্য।","ব্রাউজার ডাউনলোডগুলো শুরু করেনি। এই পেজের জন্য একাধিক ডাউনলোডের অনুমতি দিন (সাধারণত ঠিকানা বারে থাকে), অথবা zip নিন।","Zip: {1}টির মধ্যে {0}টি ফাইল পৌঁছেছে…","{0} (আপনি)","এখানে {0}টি ডিভাইস","{0}টি ফাইল বাছা হয়েছে","{0} ঘ","{0} ঘ {1} মি","{0} ঘণ্টা আগে","{0} এখানে সাড়া দিচ্ছে না। হয়তো অন্য নেটওয়ার্ক ঠিকানায় চলে গেছে:","{0} মি","{0} মিনিট আগে","{0} মি {1} সে","{1}-এর মধ্যে {0}","{1}টির মধ্যে {0}টি ডাউনলোড হয়েছে; {2}টি আপনার ব্রাউজার শুরু করেনি।","{0} সে","{0} সেকেন্ড আগে"],"de":["+{0} weitere","1 Datei ausgewählt","Eine Kopie wird auf {0} gespeichert. Lass diese Seite offen, bis die Dateien gesendet sind. Am Computer kannst du Dateien auch irgendwo auf der Seite ablegen.","Dateien hinzufügen","Nochmal","Alle {0} Dateien geladen","Wer im selben WLAN diesen Link öffnet, kommt zu denselben Dateien, egal wer ihn gezeigt hat.","Als eine zip","Als einzelne Dateien","{0} ist nicht erreichbar. Lass AirWeb dort offen und bleib im selben WLAN.","Dateien zum Teilen wählen","Löschen","Verbunden","Kopiert","Link kopieren","Kurzlink kopieren","Der Kurzlink ließ sich nicht erstellen. Versuch es erneut.","{0} war nicht erreichbar. Versuch es erneut.","Nicht gesendet","Nicht gesendet. Prüfe das WLAN und versuch es erneut.","Verbundene Geräte","Fertig","Laden","Erneut laden","Mehrere Dateien laden","{0} laden","{0} erneut laden","Geladen","{0} Dateien werden geladen. Wenn dein Browser fragt, ob mehrere Downloads erlaubt sind, erlaube es.","{0} von {1} wird geladen…","Wird geladen…","Downloads","Dateien hier ablegen, um sie zu teilen","Alle hier können sie laden.","Für einen Computer, an dem du den Code nicht scannen und den langen Link nicht tippen kannst. Er gilt 10 Minuten. Der vollständige Link oben bleibt der vertrauenswürdige.","Von anderen","Von {0}","Neuen Kurzlink holen","Alle laden","Jemanden einladen","Kurzlink wird erstellt…","Kurzen Link nötig?","Keine","Nicht genug Platz auf {0}","Hier ist noch nichts. Sobald {0} oder jemand anderes eine Datei hinzufügt, erscheint sie hier.","Jetzt","Öffne auf einem Gerät, das schon verbunden ist, den Bereich zum Einladen und hol einen neuen Kurzlink.","Neuen Link öffnen","Zip mit {0} Dateien wird vorbereitet…","QR-Code für den Link dieser Seite","Scanne den Code noch einmal, um einen neuen Link zu bekommen.","Auswählen","Alles auswählen","Markieren und kopieren","{0} auswählen","Wird gesendet","Gesendet","Geteilt","Von dir geteilt","Die zip hat noch nicht begonnen. Wenn nichts geladen wird, blockiert dein Browser sie vielleicht. Erlaube Downloads für diese Seite und versuch es erneut.","Beenden","Angehalten. {0} von {1} wurden geladen.","Dateien zum Auswählen antippen","Dieser Kurzlink ist abgelaufen.","Die zip mit {0} Dateien ist fertig geladen.","Dieser Link wurde ersetzt.","Dieser Link wurde ersetzt. Mach mit dem neuen Link weiter.","Dieser Link geht nicht mehr","Dieser Link geht nicht mehr. Scanne den neuen Code auf {0}.","Dieser Kurzlink ist abgelaufen oder stimmt nicht","Hier sind schon zu viele Dateien","Zu viele falsche Versuche","Noch einmal versuchen","{0} versuchen","Warte eine Minute und gib den Kurzlink dann erneut ein.","Wartet","Wartet, bis Platz ist","Was {0} und alle anderen Verbundenen geteilt haben.","Gilt noch {0}, für alle in diesem WLAN.","Dein Browser hat die Downloads nicht gestartet. Erlaube mehrere Downloads für diese Seite (meist in der Adressleiste) oder nimm die zip.","Zip: {0} von {1} Dateien sind durch…","{0} (du)","{0} Geräte hier","{0} Dateien ausgewählt","{0} Std","{0} Std. {1} Min","vor {0} Std","{0} antwortet hier nicht. Vielleicht hat es jetzt eine andere Netzwerkadresse:","{0} Min","vor {0} Min","{0} Min. {1} s","{0} von {1}","{0} von {1} geladen; {2} hat dein Browser nicht gestartet.","{0} s","vor {0} Sek"],"es":["+{0} más","1 archivo seleccionado","Se guarda una copia en {0}. Deja esta página abierta hasta que se envíen los archivos. En una computadora también puedes soltar archivos en cualquier parte de la página.","Agregar archivos","Otra vez","Se descargaron los {0} archivos","Quien abra este enlace en la misma red Wi-Fi entra a los mismos archivos, sin importar quién se lo mostró.","En un solo zip","En archivos separados","No se puede conectar con {0}. Deja AirWeb abierto ahí y quédate en la misma red Wi-Fi.","Elegir archivos para compartir","Borrar","Conectado","Copiado","Copiar enlace","Copiar enlace corto","No se pudo crear un enlace corto. Inténtalo de nuevo.","No se pudo conectar con {0}. Inténtalo de nuevo.","No se pudo enviar","No se pudo enviar. Revisa el Wi-Fi e inténtalo de nuevo.","Dispositivos conectados","Listo","Descargar","Descargar otra vez","Descargar varios archivos","Descargar {0}","Descargar {0} otra vez","Descargado","Descargando {0} archivos. Si el navegador pregunta si permites varias descargas, acéptalo.","Descargando {0} de {1}…","Descargando…","Descargas","Suelta archivos para compartirlos","Todos aquí pueden descargarlos.","Para una computadora donde no puedes escanear el código ni escribir el enlace largo. Funciona 10 minutos. El enlace completo de arriba sigue siendo el de confianza.","De los demás","De {0}","Obtener un enlace corto nuevo","Obtener todo","Invita a alguien","Creando un enlace corto…","¿Necesitas un enlace corto?","Ninguno","No hay espacio suficiente en {0}","Aún no hay nada aquí. Cuando {0} u otra persona agregue un archivo, te aparecerá aquí.","Ahora","En un dispositivo ya conectado, abre la parte de invitar y pide un nuevo enlace corto.","Abrir el nuevo enlace","Preparando un zip de {0} archivos…","Código QR del enlace de esta página","Escanea el código otra vez para obtener un nuevo enlace.","Seleccionar","Seleccionar todo","Selecciónalo y cópialo","Seleccionar {0}","Enviando","Enviado","Compartido","Compartido por ti","El zip aún no empieza. Si no se descarga nada, quizá tu navegador lo esté bloqueando. Permite las descargas en esta página e inténtalo de nuevo.","Detener","Detenido. Se descargaron {0} de {1}.","Toca archivos para seleccionarlos","Ese enlace corto ha caducado.","Se terminó de descargar el zip con {0} archivos.","Este enlace se reemplazó.","Este enlace se reemplazó. Continúa en el nuevo.","Este enlace ya no funciona","Este enlace ya no funciona. Escanea el nuevo código en {0}.","Este enlace corto ha caducado o no es correcto","Ya hay demasiados archivos aquí","Demasiados intentos incorrectos","Intentar de nuevo","Probar {0}","Espera un minuto y escribe el enlace corto otra vez.","En espera","Esperando su turno","Lo que compartieron {0} y los demás conectados.","Funciona {0} más, para todos en esta red Wi-Fi.","Tu navegador no inició las descargas. Permite varias descargas en esta página (suele ofrecerlo la barra de direcciones) o usa el zip.","Zip: pasaron {0} de {1} archivos…","{0} (tú)","{0} dispositivos aquí","{0} archivos seleccionados","{0} h","{0} h {1} min","Hace {0} h","{0} no responde aquí. Quizá cambió de dirección de red:","{0} min","Hace {0} min","{0} min {1} s","{0} de {1}","Se descargaron {0} de {1}; tu navegador no inició {2}.","{0} s","Hace {0} s"],"fr":["+{0} autres","1 fichier sélectionné","Une copie est enregistrée sur {0}. Gardez cette page ouverte jusqu'à l'envoi des fichiers. Sur un ordinateur, vous pouvez aussi déposer des fichiers n'importe où sur la page.","Ajouter des fichiers","Encore","Les {0} fichiers sont téléchargés","Toute personne sur le même Wi-Fi qui ouvre ce lien rejoint les mêmes fichiers, peu importe qui le lui a montré.","En un seul zip","En fichiers séparés","Impossible de joindre {0}. Gardez AirWeb ouvert dessus et restez sur le même Wi-Fi.","Choisir les fichiers à partager","Effacer","Connecté","Copié","Copier le lien","Copier le lien court","Impossible de créer un lien court. Réessayez.","Impossible de joindre {0}. Réessayez.","Envoi impossible","Envoi impossible. Vérifiez le Wi-Fi et réessayez.","Appareils connectés","Terminé","Télécharger","Télécharger à nouveau","Télécharger plusieurs fichiers","Télécharger {0}","Télécharger {0} à nouveau","Téléchargé","Téléchargement de {0} fichiers. Si votre navigateur demande d'autoriser plusieurs téléchargements, acceptez.","Téléchargement de {0} sur {1}…","Téléchargement…","Téléchargements","Déposez des fichiers pour les partager","Tout le monde ici peut les télécharger.","Pour un ordinateur où vous ne pouvez ni scanner le code ni taper le lien long. Il marche 10 minutes. Le lien complet ci-dessus reste celui à qui se fier.","Des autres","De {0}","Nouveau lien court","Tout prendre","Inviter quelqu'un","Création d'un lien court…","Besoin d'un lien court ?","Aucune","Pas assez de place sur {0}","Rien ici pour l'instant. Dès que {0} ou quelqu'un d'autre ajoute un fichier, il apparaît ici.","Maintenant","Sur un appareil déjà connecté, ouvrez la partie invitation et demandez un nouveau lien court.","Ouvrir le nouveau lien","Préparation d'un zip de {0} fichiers…","Code QR du lien de cette page","Scannez à nouveau le code pour obtenir un nouveau lien.","Sélectionner","Tout sélectionner","Sélectionnez-le et copiez","Sélectionner {0}","Envoi","Envoyé","Partagé","Partagé par vous","Le zip n'a pas encore commencé. Si rien ne se télécharge, votre navigateur le bloque peut-être. Autorisez les téléchargements pour cette page et réessayez.","Arrêter","Arrêté. {0} sur {1} ont été téléchargés.","Touchez les fichiers à sélectionner","Ce lien court a expiré.","Le zip de {0} fichiers est téléchargé.","Ce lien a été remplacé.","Ce lien a été remplacé. Continuez sur le nouveau.","Ce lien ne fonctionne plus","Ce lien ne fonctionne plus. Scannez le nouveau code sur {0}.","Ce lien court a expiré ou n'est pas correct","Il y a déjà trop de fichiers ici","Trop d'essais erronés","Réessayer","Essayer {0}","Attendez une minute, puis saisissez à nouveau le lien court.","En attente","Attend son tour","Ce que {0} et les autres personnes connectées ont partagé.","Marche encore {0}, pour tout le monde sur ce Wi-Fi.","Votre navigateur n'a pas lancé les téléchargements. Autorisez plusieurs téléchargements pour cette page (souvent dans la barre d'adresse), ou prenez le zip.","Zip : {0} fichiers sur {1} transmis…","{0} (vous)","{0} appareils ici","{0} fichiers sélectionnés","{0} h","{0} h {1} min","Il y a {0} h","{0} ne répond pas ici. Son adresse réseau a peut-être changé :","{0} min","il y a {0} min","{0} min {1} s","{0} sur {1}","{0} sur {1} téléchargés ; {2} n'ont pas été lancés par votre navigateur.","{0} s","Il y a {0} s"],"gu":["બીજા {0}","1 ફાઇલ પસંદ કરી","એક કૉપિ {0} પર સેવ થાય છે. ફાઇલો મોકલાઈ જાય ત્યાં સુધી આ પેજ ખુલ્લું રાખો. કમ્પ્યુટર પર તમે ફાઇલો પેજ પર ગમે ત્યાં મૂકી શકો છો.","ફાઇલો ઉમેરો","ફરીથી","બધી {0} ફાઇલો ડાઉનલોડ થઈ","એ જ Wi-Fi પર જે પણ આ લિંક ખોલશે તે આ જ ફાઇલોમાં જોડાશે, લિંક ગમે તેણે બતાવી હોય.","એક zip તરીકે","અલગ અલગ ફાઇલો","{0} સુધી પહોંચાતું નથી. તેના પર AirWeb ખુલ્લું રાખો અને એ જ Wi-Fi પર રહો.","શેર કરવા માટે ફાઇલો પસંદ કરો","કાઢો","કનેક્ટ થયેલું","કૉપિ થયું","લિંક કૉપિ કરો","ટૂંકી લિંક કૉપિ કરો","ટૂંકી લિંક બની શકી નહીં. ફરી પ્રયાસ કરો.","{0} સુધી પહોંચાયું નહીં. ફરી પ્રયાસ કરો.","મોકલી શકાયું નહીં","મોકલી શકાયું નહીં. Wi-Fi તપાસો અને ફરી પ્રયાસ કરો.","જોડાયેલા ડિવાઇસ","થઈ ગયું","ડાઉનલોડ","ફરીથી ડાઉનલોડ કરો","ઘણી ફાઇલો ડાઉનલોડ કરો","{0} ડાઉનલોડ કરો","{0} ફરીથી ડાઉનલોડ કરો","ડાઉનલોડ થયું","{0} ફાઇલો ડાઉનલોડ થાય છે. બ્રાઉઝર એકસાથે ઘણા ડાઉનલોડની મંજૂરી માગે તો મંજૂરી આપો.","{1} માંથી {0} ડાઉનલોડ થાય છે…","ડાઉનલોડ થાય છે…","ડાઉનલોડ","શેર કરવા ફાઇલો અહીં મૂકો","અહીં બધા તેને ડાઉનલોડ કરી શકે છે.","એવા કમ્પ્યુટર માટે જ્યાં તમે કોડ સ્કૅન કરી શકતા નથી કે લાંબી લિંક ટાઇપ કરી શકતા નથી. તે 10 મિનિટ ચાલે છે. ઉપરની પૂરી લિંક જ ભરોસાપાત્ર છે.","બીજા પાસેથી","{0} તરફથી","નવી ટૂંકી લિંક લો","બધું લો","કોઈને બોલાવો","ટૂંકી લિંક બને છે…","ટૂંકી લિંક જોઈએ?","કોઈ નહીં","{0} પર પૂરતી જગ્યા નથી","અહીં હજુ કંઈ નથી. {0} કે બીજું કોઈ ફાઇલ ઉમેરે ત્યારે તે તમને દેખાશે.","હમણાં","જે ડિવાઇસ પહેલેથી જોડાયેલું છે તેના પર આમંત્રણનો ભાગ ખોલો અને નવી ટૂંકી લિંક માગો.","નવી લિંક ખોલો","{0} ફાઇલોની zip તૈયાર થાય છે…","આ પેજની લિંકનો QR કોડ","નવી લિંક મેળવવા કોડ ફરીથી સ્કૅન કરો.","પસંદ કરો","બધું પસંદ કરો","તેને પસંદ કરીને કૉપિ કરો","{0} પસંદ કરો","મોકલાય છે","મોકલ્યું","શેર કરેલું","તમે શેર કરેલું","Zip શરૂ થવાની રાહ જોવાય છે. કંઈ ડાઉનલોડ ન થતું હોય તો તમારું બ્રાઉઝર તેને રોકતું હશે. આ પેજ માટે ડાઉનલોડની મંજૂરી આપો અને ફરી પ્રયાસ કરો.","બંધ કરો","બંધ કર્યું. {1} માંથી {0} ડાઉનલોડ થઈ.","પસંદ કરવા ફાઇલો પર ટૅપ કરો","તે ટૂંકી લિંકની મુદત પૂરી થઈ છે.","{0} ફાઇલોની zip ડાઉનલોડ થઈ ગઈ.","આ લિંક બદલાઈ ગઈ છે.","આ લિંક બદલાઈ ગઈ છે. નવી લિંક પર જાઓ.","આ લિંક હવે ચાલતી નથી","આ લિંક હવે ચાલતી નથી. {0} પરનો નવો કોડ સ્કૅન કરો.","આ ટૂંકી લિંકની મુદત પૂરી થઈ છે અથવા તે બરાબર નથી","અહીં પહેલેથી ઘણી બધી ફાઇલો છે","બહુ ખોટા પ્રયાસો","ફરી પ્રયાસ કરો","{0} અજમાવો","એક મિનિટ રાહ જુઓ, પછી ટૂંકી લિંક ફરી લખો.","રાહમાં","વારાની રાહમાં","{0} અને જોડાયેલા બીજા બધાએ જે શેર કર્યું છે તે.","હજુ {0} ચાલશે, આ Wi-Fi પરના બધા માટે.","તમારા બ્રાઉઝરે ડાઉનલોડ શરૂ કર્યા નહીં. આ પેજ માટે એકસાથે ઘણા ડાઉનલોડની મંજૂરી આપો (સામાન્ય રીતે સરનામા બારમાં હોય છે), અથવા zip વાપરો.","Zip: {1} માંથી {0} ફાઇલો પહોંચી…","{0} (તમે)","અહીં {0} ડિવાઇસ","{0} ફાઇલો પસંદ કરી","{0} ક","{0} ક {1} મિ","{0} કલાક પહેલાં","{0} અહીં જવાબ આપતું નથી. કદાચ તેનું નેટવર્ક સરનામું બદલાયું છે:","{0} મિ","{0} મિનિટ પહેલાં","{0} મિ {1} સે","{1} માંથી {0}","{1} માંથી {0} ડાઉનલોડ થઈ; {2} તમારા બ્રાઉઝરે શરૂ કરી નહીં.","{0} સે","{0} સેકન્ડ પહેલાં"],"hi":["+{0} और","1 फ़ाइल चुनी गई","एक कॉपी {0} पर सेव होती है। फ़ाइलें भेजे जाने तक यह पेज खुला रखें। कंप्यूटर पर आप फ़ाइलें पेज पर कहीं भी छोड़ सकते हैं।","फ़ाइलें जोड़ें","फिर से","सभी {0} फ़ाइलें डाउनलोड हो गईं","उसी Wi-Fi पर जो भी यह लिंक खोलेगा, वह इन्हीं फ़ाइलों से जुड़ेगा, चाहे लिंक किसी ने भी दिखाया हो।","एक zip में","अलग-अलग फ़ाइलें","{0} तक नहीं पहुँच पा रहे। उस पर AirWeb खुला रखें और उसी Wi-Fi पर रहें।","साझा करने के लिए फ़ाइलें चुनें","हटाएँ","कनेक्ट है","कॉपी हो गया","लिंक कॉपी करें","छोटा लिंक कॉपी करें","छोटा लिंक नहीं बन सका। फिर कोशिश करें।","{0} तक नहीं पहुँच पाए। फिर कोशिश करें।","नहीं भेजा जा सका","नहीं भेजा जा सका। Wi-Fi देखें और फिर कोशिश करें।","जुड़े हुए डिवाइस","हो गया","डाउनलोड","फिर से डाउनलोड करें","कई फ़ाइलें डाउनलोड करें","{0} डाउनलोड करें","{0} फिर से डाउनलोड करें","डाउनलोड हो गया","{0} फ़ाइलें डाउनलोड हो रही हैं। अगर ब्राउज़र एक साथ कई डाउनलोड की अनुमति माँगे, तो अनुमति दें।","{1} में से {0} डाउनलोड हो रही है…","डाउनलोड हो रहा है…","डाउनलोड","साझा करने के लिए फ़ाइलें यहाँ छोड़ें","यहाँ सभी इन्हें डाउनलोड कर सकते हैं।","ऐसे कंप्यूटर के लिए जहाँ आप कोड स्कैन नहीं कर सकते या लंबा लिंक नहीं लिख सकते। यह 10 मिनट चलता है। ऊपर वाला पूरा लिंक ही भरोसेमंद है।","दूसरों से","{0} से","नया छोटा लिंक लें","सभी लें","किसी को बुलाएँ","छोटा लिंक बन रहा है…","छोटा लिंक चाहिए?","कोई नहीं","{0} पर पर्याप्त जगह नहीं है","यहाँ अभी कुछ नहीं है। जब {0} या कोई और फ़ाइल जोड़ेगा, वह आपको यहाँ दिखेगी।","अभी","जो डिवाइस पहले से जुड़ा है, उस पर न्योता वाला हिस्सा खोलें और नया छोटा लिंक माँगें।","नया लिंक खोलें","{0} फ़ाइलों की zip तैयार हो रही है…","इस पेज के लिंक का QR कोड","नया लिंक पाने के लिए कोड फिर से स्कैन करें।","चुनें","सब चुनें","इसे चुनकर कॉपी करें","{0} चुनें","भेजा जा रहा है","भेज दी गई","साझा","आपने साझा किया","Zip के शुरू होने का इंतज़ार है। अगर कुछ डाउनलोड नहीं हो रहा, तो शायद आपका ब्राउज़र उसे रोक रहा है। इस पेज के लिए डाउनलोड की अनुमति दें और फिर कोशिश करें।","रोकें","रोक दिया गया। {1} में से {0} डाउनलोड हुईं।","चुनने के लिए फ़ाइलों पर टैप करें","वह छोटा लिंक अब काम नहीं करता।","{0} फ़ाइलों वाली zip डाउनलोड हो गई।","यह लिंक बदल दिया गया है।","यह लिंक बदल दिया गया है। नए लिंक पर जाएँ।","यह लिंक अब काम नहीं करता","यह लिंक अब काम नहीं करता। {0} पर नया कोड स्कैन करें।","यह छोटा लिंक पुराना हो चुका है या सही नहीं है","यहाँ पहले से बहुत ज़्यादा फ़ाइलें हैं","बहुत ज़्यादा गलत कोशिशें","फिर से कोशिश करें","{0} आज़माएँ","एक मिनट रुकें, फिर छोटा लिंक दोबारा लिखें।","इंतज़ार में","बारी का इंतज़ार","{0} और जुड़े हुए बाकी सभी ने जो साझा किया है।","{0} और चलेगा, इस Wi-Fi पर सभी के लिए।","आपके ब्राउज़र ने डाउनलोड शुरू नहीं किए। इस पेज के लिए एक साथ कई डाउनलोड की अनुमति दें (आम तौर पर पता बार में इसका विकल्प होता है), या zip लें।","Zip: {1} में से {0} फ़ाइलें पहुँचीं…","{0} (आप)","यहाँ {0} डिवाइस","{0} फ़ाइलें चुनी गईं","{0} घं","{0} घं {1} मिनट","{0} घंटे पहले","{0} यहाँ जवाब नहीं दे रहा। शायद उसका नेटवर्क पता बदल गया है:","{0} मिनट","{0} मिनट पहले","{0} मिनट {1} सेकंड","{1} में से {0}","{1} में से {0} डाउनलोड हुईं; {2} आपके ब्राउज़र ने शुरू नहीं कीं।","{0} से","{0} सेकंड पहले"],"kn":["ಇನ್ನೂ {0}","1 ಫೈಲ್ ಆಯ್ಕೆಯಾಗಿದೆ","ಒಂದು ಪ್ರತಿ {0} ನಲ್ಲಿ ಉಳಿಯುತ್ತದೆ. ಫೈಲ್‌ಗಳು ಕಳುಹಿಸಿ ಮುಗಿಯುವವರೆಗೆ ಈ ಪುಟವನ್ನು ತೆರೆದಿಡಿ. ಕಂಪ್ಯೂಟರ್‌ನಲ್ಲಿ ಫೈಲ್‌ಗಳನ್ನು ಪುಟದ ಎಲ್ಲಿ ಬೇಕಾದರೂ ಬಿಡಬಹುದು.","ಫೈಲ್‌ಗಳನ್ನು ಸೇರಿಸಿ","ಮತ್ತೆ","ಎಲ್ಲಾ {0} ಫೈಲ್‌ಗಳು ಡೌನ್‌ಲೋಡ್ ಆಗಿವೆ","ಅದೇ Wi-Fi ನಲ್ಲಿ ಈ ಲಿಂಕ್ ತೆರೆಯುವ ಯಾರೇ ಆಗಲಿ, ಅದನ್ನು ಯಾರು ತೋರಿಸಿದ್ದರೂ, ಇದೇ ಫೈಲ್‌ಗಳಿಗೆ ಸೇರುತ್ತಾರೆ.","ಒಂದೇ zip ಆಗಿ","ಬೇರೆ ಬೇರೆ ಫೈಲ್‌ಗಳಾಗಿ","{0} ಅನ್ನು ತಲುಪಲಾಗುತ್ತಿಲ್ಲ. ಅದರಲ್ಲಿ AirWeb ತೆರೆದಿಟ್ಟು, ಅದೇ Wi-Fi ನಲ್ಲಿರಿ.","ಹಂಚಿಕೊಳ್ಳಲು ಫೈಲ್‌ಗಳನ್ನು ಆಯ್ಕೆ ಮಾಡಿ","ತೆಗೆಯಿರಿ","ಕನೆಕ್ಟ್ ಆಗಿದೆ","ನಕಲಾಗಿದೆ","ಲಿಂಕ್ ಕಾಪಿ ಮಾಡಿ","ಚಿಕ್ಕ ಲಿಂಕ್ ನಕಲಿಸಿ","ಚಿಕ್ಕ ಲಿಂಕ್ ಮಾಡಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.","{0} ಅನ್ನು ತಲುಪಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.","ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ","ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. Wi-Fi ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.","ಸಂಪರ್ಕದಲ್ಲಿರುವ ಸಾಧನಗಳು","ಆಯಿತು","ಡೌನ್‌ಲೋಡ್","ಮತ್ತೆ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ","ಹಲವು ಫೈಲ್‌ಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ","{0} ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ","{0} ಮತ್ತೆ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ","ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ","{0} ಫೈಲ್‌ಗಳು ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿವೆ. ಒಟ್ಟಿಗೆ ಹಲವು ಡೌನ್‌ಲೋಡ್‌ಗಳಿಗೆ ಬ್ರೌಸರ್ ಅನುಮತಿ ಕೇಳಿದರೆ, ಅನುಮತಿಸಿ.","{1} ರಲ್ಲಿ {0} ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ…","ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ…","ಡೌನ್‌ಲೋಡ್‌ಗಳು","ಹಂಚಿಕೊಳ್ಳಲು ಫೈಲ್‌ಗಳನ್ನು ಇಲ್ಲಿ ಬಿಡಿ","ಇಲ್ಲಿರುವ ಎಲ್ಲರೂ ಅವುಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಬಹುದು.","ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು ಅಥವಾ ಉದ್ದದ ಲಿಂಕ್ ಟೈಪ್ ಮಾಡಲು ಆಗದ ಕಂಪ್ಯೂಟರ್‌ಗಾಗಿ. ಇದು 10 ನಿಮಿಷ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಮೇಲಿರುವ ಪೂರ್ಣ ಲಿಂಕ್ ಮಾತ್ರ ನಂಬಲರ್ಹ.","ಬೇರೆಯವರಿಂದ","{0} ಅವರಿಂದ","ಹೊಸ ಚಿಕ್ಕ ಲಿಂಕ್","ಎಲ್ಲಾ ಪಡೆಯಿರಿ","ಯಾರನ್ನಾದರೂ ಆಹ್ವಾನಿಸಿ","ಚಿಕ್ಕ ಲಿಂಕ್ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…","ಚಿಕ್ಕ ಲಿಂಕ್ ಬೇಕೇ?","ಯಾವುದೂ ಇಲ್ಲ","{0} ನಲ್ಲಿ ಸಾಕಷ್ಟು ಜಾಗವಿಲ್ಲ","ಇಲ್ಲಿ ಇನ್ನೂ ಏನೂ ಇಲ್ಲ. {0} ಅಥವಾ ಬೇರೆ ಯಾರಾದರೂ ಫೈಲ್ ಸೇರಿಸಿದಾಗ ಅದು ನಿಮಗೆ ಕಾಣುತ್ತದೆ.","ಈಗ","ಈಗಾಗಲೇ ಸಂಪರ್ಕದಲ್ಲಿರುವ ಸಾಧನದಲ್ಲಿ ಆಹ್ವಾನದ ಭಾಗವನ್ನು ತೆರೆದು ಹೊಸ ಚಿಕ್ಕ ಲಿಂಕ್ ಕೇಳಿ.","ಹೊಸ ಲಿಂಕ್ ತೆರೆಯಿರಿ","{0} ಫೈಲ್‌ಗಳ zip ಸಿದ್ಧವಾಗುತ್ತಿದೆ…","ಈ ಪುಟದ ಲಿಂಕ್‌ನ QR ಕೋಡ್","ಹೊಸ ಲಿಂಕ್ ಪಡೆಯಲು ಕೋಡ್ ಅನ್ನು ಮತ್ತೆ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.","ಆಯ್ಕೆ ಮಾಡಿ","ಎಲ್ಲವನ್ನೂ ಆರಿಸಿ","ಅದನ್ನು ಆಯ್ಕೆ ಮಾಡಿ ನಕಲಿಸಿ","{0} ಆಯ್ಕೆ ಮಾಡಿ","ಕಳುಹಿಸುತ್ತಿದೆ","ಕಳುಹಿಸಲಾಗಿದೆ","ಹಂಚಿಕೊಂಡಿದ್ದು","ನೀವು ಹಂಚಿಕೊಂಡಿದ್ದು","Zip ಶುರುವಾಗಲು ಕಾಯುತ್ತಿದೆ. ಏನೂ ಡೌನ್‌ಲೋಡ್ ಆಗದಿದ್ದರೆ ನಿಮ್ಮ ಬ್ರೌಸರ್ ತಡೆಯುತ್ತಿರಬಹುದು. ಈ ಪುಟಕ್ಕೆ ಡೌನ್‌ಲೋಡ್‌ಗಳನ್ನು ಅನುಮತಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.","ನಿಲ್ಲಿಸಿ","ನಿಲ್ಲಿಸಲಾಗಿದೆ. {1} ರಲ್ಲಿ {0} ಡೌನ್‌ಲೋಡ್ ಆಗಿವೆ.","ಆಯ್ಕೆ ಮಾಡಲು ಫೈಲ್‌ಗಳನ್ನು ಒತ್ತಿ","ಆ ಚಿಕ್ಕ ಲಿಂಕ್‌ನ ಅವಧಿ ಮುಗಿದಿದೆ.","{0} ಫೈಲ್‌ಗಳ zip ಡೌನ್‌ಲೋಡ್ ಮುಗಿದಿದೆ.","ಈ ಲಿಂಕ್ ಬದಲಾಗಿದೆ.","ಈ ಲಿಂಕ್ ಬದಲಾಗಿದೆ. ಹೊಸ ಲಿಂಕ್‌ನಲ್ಲಿ ಮುಂದುವರಿಸಿ.","ಈ ಲಿಂಕ್ ಇನ್ನು ಕೆಲಸ ಮಾಡುವುದಿಲ್ಲ","ಈ ಲಿಂಕ್ ಇನ್ನು ಕೆಲಸ ಮಾಡುವುದಿಲ್ಲ. {0} ನಲ್ಲಿರುವ ಹೊಸ ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.","ಈ ಚಿಕ್ಕ ಲಿಂಕ್ ಅವಧಿ ಮುಗಿದಿದೆ ಅಥವಾ ಸರಿಯಿಲ್ಲ","ಇಲ್ಲಿ ಈಗಾಗಲೇ ತುಂಬಾ ಫೈಲ್‌ಗಳಿವೆ","ತುಂಬಾ ತಪ್ಪು ಪ್ರಯತ್ನಗಳು","ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ","{0} ಪ್ರಯತ್ನಿಸಿ","ಒಂದು ನಿಮಿಷ ಕಾಯಿರಿ, ನಂತರ ಚಿಕ್ಕ ಲಿಂಕ್ ಅನ್ನು ಮತ್ತೆ ಟೈಪ್ ಮಾಡಿ.","ಕಾಯುತ್ತಿದೆ","ಸರದಿಗಾಗಿ ಕಾಯುತ್ತಿದೆ","{0} ಮತ್ತು ಸಂಪರ್ಕದಲ್ಲಿರುವ ಇತರರೆಲ್ಲರೂ ಹಂಚಿಕೊಂಡಿದ್ದು.","ಇನ್ನೂ {0} ಕೆಲಸ ಮಾಡುತ್ತದೆ, ಈ Wi-Fi ನಲ್ಲಿರುವ ಎಲ್ಲರಿಗೂ.","ನಿಮ್ಮ ಬ್ರೌಸರ್ ಡೌನ್‌ಲೋಡ್‌ಗಳನ್ನು ಶುರುಮಾಡಲಿಲ್ಲ. ಈ ಪುಟಕ್ಕೆ ಹಲವು ಡೌನ್‌ಲೋಡ್‌ಗಳನ್ನು ಅನುಮತಿಸಿ (ಸಾಮಾನ್ಯವಾಗಿ ವಿಳಾಸ ಪಟ್ಟಿಯಲ್ಲಿರುತ್ತದೆ), ಅಥವಾ zip ಬಳಸಿ.","Zip: {1} ರಲ್ಲಿ {0} ಫೈಲ್‌ಗಳು ತಲುಪಿವೆ…","{0} (ನೀವು)","ಇಲ್ಲಿ {0} ಸಾಧನಗಳು","{0} ಫೈಲ್‌ಗಳು ಆಯ್ಕೆಯಾಗಿವೆ","{0} ಗಂ","{0} ಗಂ {1} ನಿ","{0} ಗಂಟೆಗಳ ಹಿಂದೆ","{0} ಇಲ್ಲಿ ಉತ್ತರಿಸುತ್ತಿಲ್ಲ. ಅದು ಬೇರೆ ನೆಟ್‌ವರ್ಕ್ ವಿಳಾಸಕ್ಕೆ ಹೋಗಿರಬಹುದು:","{0} ನಿ","{0} ನಿಮಿಷಗಳ ಹಿಂದೆ","{0} ನಿ {1} ಸೆ","{1} ರಲ್ಲಿ {0}","{1} ರಲ್ಲಿ {0} ಡೌನ್‌ಲೋಡ್ ಆಗಿವೆ; {2} ಅನ್ನು ನಿಮ್ಮ ಬ್ರೌಸರ್ ಶುರುಮಾಡಲಿಲ್ಲ.","{0} ಸೆ","{0} ಸೆಕೆಂಡುಗಳ ಹಿಂದೆ"],"ko":["+{0}개 더","파일 1개 선택됨","{0}에 사본이 저장됐어요. 파일이 다 보내질 때까지 이 페이지를 열어 두세요. 컴퓨터에서는 페이지 아무 곳에나 파일을 끌어다 놓아도 돼요.","파일 추가","다시","파일 {0}개 모두 다운로드함","같은 Wi-Fi에서 이 링크를 여는 사람은 누가 보여 줬든 같은 파일에 들어와요.","Zip 하나로","개별 파일로","{0}에 연결할 수 없어요. 그 기기에서 AirWeb을 열어 두고 같은 Wi-Fi에 있어 주세요.","공유할 파일 선택","지우기","연결됨","복사됨","링크 복사","짧은 링크 복사","짧은 링크를 만들지 못했어요. 다시 시도하세요.","{0}에 연결하지 못했어요. 다시 시도하세요.","보내지 못했어요","보내지 못했어요. Wi-Fi를 확인하고 다시 시도하세요.","연결된 기기","완료","다운로드","다시 다운로드","여러 파일 다운로드","{0} 다운로드","{0} 다시 다운로드","다운로드함","파일 {0}개를 다운로드하는 중이에요. 브라우저가 여러 파일 다운로드를 허용할지 물으면 허용을 선택하세요.","{1}개 중 {0}번째 다운로드하는 중…","다운로드하는 중…","다운로드","공유하려면 파일을 놓으세요","여기 있는 모든 사람이 다운로드할 수 있어요.","코드를 스캔하거나 긴 링크를 입력할 수 없는 컴퓨터용이에요. 10분 동안 쓸 수 있어요. 믿을 수 있는 건 여전히 위의 전체 링크예요.","다른 사람에게서","{0}에서","새 짧은 링크 받기","모두 받기","다른 사람 초대","짧은 링크 만드는 중…","짧은 링크가 필요한가요?","없음","{0}에 공간이 부족해요","아직 아무것도 없어요. {0} 또는 다른 사람이 파일을 추가하면 여기에 표시돼요.","지금","이미 연결된 기기에서 초대 섹션을 열고 새 짧은 링크를 요청하세요.","새 링크 열기","파일 {0}개를 zip으로 묶는 중…","이 페이지 링크의 QR 코드","새 링크를 받으려면 코드를 다시 스캔하세요.","선택","모두 선택","선택해서 복사하기","{0} 선택","보내는 중","보냄","공유됨","내가 공유함","아직 zip 다운로드가 시작되지 않았어요. 아무것도 다운로드되지 않으면 브라우저가 막고 있을 수 있어요. 이 페이지의 다운로드를 허용하고 다시 시도하세요.","멈추기","멈췄어요. {1}개 중 {0}개를 다운로드했어요.","탭해서 파일 선택","그 짧은 링크는 만료됐어요.","파일 {0}개가 담긴 zip 다운로드가 끝났어요.","이 링크는 교체됐어요.","이 링크는 교체됐어요. 새 링크에서 계속하세요.","이 링크는 더 이상 작동하지 않아요","이 링크는 더 이상 작동하지 않아요. {0}에 표시된 새 코드를 스캔하세요.","이 짧은 링크는 만료됐거나 올바르지 않아요","여기에 이미 파일이 너무 많아요","잘못된 시도가 너무 많아요","다시 시도","{0} 시도","1분 기다린 다음 짧은 링크를 다시 입력하세요.","기다리는 중","차례를 기다리는 중","{0}와(과) 연결된 다른 모든 사람이 공유한 것.","이 Wi-Fi의 누구에게나 {0} 동안 더 작동해요.","브라우저가 다운로드를 시작하지 않았어요. 이 페이지에서 여러 파일 다운로드를 허용하거나(보통 주소 막대에 표시돼요), zip을 사용하세요.","Zip: {1}개 중 {0}개 처리 중…","{0}(나)","여기에 기기 {0}대","파일 {0}개 선택됨","{0}시간","{0}시간 {1}분","{0}시간 전","{0}이(가) 여기서 응답하지 않아요. 다른 네트워크 주소로 옮겼을 수 있어요:","{0}분","{0}분 전","{0}분 {1}초","{1} 중 {0}","{1}개 중 {0}개 다운로드함. {2}개는 브라우저가 시작하지 않았어요.","{0}초","{0}초 전"],"mr":["आणखी {0}","1 फाइल निवडली","एक प्रत {0} वर सेव्ह होते. फाइल्स पाठवून होईपर्यंत हे पेज उघडे ठेवा. संगणकावर तुम्ही फाइल्स पेजवर कुठेही सोडू शकता.","फाइल जोडा","पुन्हा","सर्व {0} फाइल्स डाउनलोड झाल्या","त्याच Wi-Fi वर जो कोणी ही लिंक उघडेल तो याच फाइल्समध्ये सामील होईल, लिंक कोणीही दाखवलेली असो.","एका zip मध्ये","वेगवेगळ्या फाइल्स","{0} पर्यंत पोहोचता येत नाही. त्यावर AirWeb उघडे ठेवा आणि त्याच Wi-Fi वर राहा.","शेअर करण्यासाठी फाइल्स निवडा","काढा","कनेक्ट केले","कॉपी केले","लिंक कॉपी करा","छोटी लिंक कॉपी करा","छोटी लिंक तयार करता आली नाही. पुन्हा प्रयत्न करा.","{0} पर्यंत पोहोचता आले नाही. पुन्हा प्रयत्न करा.","पाठवता आले नाही","पाठवता आले नाही. Wi-Fi तपासा आणि पुन्हा प्रयत्न करा.","जोडलेली डिव्हाइस","झाले","डाउनलोड","पुन्हा डाउनलोड करा","अनेक फाइल्स डाउनलोड करा","{0} डाउनलोड करा","{0} पुन्हा डाउनलोड करा","डाउनलोड झाले","{0} फाइल्स डाउनलोड होत आहेत. ब्राउझरने एकाच वेळी अनेक डाउनलोडची परवानगी मागितल्यास ती द्या.","{1} पैकी {0} डाउनलोड होत आहे…","डाउनलोड होत आहे…","डाउनलोड","शेअर करण्यासाठी फाइल्स इथे सोडा","इथले सर्वजण त्या डाउनलोड करू शकतात.","जिथे कोड स्कॅन करता येत नाही किंवा लांब लिंक टाइप करता येत नाही अशा संगणकासाठी. ती 10 मिनिटे चालते. वरची पूर्ण लिंकच खरी भरवशाची.","इतरांकडून","{0} कडून","नवीन छोटी लिंक घ्या","सर्व घ्या","कोणाला तरी बोलवा","छोटी लिंक तयार होत आहे…","छोटी लिंक हवी?","काहीही नाही","{0} वर पुरेशी जागा नाही","इथे अजून काही नाही. {0} किंवा इतर कोणी फाइल जोडली की ती तुम्हाला दिसेल.","आता","आधीच जोडलेल्या डिव्हाइसवर आमंत्रणाचा भाग उघडा आणि नवीन छोटी लिंक मागा.","नवीन लिंक उघडा","{0} फाइल्सची zip तयार होत आहे…","या पेजच्या लिंकचा QR कोड","नवीन लिंक मिळवण्यासाठी कोड पुन्हा स्कॅन करा.","निवडा","सर्व निवडा","ते निवडून कॉपी करा","{0} निवडा","पाठवत आहे","पाठवले","शेअर केलेले","तुम्ही शेअर केलेले","Zip सुरू होण्याची वाट पाहत आहे. काहीच डाउनलोड होत नसेल तर तुमचा ब्राउझर ते अडवत असेल. या पेजसाठी डाउनलोडला परवानगी द्या आणि पुन्हा प्रयत्न करा.","थांबवा","थांबवले. {1} पैकी {0} डाउनलोड झाल्या.","निवडण्यासाठी फाइल्सवर टॅप करा","त्या छोट्या लिंकची मुदत संपली आहे.","{0} फाइल्सची zip डाउनलोड झाली.","ही लिंक बदलली आहे.","ही लिंक बदलली आहे. नवीन लिंकवर जा.","ही लिंक आता चालत नाही","ही लिंक आता चालत नाही. {0} वरचा नवीन कोड स्कॅन करा.","या छोट्या लिंकची मुदत संपली आहे किंवा ती बरोबर नाही","इथे आधीच खूप जास्त फाइल्स आहेत","खूप चुकीचे प्रयत्न","पुन्हा प्रयत्न करा","{0} वापरून पाहा","एक मिनिट थांबा, मग छोटी लिंक पुन्हा लिहा.","प्रतीक्षेत","पाळीची वाट पाहत आहे","{0} आणि जोडलेल्या इतर सर्वांनी शेअर केलेले.","आणखी {0} चालेल, या Wi-Fi वरील सर्वांसाठी.","तुमच्या ब्राउझरने डाउनलोड सुरू केले नाहीत. या पेजसाठी अनेक डाउनलोडला परवानगी द्या (सहसा पत्ता पट्टीत असते), किंवा zip वापरा.","Zip: {1} पैकी {0} फाइल्स पोहोचल्या…","{0} (तुम्ही)","इथे {0} डिव्हाइस","{0} फाइल्स निवडल्या","{0} ता","{0} ता {1} मि","{0} तासांपूर्वी","{0} इथे उत्तर देत नाही. त्याचा नेटवर्क पत्ता बदलला असेल:","{0} मि","{0} मिनिटांपूर्वी","{0} मि {1} से","{1} पैकी {0}","{1} पैकी {0} डाउनलोड झाल्या; {2} तुमच्या ब्राउझरने सुरू केल्या नाहीत.","{0} से","{0} सेकंदांपूर्वी"],"ru":["ещё {0}","Выбран 1 файл","Копия сохраняется на {0}. Не закрывайте эту страницу, пока файлы не отправятся. На компьютере файлы можно перетащить в любое место страницы.","Добавить файлы","Ещё раз","Все файлы скачаны ({0})","Любой в той же сети Wi-Fi, кто откроет эту ссылку, получит доступ к тем же файлам, независимо от того, кто её показал.","Одним ZIP-архивом","Отдельными файлами","Нет связи с {0}. Не закрывайте на нём AirWeb и оставайтесь в той же сети Wi-Fi.","Выберите файлы для общего доступа","Очистить","Подключено","Скопировано","Скопировать ссылку","Скопировать короткую ссылку","Не удалось создать короткую ссылку. Попробуйте ещё раз.","Не удалось связаться с {0}. Попробуйте ещё раз.","Не удалось отправить","Не удалось отправить. Проверьте Wi-Fi и попробуйте ещё раз.","Подключённые устройства","Готово","Скачать","Скачать снова","Скачать несколько файлов","Скачать {0}","Скачать {0} снова","Скачано","Скачивание файлов: {0}. Если браузер спросит, разрешить ли несколько загрузок, выберите «Разрешить».","Скачивание {0} из {1}…","Скачивание…","Загрузки","Перетащите файлы, чтобы поделиться ими","Все здесь могут их скачать.","Для компьютера, на котором нельзя отсканировать код или ввести длинную ссылку. Работает 10 минут. Доверять по-прежнему стоит полной ссылке выше.","От других","От {0}","Получить новую короткую ссылку","Скачать всё","Пригласить","Создание короткой ссылки…","Нужна короткая ссылка?","Нет","Недостаточно места на {0}","Здесь пока пусто. Когда {0} или кто-то ещё добавит файл, он появится у вас.","Сейчас","На уже подключённом устройстве откройте раздел «Пригласить» и запросите новую короткую ссылку.","Открыть новую ссылку","Подготовка zip-архива из файлов ({0})…","QR-код ссылки на эту страницу","Отсканируйте код ещё раз, чтобы получить новую ссылку.","Выбрать","Выбрать все","Выделите и скопируйте","Выбрать {0}","Отправка","Отправлено","Общий","Вы поделились","Всё ещё ждём начала загрузки zip-архива. Если ничего не скачивается, возможно, браузер блокирует загрузку. Разрешите загрузки для этой страницы и попробуйте ещё раз.","Остановить","Остановлено. Скачано {0} из {1}.","Коснитесь файлов, чтобы выбрать","Срок действия этой короткой ссылки истёк.","ZIP-архив загружен (файлов: {0}).","Эта ссылка заменена.","Эта ссылка заменена. Перейдите по новой ссылке.","Эта ссылка больше не работает","Эта ссылка больше не работает. Отсканируйте новый код на {0}.","Эта короткая ссылка устарела или неверна","Здесь уже слишком много файлов","Слишком много неверных попыток","Попробуйте ещё раз","Попробовать {0}","Подождите минуту, затем снова введите короткую ссылку.","Ожидание","Ожидание очереди","Чем поделились {0} и все остальные подключённые.","Действует ещё {0} для всех в этой сети Wi-Fi.","Браузер не начал загрузки. Разрешите загрузку нескольких файлов для этой страницы (обычно это предлагает адресная строка) или скачайте ZIP-архив.","ZIP: обработано файлов {0} из {1}…","{0} (вы)","Устройств здесь: {0}","Выбрано файлов: {0}","{0} ч","{0} ч {1} мин","{0} ч назад","{0} здесь не отвечает. Возможно, у него сменился сетевой адрес:","{0} мин","{0} мин назад","{0} мин {1} с","{0} из {1}","Загружено {0} из {1}; браузер не начал загрузку: {2}.","{0} с","{0} с назад"],"ta":["மேலும் {0}","1 கோப்பு தேர்வானது","ஒரு நகல் {0} இல் சேமிக்கப்படும். கோப்புகள் அனுப்பப்படும் வரை இந்தப் பக்கத்தைத் திறந்தே வைக்கவும். கணினியில் கோப்புகளைப் பக்கத்தில் எங்கு வேண்டுமானாலும் விடலாம்.","ஃபைல்களைச் சேர்","மீண்டும்","{0} கோப்புகளும் பதிவிறங்கின","அதே Wi-Fi இல் இந்த இணைப்பைத் திறக்கும் எவரும், யார் காட்டியிருந்தாலும், இதே கோப்புகளில் இணைவார்கள்.","ஒரே zip ஆக","தனித்தனி கோப்புகளாக","{0} ஐ அடைய முடியவில்லை. அதில் AirWeb ஐத் திறந்தே வைத்து, அதே Wi-Fi இல் இருக்கவும்.","பகிர கோப்புகளைத் தேர்வு செய்யவும்","அழி","இணைப்பில் உள்ளது","நகலெடுக்கப்பட்டது","லிங்க்கை நகலெடு","குறுகிய இணைப்பை நகலெடு","குறுகிய இணைப்பை உருவாக்க முடியவில்லை. மீண்டும் முயலவும்.","{0} ஐ அடைய முடியவில்லை. மீண்டும் முயலவும்.","அனுப்ப முடியவில்லை","அனுப்ப முடியவில்லை. Wi-Fi ஐச் சரிபார்த்து மீண்டும் முயலவும்.","இணைந்துள்ள சாதனங்கள்","முடிந்தது","பதிவிறக்கு","மீண்டும் பதிவிறக்கு","பல கோப்புகளைப் பதிவிறக்கு","{0} ஐப் பதிவிறக்கு","{0} ஐ மீண்டும் பதிவிறக்கு","பதிவிறக்கப்பட்டது","{0} கோப்புகள் பதிவிறங்குகின்றன. பல பதிவிறக்கங்களை அனுமதிக்க உலாவி கேட்டால், அனுமதிக்கவும்.","{1} இல் {0} பதிவிறங்குகிறது…","பதிவிறங்குகிறது…","பதிவிறக்கங்கள்","பகிர கோப்புகளை இங்கே விடவும்","இங்குள்ள அனைவரும் அவற்றைப் பதிவிறக்கலாம்.","குறியீட்டை ஸ்கேன் செய்யவோ நீண்ட இணைப்பைத் தட்டச்சு செய்யவோ முடியாத கணினிக்கு. இது 10 நிமிடங்கள் செயல்படும். மேலுள்ள முழு இணைப்பே நம்பகமானது.","மற்றவர்களிடமிருந்து","{0} இடமிருந்து","புதிய குறுகிய இணைப்பு","எல்லாம் பெறு","ஒருவரை அழை","குறுகிய இணைப்பு உருவாகிறது…","குறுகிய இணைப்பு வேண்டுமா?","எதுவும் இல்லை","{0} இல் போதுமான இடம் இல்லை","இங்கே இன்னும் எதுவும் இல்லை. {0} அல்லது வேறு யாராவது ஒரு கோப்பைச் சேர்த்தால் அது உங்களுக்குத் தெரியும்.","இப்போது","ஏற்கனவே இணைந்துள்ள சாதனத்தில் அழைப்புப் பகுதியைத் திறந்து புதிய குறுகிய இணைப்பைக் கேட்கவும்.","புதிய இணைப்பைத் திற","{0} கோப்புகளின் zip தயாராகிறது…","இந்தப் பக்கத்தின் இணைப்பிற்கான QR குறியீடு","புதிய இணைப்பைப் பெற குறியீட்டை மீண்டும் ஸ்கேன் செய்யவும்.","தேர்வு செய்","அனைத்தையும் தேர்வு செய்","அதைத் தேர்வு செய்து நகலெடுக்கவும்","{0} ஐத் தேர்வு செய்","அனுப்புகிறது","அனுப்பப்பட்டது","பகிரப்பட்டது","நீங்கள் பகிர்ந்தவை","Zip தொடங்கக் காத்திருக்கிறது. எதுவும் பதிவிறங்கவில்லை என்றால் உங்கள் உலாவி தடுக்கலாம். இந்தப் பக்கத்திற்குப் பதிவிறக்கங்களை அனுமதித்து மீண்டும் முயலவும்.","நிறுத்து","நிறுத்தப்பட்டது. {1} இல் {0} பதிவிறங்கின.","தேர்வு செய்ய கோப்புகளைத் தட்டவும்","அந்தக் குறுகிய இணைப்பு காலாவதியானது.","{0} கோப்புகளுள்ள zip பதிவிறங்கி முடிந்தது.","இந்த இணைப்பு மாற்றப்பட்டது.","இந்த இணைப்பு மாற்றப்பட்டது. புதிய இணைப்பில் தொடரவும்.","இந்த இணைப்பு இனி செயல்படாது","இந்த இணைப்பு இனி செயல்படாது. {0} இல் உள்ள புதிய குறியீட்டை ஸ்கேன் செய்யவும்.","இந்தக் குறு இணைப்பு காலாவதியானது அல்லது தவறானது","இங்கே ஏற்கனவே மிக அதிகமான கோப்புகள் உள்ளன","பல தவறான முயற்சிகள்","மீண்டும் முயல்க","{0} ஐ முயற்சி செய்","ஒரு நிமிடம் காத்திருந்து, குறு இணைப்பை மீண்டும் தட்டச்சு செய்யவும்.","காத்திருக்கிறது","முறைக்குக் காத்திருக்கிறது","{0} மற்றும் இணைந்துள்ள மற்ற அனைவரும் பகிர்ந்தவை.","இன்னும் {0} செயல்படும், இந்த Wi-Fi இலுள்ள அனைவருக்கும்.","உங்கள் உலாவி பதிவிறக்கங்களைத் தொடங்கவில்லை. இந்தப் பக்கத்திற்குப் பல பதிவிறக்கங்களை அனுமதிக்கவும் (பொதுவாக முகவரிப் பட்டியில் இருக்கும்), அல்லது zip ஐப் பயன்படுத்தவும்.","Zip: {1} இல் {0} கோப்புகள் வந்தன…","{0} (நீங்கள்)","இங்கே {0} சாதனங்கள்","{0} கோப்புகள் தேர்வாயின","{0} மணி","{0} ம {1} நி","{0} மணி. முன்","{0} இங்கே பதிலளிக்கவில்லை. அது வேறு நெட்வொர்க் முகவரிக்கு மாறியிருக்கலாம்:","{0} நி","{0} நிமிடம் முன்","{0} நி {1} வி","{1} இல் {0}","{1} இல் {0} பதிவிறங்கின; {2} உங்கள் உலாவியால் தொடங்கப்படவில்லை.","{0} வி","{0} வி. முன்"],"te":["మరో {0}","1 ఫైల్ ఎంచుకున్నారు","ఒక కాపీ {0}లో సేవ్ అవుతుంది. ఫైళ్లు పంపడం పూర్తయ్యే వరకు ఈ పేజీని తెరిచి ఉంచండి. కంప్యూటర్‌లో ఫైళ్లను పేజీలో ఎక్కడైనా వదలవచ్చు.","ఫైల్‌లను జోడించండి","మళ్లీ","{0} ఫైళ్లూ డౌన్‌లోడ్ అయ్యాయి","అదే Wi-Fiలో ఈ లింక్ తెరిచిన ఎవరైనా, అది ఎవరు చూపించినా, ఇవే ఫైళ్లలో చేరతారు.","ఒకే zipగా","వేర్వేరు ఫైళ్లుగా","{0}ను చేరుకోలేకపోతున్నాం. అందులో AirWeb తెరిచి ఉంచి, అదే Wi-Fiలో ఉండండి.","పంచుకోవడానికి ఫైళ్లను ఎంచుకోండి","తీసేయండి","కనెక్ట్ అయింది","కాపీ అయింది","లింక్‌ను కాపీ చేయండి","చిన్న లింక్ కాపీ","చిన్న లింక్ చేయలేకపోయాం. మళ్లీ ప్రయత్నించండి.","{0}ను చేరుకోలేకపోయాం. మళ్లీ ప్రయత్నించండి.","పంపలేకపోయాం","పంపలేకపోయాం. Wi-Fi చూసి మళ్లీ ప్రయత్నించండి.","కనెక్ట్ అయిన పరికరాలు","అయింది","డౌన్‌లోడ్","మళ్లీ డౌన్‌లోడ్ చేయండి","ఒకేసారి పలు ఫైళ్లు డౌన్‌లోడ్ చేయండి","{0} డౌన్‌లోడ్ చేయండి","{0} మళ్లీ డౌన్‌లోడ్ చేయండి","డౌన్‌లోడ్ అయింది","{0} ఫైళ్లు డౌన్‌లోడ్ అవుతున్నాయి. ఒకేసారి పలు డౌన్‌లోడ్‌లకు బ్రౌజర్ అనుమతి అడిగితే, అనుమతించండి.","{1}లో {0} డౌన్‌లోడ్ అవుతోంది…","డౌన్‌లోడ్ అవుతోంది…","డౌన్‌లోడ్‌లు","పంచుకోవడానికి ఫైళ్లను ఇక్కడ వదలండి","ఇక్కడ ఉన్న అందరూ వీటిని డౌన్‌లోడ్ చేసుకోవచ్చు.","కోడ్ స్కాన్ చేయలేని లేదా పొడవైన లింక్ టైప్ చేయలేని కంప్యూటర్ కోసం. ఇది 10 నిమిషాలు పనిచేస్తుంది. పైనున్న పూర్తి లింకే నమ్మదగినది.","ఇతరుల నుండి","{0} నుండి","కొత్త చిన్న లింక్","అన్నీ తీసుకో","ఎవరినైనా పిలవండి","చిన్న లింక్ తయారవుతోంది…","చిన్న లింక్ కావాలా?","ఏవీ లేవు","{0}లో సరిపడా స్థలం లేదు","ఇక్కడ ఇంకా ఏమీ లేదు. {0} లేదా ఇంకెవరైనా ఫైల్ జోడిస్తే అది మీకు కనిపిస్తుంది.","ఇప్పుడే","ఇప్పటికే కనెక్ట్ అయిన పరికరంలో ఆహ్వానం భాగాన్ని తెరిచి కొత్త చిన్న లింక్ అడగండి.","కొత్త లింక్ తెరవండి","{0} ఫైళ్ల zip తయారవుతోంది…","ఈ పేజీ లింక్ QR కోడ్","కొత్త లింక్ కోసం కోడ్‌ను మళ్లీ స్కాన్ చేయండి.","ఎంచుకోండి","అన్నీ ఎంచుకోండి","దాన్ని ఎంచుకుని కాపీ చేయండి","{0} ఎంచుకోండి","పంపుతోంది","పంపబడింది","పంచుకున్నది","మీరు పంచుకున్నవి","Zip మొదలయ్యే వరకు వేచి ఉంది. ఏదీ డౌన్‌లోడ్ కాకపోతే మీ బ్రౌజర్ ఆపుతూ ఉండవచ్చు. ఈ పేజీకి డౌన్‌లోడ్‌లను అనుమతించి మళ్లీ ప్రయత్నించండి.","ఆపివేయండి","ఆపారు. {1}లో {0} డౌన్‌లోడ్ అయ్యాయి.","ఎంచుకోవడానికి ఫైళ్లను నొక్కండి","ఆ చిన్న లింక్ గడువు ముగిసింది.","{0} ఫైళ్ల zip డౌన్‌లోడ్ పూర్తయింది.","ఈ లింక్ మారింది.","ఈ లింక్ మారింది. కొత్త లింక్‌లో కొనసాగండి.","ఈ లింక్ ఇక పనిచేయదు","ఈ లింక్ ఇక పనిచేయదు. {0}లో కొత్త కోడ్‌ను స్కాన్ చేయండి.","ఈ చిన్న లింక్ గడువు ముగిసింది లేదా సరైనది కాదు","ఇక్కడ ఇప్పటికే చాలా ఎక్కువ ఫైళ్లు ఉన్నాయి","చాలా తప్పు ప్రయత్నాలు","మళ్లీ ప్రయత్నించండి","{0} ప్రయత్నించండి","ఒక నిమిషం ఆగి, చిన్న లింక్‌ను మళ్లీ టైప్ చేయండి.","వేచి ఉంది","వంతు కోసం వేచి ఉంది","{0}, కనెక్ట్ అయిన మిగతా అందరూ పంచుకున్నవి.","ఇంకా {0} పనిచేస్తుంది, ఈ Wi-Fiలోని అందరికీ.","మీ బ్రౌజర్ డౌన్‌లోడ్‌లను మొదలుపెట్టలేదు. ఈ పేజీకి పలు డౌన్‌లోడ్‌లను అనుమతించండి (సాధారణంగా చిరునామా బార్‌లో ఉంటుంది), లేదా zip వాడండి.","Zip: {1}లో {0} ఫైళ్లు చేరాయి…","{0} (మీరు)","ఇక్కడ {0} పరికరాలు","{0} ఫైళ్లు ఎంచుకున్నారు","{0} గం","{0} గం {1} ని","{0} గం. క్రితం","{0} ఇక్కడ స్పందించడం లేదు. అది వేరే నెట్‌వర్క్ చిరునామాకు మారి ఉండవచ్చు:","{0} ని","{0} నిమిషాల క్రితం","{0} ని {1} సె","{1}లో {0}","{1}లో {0} డౌన్‌లోడ్ అయ్యాయి; {2} మీ బ్రౌజర్ మొదలుపెట్టలేదు.","{0} సె","{0} సె. క్రితం"],"zh-Hans":["还有 {0} 个","已选择 1 个文件","副本会保存在 {0} 上。在文件发送完成前，请保持此页面打开。在电脑上，你也可以将文件拖放到页面的任意位置。","添加文件","再次","已下载全部 {0} 个文件","同一 Wi-Fi 上的任何人打开此链接都会看到相同的文件，无论链接是谁给他们的。","打包为一个 zip","作为单独的文件","无法连接 {0}。请在它上面保持 AirWeb 打开，并连接同一 Wi-Fi。","选择要共享的文件","清除","已连接","已复制","复制链接","复制短链接","无法生成短链接。请重试。","无法连接 {0}。请重试。","无法发送","无法发送。请检查 Wi-Fi 后重试。","已连接的设备","完成","下载","重新下载","下载多个文件","下载 {0}","重新下载 {0}","已下载","正在下载 {0} 个文件。如果浏览器询问是否允许下载多个文件，请选择“允许”。","正在下载第 {0} 个，共 {1} 个…","正在下载…","下载","拖放文件以共享","这里的每个人都可以下载它们。","适用于无法扫描二维码或输入长链接的电脑。有效期为 10 分钟。上方的完整链接仍是值得信任的那一个。","来自他人","来自 {0}","获取新的短链接","全部获取","邀请他人","正在生成短链接…","需要短链接吗？","无","{0} 上空间不足","这里还什么都没有。当 {0} 或其他人添加文件时，它会显示给你。","现在","在已连接的设备上打开“邀请”部分，并申请一个新的短链接。","打开新链接","正在将 {0} 个文件打包为 zip…","此页面链接的二维码","再次扫描二维码以获取新链接。","选择","全选","选中后复制","选择 {0}","正在发送","已发送","已共享","由你共享","仍在等待 zip 开始下载。如果没有任何下载，可能是浏览器阻止了它。请允许此页面下载，然后重试。","停止","已停止。已下载 {0} 个，共 {1} 个。","轻点文件以选择","该短链接已过期。","包含 {0} 个文件的 zip 已下载完成。","此链接已被替换。","此链接已被替换。请在新链接上继续。","此链接已失效","此链接已失效。请扫描 {0} 上的新二维码。","此短链接已过期或不正确","这里的文件已经太多了","错误次数过多","重试","试试 {0}","请等待一分钟，然后重新输入短链接。","等待中","正在排队等待","{0} 以及其他所有已连接的人共享的内容。","此 Wi-Fi 上的任何人都还可以使用 {0}。","你的浏览器没有开始下载。请为此页面允许下载多个文件（地址栏通常会提供此选项），或使用 zip。","Zip：已处理 {0} 个，共 {1} 个文件…","{0}（你）","这里有 {0} 台设备","已选择 {0} 个文件","{0} 小时","{0} 小时 {1} 分钟","{0} 小时前","{0} 在这里没有应答。它可能已换到另一个网络地址：","{0} 分钟","{0} 分钟前","{0} 分 {1} 秒","{0}/{1}","已下载 {0} 个，共 {1} 个；你的浏览器没有开始下载其余 {2} 个。","{0} 秒","{0} 秒前"],"zh-Hant":["還有 {0} 個","已選擇 1 個檔案","副本會儲存在 {0} 上。在檔案傳送完成前，請保持此頁面開啟。在電腦上，你也可以將檔案拖放到頁面的任意位置。","新增檔案","再次","已下載全部 {0} 個檔案","同一 Wi-Fi 上的任何人開啟此連結都會看到相同的檔案，無論連結是誰給他們的。","打包為一個 zip","作為單獨的檔案","無法連線 {0}。請在它上面保持 AirWeb 開啟，並連線同一 Wi-Fi。","選擇要共享的檔案","清除","已連線","已複製","複製連結","複製短連結","無法生成短連結。請重試。","無法連線 {0}。請重試。","無法傳送","無法傳送。請檢查 Wi-Fi 後重試。","已連線的裝置","完成","下載","重新下載","下載多個檔案","下載 {0}","重新下載 {0}","已下載","正在下載 {0} 個檔案。如果瀏覽器詢問是否允許下載多個檔案，請選擇「允許」。","正在下載第 {0} 個，共 {1} 個…","正在下載…","下載","拖放檔案以共享","這裡的每個人都可以下載它們。","適用於無法掃描QR 碼或輸入長連結的電腦。有效期為 10 分鐘。上方的完整連結仍是值得信任的那一個。","來自他人","來自 {0}","獲取新的短連結","全部獲取","邀請他人","正在生成短連結…","需要短連結嗎？","無","{0} 上空間不足","這裡還什麼都沒有。當 {0} 或其他人新增檔案時，它會顯示給你。","現在","在已連線的裝置上開啟「邀請」部分，並要求一個新的短連結。","開啟新連結","正在將 {0} 個檔案打包為 zip…","此頁面連結的QR 碼","再次掃描QR 碼以獲取新連結。","選擇","全選","選中後複製","選擇 {0}","正在傳送","已傳送","已共享","由你共享","仍在等待 zip 開始下載。如果沒有任何下載，可能是瀏覽器阻止了它。請允許此頁面下載，然後重試。","停止","已停止。已下載 {0} 個，共 {1} 個。","點一下檔案以選擇","該短連結已過期。","包含 {0} 個檔案的 zip 已下載完成。","此連結已被替換。","此連結已被替換。請在新連結上繼續。","此連結已失效","此連結已失效。請掃描 {0} 上的新QR 碼。","此短連結已過期或不正確","這裡的檔案已經太多了","錯誤次數過多","重試","試試 {0}","請等待一分鐘，然後重新輸入短連結。","等待中","正在排隊等待","{0} 以及其他所有已連線的人共享的內容。","此 Wi-Fi 上的任何人都還可以使用 {0}。","你的瀏覽器沒有開始下載。請為此頁面允許下載多個檔案（位址列通常會提供此選項），或使用 zip。","Zip：已處理 {0} 個，共 {1} 個檔案…","{0}（你）","這裡有 {0} 台裝置","已選擇 {0} 個檔案","{0} 小時","{0} 小時 {1} 分鐘","{0} 小時前","{0} 在這裡沒有應答。它可能已換到另一個網路位址：","{0} 分鐘","{0} 分鐘前","{0} 分 {1} 秒","{0}/{1}","已下載 {0} 個，共 {1} 個；你的瀏覽器沒有開始下載其餘 {2} 個。","{0} 秒","{0} 秒前"]};
+  var lang = "en", words = {};
+  (function () {
+    var want = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"];
+    for (var i = 0; i < want.length; i++) {
+      var tag = String(want[i]).toLowerCase(), l = tag.split("-")[0];
+      // Chinese by its script: zh-TW, zh-HK and zh-MO are Traditional, the rest Simplified.
+      if (l === "zh") l = /hant|-tw|-hk|-mo/.test(tag) && !/hans/.test(tag) ? "zh-Hant" : "zh-Hans";
+      if (l === "en") return;
+      if (!WORDS.en || !WORDS[l]) continue;
+      lang = l;
+      for (var k = 0; k < WORDS.en.length; k++) if (WORDS[l][k]) words[WORDS.en[k]] = WORDS[l][k];
+      document.documentElement.lang = l;
+      if (/^(ar|arz|apc|ary|afb|acm|fa|he|ur)$/.test(l)) document.documentElement.dir = "rtl"; // the page mirrors; links, codes and names keep their own direction
+      return;
+    }
+  })();
+  function T(english) {
+    var with_ = arguments, s = words.hasOwnProperty(english) ? words[english] : english;
+    return s.replace(/\{(\d)\}/g, function (all, n) { var v = with_[+n + 1]; return v == null ? "" : String(v); });
+  }
+  // The texts written in the page above: data-w is the text in it (the host's name in it is {0}), data-wl its spoken label.
+  (function () {
+    var es = document.querySelectorAll("[data-w]"), i, n;
+    if (lang !== "en") for (i = 0; i < es.length; i++) {
+      var name = es[i].querySelector(".pname"), key = "";
+      for (n = es[i].firstChild; n; n = n.nextSibling) key += n === name ? "{0}" : n.textContent;
+      if (!words.hasOwnProperty(key)) continue;
+      var parts = words[key].split("{0}");
+      while (es[i].firstChild) es[i].removeChild(es[i].firstChild);
+      for (n = 0; n < parts.length; n++) {
+        if (n && name) es[i].appendChild(name.cloneNode(true));
+        es[i].appendChild(document.createTextNode(parts[n]));
+      }
+    }
+    es = document.querySelectorAll("[data-wl]");
+    for (i = 0; i < es.length; i++) {
+      var at = es[i].hasAttribute("alt") ? "alt" : "aria-label";
+      es[i].setAttribute(at, T(es[i].getAttribute(at)));
+    }
+  })();
+
+  // A link that opens nothing: the host serves this page with the reason in data-stop, and it only says so.
+  var stop = document.body.getAttribute("data-stop");
+  if (stop) {
+    var why = stop === "short" ? [T("This short link has expired or isn't right"), T("On a device that is already connected, open the Invite section and ask for a new short link.")]
+      : stop === "wait" ? [T("Too many wrong tries"), T("Wait a minute, then type the short link again.")]
+      : [T("This link has stopped working"), T("Scan the code again to get a new link.")];
+    var only = document.querySelector("main");
+    only.innerHTML = '<header><p class="eyebrow">AirWeb</p><h1></h1><p class="empty"></p></header>';
+    only.querySelector("h1").textContent = why[0];
+    only.querySelector(".empty").textContent = why[1];
+    document.title = "AirWeb";
+    return;
+  }
+
+  var m = /[?&]t=([^&#]+)/.exec(location.search);
+  var token = m ? m[1] : "";
+  var host = document.body.getAttribute("data-name") || "AirWeb";
+  var free = -1;
+  var offline = false;
+  var version = "";
+  var polling = null;
+
+  // ---- who this page is: a random id for this tab and a label such as "Chrome (Windows)" ----
+
+  function randomId() {
+    var a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", s = "", i;
+    var bytes = null;
+    try { bytes = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(bytes); } catch (e) { bytes = null; }
+    for (i = 0; i < 16; i++) s += a.charAt((bytes ? bytes[i] : Math.floor(Math.random() * 256)) % a.length);
+    return s;
+  }
+  // One id per browser (not per tab), so what it has already downloaded stays greyed out after a refresh.
+  var me = null;
+  try { me = localStorage.getItem("airweb-id"); } catch (e) {}
+  if (!me) { try { me = sessionStorage.getItem("airweb-id"); } catch (e) {} }
+  if (!me || !/^[A-Za-z0-9_-]{8,40}$/.test(me)) {
+    me = randomId();
+    try { localStorage.setItem("airweb-id", me); } catch (e) { try { sessionStorage.setItem("airweb-id", me); } catch (e2) {} }
+  }
+  function deviceLabel() {
+    var ua = navigator.userAgent || "", b = "Browser", os = "";
+    if (/Edg\//.test(ua)) b = "Edge";
+    else if (/OPR\/|Opera/.test(ua)) b = "Opera";
+    else if (/SamsungBrowser/.test(ua)) b = "Samsung Internet";
+    else if (/Firefox\/|FxiOS/.test(ua)) b = "Firefox";
+    else if (/Chrome\/|CriOS/.test(ua)) b = "Chrome";
+    else if (/Safari\//.test(ua)) b = "Safari";
+    if (/iPhone/.test(ua)) os = "iPhone";
+    else if (/iPad/.test(ua)) os = "iPad";
+    else if (/Android/.test(ua)) os = "Android";
+    else if (/Windows/.test(ua)) os = "Windows";
+    else if (/Macintosh|Mac OS X/.test(ua)) os = (navigator.maxTouchPoints > 1 ? "iPad" : "Mac");
+    else if (/CrOS/.test(ua)) os = "ChromeOS";
+    else if (/Linux/.test(ua)) os = "Linux";
+    return os ? b + " (" + os + ")" : b; // only names, so it reads the same in every language
+  }
+  var label = deviceLabel();
+
+  function api(path) {
+    return path + (path.indexOf("?") < 0 ? "?" : "&") + "t=" + token;
+  }
+  function who() { return "&c=" + encodeURIComponent(me) + "&w=" + encodeURIComponent(label); }
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.appendChild(document.createTextNode(text));
+    return e;
+  }
+  function size(n) {
+    if (n == null || n < 0) return "";
+    if (n < 1024) return n + " B";
+    var u = ["KB", "MB", "GB", "TB"], i = -1;
+    do { n = n / 1024; i++; } while (n >= 1024 && i < u.length - 1);
+    return (n < 10 ? n.toFixed(1) : Math.round(n)) + " " + u[i];
+  }
+  // "62 MB/s": bytes over milliseconds.
+  function rate(bytes, ms) {
+    if (!(ms > 0) || !(bytes > 0)) return "";
+    return size(bytes * 1000 / ms) + "/s";
+  }
+  // "4.2 s", "22 s", "1 min 5 s", "2 min", "1 h 2 min": how long it took, like the apps' transfer cards.
+  function took(ms) {
+    var s = ms / 1000;
+    if (s < 10) return T("{0} s", Math.max(0.1, s).toFixed(1));
+    s = Math.round(s);
+    if (s < 60) return T("{0} s", s);
+    var m = Math.floor(s / 60), r = s % 60;
+    if (m < 60) return r ? T("{0} min {1} s", m, r) : T("{0} min", m);
+    var h = Math.floor(m / 60), mm = m % 60;
+    return mm ? T("{0} h {1} min", h, mm) : T("{0} h", h);
+  }
+
+  // "Now", "10 sec ago", "1 min ago", "2 hr ago", then the date. Times are local-clock ms.
+  var skew = 0; // host clock minus this device's clock
+  function ago(t) {
+    var s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (s < 10) return T("Now");
+    if (s < 60) return T("{0} sec ago", Math.floor(s / 10) * 10);
+    if (s < 3600) return T("{0} min ago", Math.floor(s / 60));
+    if (s < 86400) return T("{0} hr ago", Math.floor(s / 3600));
+    return new Date(t).toLocaleDateString(lang === "en" ? undefined : lang);
+  }
+  // An element whose text is "<prefix><time><suffix>", refreshed by the timer below.
+  function timed(e, prefix, t, suffix) {
+    e.setAttribute("data-t", String(t));
+    e.setAttribute("data-p", prefix);
+    e.setAttribute("data-x", suffix || "");
+    e.textContent = prefix + ago(t) + (suffix || "");
+    return e;
+  }
+  setInterval(function () {
+    var es = document.querySelectorAll("[data-t]");
+    for (var i = 0; i < es.length; i++) es[i].textContent = es[i].getAttribute("data-p") + ago(+es[i].getAttribute("data-t")) + (es[i].getAttribute("data-x") || "");
+  }, 2000);
+
+  var statusBase = T("Connected");
+  function setStatus(text, bad) {
+    $("status-text").textContent = text;
+    $("status").className = bad ? "status bad" : "status";
+  }
+
+  // A persistent notice under the title: "this link moved" (with the new one) or "can't reach the host here, try these".
+  var bannerKind = "", alts = [], failures = 0;
+  function showBanner(kind, text, links) {
+    bannerKind = kind;
+    $("banner-text").textContent = text;
+    var box = $("banner-links");
+    while (box.firstChild) box.removeChild(box.firstChild);
+    for (var i = 0; i < links.length; i++) {
+      var a = document.createElement("a");
+      a.href = links[i].href;
+      a.textContent = links[i].label;
+      box.appendChild(a);
+    }
+    $("banner").className = "banner";
+  }
+  function hideBanner(kind) {
+    if (bannerKind !== kind) return;
+    bannerKind = "";
+    $("banner").className = "banner hidden";
+  }
+
+  function setHost(name) {
+    if (!name || name === host) return;
+    host = name;
+    $("title").textContent = name;
+    document.title = name + " · AirWeb";
+    var ps = document.querySelectorAll(".pname");
+    for (var i = 0; i < ps.length; i++) ps[i].textContent = name;
+  }
+
+  // ---- who is here ----
+
+  var lastPeers = "";
+  function renderPeers(list, count) {
+    var key = JSON.stringify(list) + count;
+    if (key === lastPeers) return;
+    lastPeers = key;
+    var ul = $("who");
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    var others = 0;
+    for (var i = 0; i < list.length; i++) {
+      var mine = list[i].id === me;
+      if (!mine) others++;
+      ul.appendChild(el("li", mine ? "me" : "", mine ? T("{0} (you)", list[i].name) : list[i].name));
+    }
+    if (count > list.length) ul.appendChild(el("li", "", T("+{0} more", count - list.length)));
+    var here = Math.max(count, list.length);
+    statusBase = here > 1 ? T("Connected") + " · " + T("{0} devices here", here) : T("Connected");
+    if (!offline && $("status").className === "status") setStatus(statusBase, false);
+  }
+
+  // ---- the shared pool ----
+
+  var ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+  var ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  var files = [];        // what others shared, newest first: the part you can download and select
+  var mineFiles = [];    // what this browser shared
+  var rows = {};         // id -> {li, name, sub, btn, btnText, cb, f, own}
+  var sel = {};          // id -> true: ticked (only while selecting)
+  var got = {};          // id -> true: this browser has downloaded it in full (the host tells us)
+  var dl = {};           // id -> [bytes, ms, done]: the host's timing of this browser's downloads
+  var dlSeen = {};       // id -> [bytes, time]: the previous reading, for the live speed
+  var dlSpeed = {};      // id -> "52 MB/s" between the last two readings
+  var act = {};          // id -> true: being sent to this browser right now
+  var gotCount = 0;      // the host's count of "got", sent back so it only resends the list when it changed
+  var lastList = "";
+  var selecting = false;
+
+  // ids=1-40,1000001: runs of consecutive ids written as ranges, so even a big selection is a short link
+  function rangeString(ids) {
+    var a = ids.slice().sort(function (x, y) { return x - y; }), out = [], i = 0;
+    while (i < a.length) {
+      var j = i;
+      while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+      out.push(j > i ? a[i] + "-" + a[j] : String(a[i]));
+      i = j + 1;
+    }
+    return out.join(",");
+  }
+
+  function fileUrl(f) { return api("/d/" + f.id + "/" + encodeURIComponent(f.name)) + "&c=" + encodeURIComponent(me); }
+  function zipUrl(ids) { return api("/z?ids=" + encodeURIComponent(rangeString(ids))) + "&c=" + encodeURIComponent(me); }
+
+  // Starts a download without leaving the page (an error answer then just fails the download).
+  function startDownload(url, name) {
+    var a = el("a");
+    a.href = url;
+    a.setAttribute("download", name || "");
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function paintRow(r) {
+    var f = r.f;
+    if (r.own) {
+      var pre0 = (f.size >= 0 ? size(f.size) + " · " : "");
+      if (f.added > 0) timed(r.sub, pre0, f.added - skew, "");
+      else { r.sub.removeAttribute("data-t"); r.sub.textContent = pre0.replace(/ · $/, ""); }
+      return;
+    }
+    var isGot = !!got[f.id], isAct = !!act[f.id];
+    r.li.className = "pick" + (isGot ? " got" : "") + (sel[f.id] ? " sel" : "") + (isAct ? " busy" : "");
+    r.btnText.textContent = isGot ? T("Again") : T("Download");
+    r.btn.setAttribute("aria-label", isGot ? T("Download {0} again", f.name) : T("Download {0}", f.name));
+    r.btn.title = isGot ? T("Download again") : T("Download");
+    var pre = (f.size >= 0 ? size(f.size) + " · " : "") + T("From {0}", f.by || host) + " · ";
+    var suffix = isAct ? " · " + T("Downloading…") : (isGot ? " · " + T("Downloaded") : "");
+    // The host times each download (dl): live speed while it runs, time taken and average speed once done.
+    var d = dl[f.id];
+    if (isAct && d && !d[2]) {
+      var pct = f.size > 0 ? Math.min(99, Math.floor(d[0] * 100 / f.size)) + "% · " : "";
+      var sp = dlSpeed[f.id] || rate(d[0], d[1]);
+      suffix = " · " + T("Downloading…") + (pct || sp ? " · " + pct + sp : "");
+      if (!sp) suffix = suffix.replace(/ · $/, "");
+    } else if (isGot && d && d[2]) {
+      var avg = rate(d[0], d[1]);
+      suffix = " · " + T("Downloaded") + " · " + took(d[1]) + (avg ? " · " + avg : "");
+    }
+    if (f.added > 0) timed(r.sub, pre, f.added - skew, suffix);
+    else { r.sub.removeAttribute("data-t"); r.sub.textContent = pre.replace(/ · $/, "") + suffix; }
+    r.cb.checked = !!sel[f.id];
+  }
+
+  function newest(a, b) { return (b.added || 0) - (a.added || 0) || b.id - a.id; }
+
+  function renderFiles(list) {
+    var key = JSON.stringify(list);
+    if (key === lastList) return;
+    lastList = key;
+    // Newest first: what was just added is what people are looking for.
+    var all = list.slice().sort(newest), i;
+    files = all.filter(function (f) { return !f.own; });
+    mineFiles = all.filter(function (f) { return f.own; });
+    var present = {};
+    for (i = 0; i < files.length; i++) present[files[i].id] = true;
+    for (var id in sel) if (!present[id]) delete sel[id];
+    rows = {};
+
+    var ul = $("files");
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    var frag = document.createDocumentFragment();
+    for (i = 0; i < files.length; i++) {
+      var f = files[i];
+      var li = el("li", "pick");
+      var tick = el("label", "tick");
+      var cb = el("input");
+      cb.type = "checkbox";
+      cb.setAttribute("aria-label", T("Select {0}", f.name));
+      var box = el("span", "tickbox");
+      box.innerHTML = ICON_CHECK;
+      tick.appendChild(cb);
+      tick.appendChild(box);
+      var info = el("div", "info");
+      var name = el("p", "name", f.name);
+      var sub = el("p", "sub");
+      info.appendChild(name);
+      info.appendChild(sub);
+      var a = el("a", "btn dl");
+      a.innerHTML = ICON_DL;
+      var t = el("span", "t", T("Download"));
+      a.appendChild(t);
+      a.href = fileUrl(f);
+      a.setAttribute("download", f.name);
+      li.appendChild(tick);
+      li.appendChild(info);
+      li.appendChild(a);
+      frag.appendChild(li);
+      var r = { li: li, name: name, sub: sub, btn: a, btnText: t, cb: cb, f: f, own: false };
+      rows[f.id] = r;
+      (function (r) {
+        r.cb.onchange = function () { if (r.cb.checked) sel[r.f.id] = true; else delete sel[r.f.id]; paintRow(r); updateBulk(); };
+        // In select mode the whole row is the tick box (the round tick itself works natively).
+        r.li.onclick = function (e) {
+          if (!selecting) return;
+          for (var n = e.target; n && n !== r.li; n = n.parentNode) if (n === r.cb.parentNode) return;
+          r.cb.checked = !r.cb.checked;
+          r.cb.onchange();
+        };
+        r.btn.onclick = function () { schedule(700); }; // the host will say "downloading" in a moment
+      })(r);
+      paintRow(r);
+    }
+    ul.appendChild(frag);
+
+    var mul = $("mine");
+    while (mul.firstChild) mul.removeChild(mul.firstChild);
+    var mfrag = document.createDocumentFragment();
+    for (i = 0; i < mineFiles.length; i++) {
+      var mf = mineFiles[i];
+      var mli = el("li");
+      var minfo = el("div", "info");
+      var mname = el("p", "name", mf.name);
+      var msub = el("p", "sub");
+      minfo.appendChild(mname);
+      minfo.appendChild(msub);
+      var badge = el("span", "badge");
+      badge.innerHTML = ICON_CHECK;
+      badge.appendChild(document.createTextNode(T("Shared")));
+      mli.appendChild(minfo);
+      mli.appendChild(badge);
+      mfrag.appendChild(mli);
+      var mr = { li: mli, name: mname, sub: msub, f: mf, own: true };
+      rows["m" + mf.id] = mr;
+      paintRow(mr);
+    }
+    mul.appendChild(mfrag);
+
+    $("dl-empty").className = files.length ? "empty hidden" : "empty";
+    var oc = $("oth-count"); oc.textContent = String(files.length); oc.className = files.length ? "pill" : "pill hidden";
+    var mc = $("mine-count"); mc.textContent = String(mineFiles.length); mc.className = mineFiles.length ? "pill" : "pill hidden";
+    updateBulk();
+  }
+
+  // Greys out what this browser already has and marks what is arriving; no rebuild.
+  function applyStates() {
+    for (var id in rows) paintRow(rows[id]);
+    updateBulk();
+  }
+
+  // ---- select, get all, download selected (one zip or separate files) ----
+
+  function chosen() { return files.filter(function (f) { return sel[f.id]; }); }
+
+  var sayText = "", sayTimer = null;
+  function say(text) {
+    sayText = text || "";
+    var p = $("bulk-status");
+    p.textContent = sayText;
+    p.className = sayText ? "sheet-status" : "sheet-status hidden";
+    if (sayTimer) { clearTimeout(sayTimer); sayTimer = null; }
+    // A message left over after a download finishes goes away by itself.
+    if (sayText && !selecting && !batch && !zipWatch) sayTimer = setTimeout(function () { say(""); }, 9000);
+    updateBulk();
+  }
+
+  function updateBulk() {
+    var n = files.length, k = 0, i;
+    if (selecting && n < 2) selecting = false;
+    for (i = 0; i < n; i++) if (sel[files[i].id]) k++;
+    var sec = $("others-sec");
+    sec.className = (n > 1 ? "can" : "") + (selecting ? " selecting" : "");
+    $("selmode").setAttribute("aria-pressed", selecting ? "true" : "false");
+    $("selall").textContent = k === n && n > 0 ? T("None") : T("Select all");
+    var busyNow = !!batch || !!zipWatch;
+    var show = selecting || busyNow || !!sayText;
+    $("bulk").className = show ? "sheet" : "sheet hidden";
+    document.body.className = show ? "sheet-on" : "";
+    $("selcount").textContent = k > 0 ? (k === 1 ? T("1 file selected") : T("{0} files selected", k)) : (selecting ? T("Tap files to select") : (busyNow ? T("Downloading…") : T("Downloads")));
+    $("clear").className = selecting && k > 0 && !busyNow ? "sheet-link" : "sheet-link hidden";
+    $("dl-zip").className = selecting && k > 1 && !busyNow ? "sbtn primary" : "sbtn primary hidden";
+    $("dl-files").textContent = k === 1 ? T("Download") : T("As separate files");
+    $("dl-files").className = selecting && !busyNow ? (k > 1 ? "sbtn" : "sbtn primary") : "sbtn hidden";
+    $("dl-stop").className = batch ? "sbtn" : "sbtn hidden";
+    $("dl-zip").disabled = false;
+    $("dl-files").disabled = k === 0;
+  }
+
+  function startSelecting(all) {
+    selecting = true;
+    sel = {};
+    if (all) for (var i = 0; i < files.length; i++) sel[files[i].id] = true;
+    applyStates();
+  }
+  function stopSelecting() { selecting = false; sel = {}; applyStates(); }
+
+  $("selmode").onclick = function () { startSelecting(false); };
+  $("getall").onclick = function () { startSelecting(true); };
+  $("seldone").onclick = stopSelecting;
+  $("selall").onclick = function () {
+    var every = files.length > 0 && files.every(function (f) { return sel[f.id]; });
+    sel = {};
+    if (!every) for (var i = 0; i < files.length; i++) sel[files[i].id] = true;
+    applyStates();
+  };
+  $("clear").onclick = function () { sel = {}; applyStates(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && selecting) stopSelecting(); });
+
+  // One zip: the host streams it (a real size is announced, so the browser shows progress).
+  var zipWatch = null;
+  $("dl-zip").onclick = function () {
+    var list = chosen();
+    if (list.length < 2 || batch) return;
+    var ids = list.map(function (f) { return f.id; });
+    startDownload(zipUrl(ids), "AirWeb-" + ids.length + "-files.zip");
+    zipWatch = { ids: ids, at: Date.now(), seen: false };
+    say(T("Preparing a zip of {0} files…", ids.length));
+    schedule(700);
+  };
+  function watchZip() {
+    if (!zipWatch) return;
+    var n = 0, i;
+    for (i = 0; i < zipWatch.ids.length; i++) if (got[zipWatch.ids[i]]) n++;
+    if (n > 0) zipWatch.seen = true;
+    if (n === zipWatch.ids.length) { zipWatch = null; say(T("The zip with {0} files has finished downloading.", n)); return; }
+    if (zipWatch.seen) say(T("Zip: {0} of {1} files through…", n, zipWatch.ids.length));
+    else if (Date.now() - zipWatch.at > 20000) say(T("Still waiting for the zip to start. If nothing is downloading, your browser may be blocking it. Allow downloads for this page and try again."));
+  }
+
+  // Separate files, a few at a time. The host says when each one arrived in full, so none is started too early.
+  var batch = null;
+  var PARALLEL = 4;
+  $("dl-files").onclick = function () {
+    if (batch) return;
+    var list = chosen();
+    if (!list.length) return;
+    batch = { list: list.slice(), next: 0, flight: {}, done: 0, skipped: 0, seen: false, at: Date.now() };
+    say(list.length > 1 ? T("Downloading {0} files. If your browser asks to allow multiple downloads, choose Allow.", list.length) : T("Downloading…"));
+    pumpBatch();
+    schedule(700);
+  };
+  $("dl-stop").onclick = function () { endBatch(T("Stopped. {0} of {1} were downloaded.", batch.done, batch.list.length)); };
+
+  function endBatch(msg) { batch = null; say(msg); }
+
+  function pumpBatch() {
+    if (!batch) return;
+    var now = Date.now(), id;
+    for (id in batch.flight) {
+      if (got[id]) { delete batch.flight[id]; batch.done++; batch.seen = true; }
+      else if (act[id]) batch.seen = true;
+      else if (now - batch.flight[id] > 25000 && batch.seen) { delete batch.flight[id]; batch.skipped++; } // never started by the browser
+    }
+    if (!batch.seen && batch.next > 0 && now - batch.at > 30000) {
+      endBatch(T("Your browser didn't start the downloads. Allow multiple downloads for this page (the address bar usually offers it), or use the zip."));
+      return;
+    }
+    var inFlight = Object.keys(batch.flight).length;
+    while (inFlight < PARALLEL && batch.next < batch.list.length) {
+      var f = batch.list[batch.next++];
+      batch.flight[f.id] = Date.now();
+      startDownload(fileUrl(f), f.name);
+      inFlight++;
+    }
+    var total = batch.list.length;
+    if (batch.next >= total && Object.keys(batch.flight).length === 0) {
+      var ms = Date.now() - batch.at;
+      var bytes = batch.list.reduce(function (sum, f) { return sum + (f && f.size > 0 ? f.size : 0); }, 0);
+      var avg = batch.skipped ? "" : rate(bytes, ms);
+      endBatch(batch.skipped ? T("{0} of {1} downloaded; {2} weren't started by your browser.", batch.done, total, batch.skipped)
+        : (total === 1 ? T("Downloaded") : T("All {0} files downloaded", total)) + " · " + took(ms) + (avg ? " · " + avg : ""));
+      return;
+    }
+    say(T("Downloading {0} of {1}…", Math.min(batch.done + inFlight, total), total));
+  }
+
+  // ---- polling: the host says how often (slower with more people); hidden tabs ask less ----
+
+  var pollMs = 3000;
+  function schedule(ms) {
+    if (polling) clearTimeout(polling);
+    polling = setTimeout(poll, ms);
+  }
+  function poll() {
+    var x = new XMLHttpRequest();
+    x.open("GET", api("/api/state?v=" + encodeURIComponent(version) + "&g=" + gotCount) + who(), true);
+    x.timeout = 8000;
+    x.onload = function () {
+      if (x.status === 200) {
+        try {
+          var s = JSON.parse(x.responseText);
+          failures = 0;
+          if (s.moved) {
+            // The host gave this session a new link: say so for good, with the way there.
+            var to = location.protocol + "//" + location.host + s.moved;
+            showBanner("moved", T("This link has been replaced. Continue on the new link."), [{ label: T("Open the new link"), href: to }]);
+            setStatus(T("This link has been replaced."), true);
+            schedule(5000);
+            return;
+          }
+          if (s.alts) alts = s.alts;
+          hideBanner("lost");
+          setHost(s.name);
+          free = typeof s.free === "number" ? s.free : -1;
+          if (typeof s.now === "number") skew = s.now - Date.now();
+          if (typeof s.poll === "number") pollMs = Math.min(Math.max(s.poll, 1500), 15000);
+          if (s.files) { renderFiles(s.files); version = s.v || ""; }
+          if (s.got) { got = {}; for (var gi = 0; gi < s.got.length; gi++) got[s.got[gi]] = true; }
+          if (typeof s.gn === "number") gotCount = s.gn;
+          act = {}; if (s.act) for (var ai = 0; ai < s.act.length; ai++) act[s.act[ai]] = true;
+          if (s.dl) {
+            var nowT = Date.now(), di;
+            for (di in s.dl) {
+              var cur = s.dl[di], prev = dlSeen[di];
+              if (!cur[2] && prev && cur[0] >= prev[0] && nowT > prev[1]) dlSpeed[di] = rate(cur[0] - prev[0], nowT - prev[1]);
+              if (cur[2]) delete dlSpeed[di];
+              dlSeen[di] = [cur[0], nowT];
+            }
+            dl = s.dl;
+          }
+          applyStates();
+          pumpBatch();
+          watchZip();
+          renderPeers(s.peers || [], typeof s.count === "number" ? s.count : (s.peers || []).length);
+          if (offline || $("status").className !== "status") setStatus(statusBase, false);
+          offline = false;
+        } catch (e) {}
+        // Faster while something downloads, so its speed and progress keep up.
+        schedule(batch || zipWatch ? 800 : (Object.keys(act).length ? 1000 : (document.hidden ? pollMs * 3 : pollMs)));
+      } else if (x.status === 403) {
+        setStatus(T("This link has stopped working. Scan the new code on {0}.", host), true);
+        schedule(10000);
+      } else if (x.status === 503) {
+        schedule(5000); // the host is busy; try again in a moment
+      } else {
+        lost();
+      }
+    };
+    x.onerror = x.ontimeout = lost;
+    x.send();
+  }
+  function lost() {
+    offline = true;
+    failures++;
+    setStatus(T("Can't reach {0}. Keep AirWeb open on it and stay on the same Wi-Fi.", host), true);
+    if (failures >= 2 && bannerKind !== "moved") {
+      // The host may have changed network (Wi-Fi to hotspot): offer the other addresses it told us about.
+      var links = [];
+      for (var i = 0; i < alts.length; i++) {
+        var m2 = /^http:\/\/([^\/]+)\//.exec(alts[i]);
+        if (m2 && m2[1] !== location.host) links.push({ label: T("Try {0}", m2[1]), href: alts[i] });
+      }
+      if (links.length) showBanner("lost", T("{0} isn't answering here. It may have moved to another network address:", host), links);
+    }
+    schedule(4000);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) schedule(0); });
+
+  // ---- adding files to the pool ----
+
+  var queue = [], busy = false, pending = 0;
+
+  $("pick").onchange = function () {
+    var picked = this.files;
+    for (var i = 0; i < picked.length; i++) add(picked[i]);
+    this.value = ""; // so the same file can be chosen again
+    pump();
+  };
+
+  function add(file) {
+    var li = el("li", "up");
+    var info = el("div", "info");
+    var sub = el("p", "sub", T("Waiting") + " · " + size(file.size));
+    var bar = el("div", "bar");
+    var fill = el("span");
+    bar.appendChild(fill);
+    info.appendChild(el("p", "name", file.name));
+    info.appendChild(sub);
+    info.appendChild(bar);
+    li.appendChild(info);
+    $("uploads").appendChild(li);
+    var job = { file: file, li: li, sub: sub, bar: bar, fill: fill, tries: 0 };
+    queue.push(job);
+    pending++;
+  }
+
+  function pump() {
+    if (busy) return;
+    var job = queue.shift();
+    if (!job) return;
+    busy = true;
+    send(job);
+  }
+
+  function finish(job, ok, text) {
+    busy = false;
+    pending--;
+    job.sub.className = ok ? "sub" : "sub bad";
+    timed(job.sub, text + " · ", Date.now());
+    if (ok) {
+      job.fill.style.width = "100%";
+      job.bar.className = "bar hidden";
+      schedule(0); // show it in the list right away
+      // The shared file now appears under "Shared by you"; this progress row has done its job.
+      setTimeout(function () { if (job.li.parentNode) job.li.parentNode.removeChild(job.li); }, 2500);
+    } else {
+      var b = el("button", "btn", T("Try again"));
+      b.type = "button";
+      b.onclick = function () {
+        job.li.removeChild(b);
+        job.sub.className = "sub";
+        job.sub.removeAttribute("data-t");
+        job.sub.textContent = T("Waiting") + " · " + size(job.file.size);
+        job.fill.style.width = "0";
+        job.bar.className = "bar";
+        job.tries = 0;
+        queue.push(job);
+        pending++;
+        pump();
+      };
+      job.li.appendChild(b);
+    }
+    pump();
+  }
+
+  // The host takes a few files at a time; when it is busy it asks us to wait. Retry quietly a few times.
+  function retryLater(job, why) {
+    job.tries++;
+    if (job.tries > 5) { finish(job, false, T("Couldn't send. Check the Wi-Fi and try again.")); return; }
+    job.fill.style.width = "0";
+    job.sub.textContent = why + " · " + size(job.file.size);
+    var wait = Math.min(3000 * job.tries, 12000) + Math.floor(Math.random() * 1500);
+    setTimeout(function () { send(job); }, wait);
+  }
+
+  function send(job) {
+    var f = job.file;
+    if (free >= 0 && f.size > free) { finish(job, false, T("Not enough space on {0}", host)); return; }
+    job.sub.textContent = T("Sending") + " · 0%";
+    var x = new XMLHttpRequest();
+    var loaded = 0;
+    var t0 = Date.now(), recent = [[t0, 0]]; // [time, bytes] over the last couple of seconds, for the live speed
+    x.open("POST", api("/u") + "&n=" + encodeURIComponent(f.name) + who(), true);
+    x.setRequestHeader("Content-Type", f.type || "application/octet-stream");
+    if (x.upload) {
+      x.upload.onprogress = function (e) {
+        loaded = e.loaded;
+        if (!e.lengthComputable || !e.total) return;
+        var pct = Math.floor(e.loaded * 100 / e.total), now = Date.now();
+        recent.push([now, e.loaded]);
+        while (recent.length > 2 && now - recent[0][0] > 2000) recent.shift();
+        var speed = rate(e.loaded - recent[0][1], now - recent[0][0]);
+        job.fill.style.width = pct + "%";
+        job.sub.textContent = T("Sending") + " · " + T("{0} of {1}", pct + "%", size(e.total)) + (speed ? " · " + speed : "");
+      };
+    }
+    x.onload = function () {
+      if (x.status === 200) {
+        var ms = Date.now() - t0, avg = rate(f.size, ms);
+        finish(job, true, T("Sent") + " · " + size(f.size) + " · " + took(ms) + (avg ? " · " + avg : ""));
+      }
+      else if (x.status === 503) retryLater(job, T("Waiting for a turn"));
+      else if (x.status === 507) {
+        var full = /"error":"full"/.test(x.responseText);
+        finish(job, false, full ? T("Too many files here already") : T("Not enough space on {0}", host));
+      }
+      else if (x.status === 403) finish(job, false, T("This link has stopped working"));
+      else finish(job, false, T("Couldn't send"));
+    };
+    // A busy host may close the connection before it reads the file: that looks like a network error. Retry a few times.
+    x.onerror = function () {
+      if (loaded < f.size && job.tries < 3) retryLater(job, T("Waiting for a turn"));
+      else finish(job, false, T("Couldn't send. Check the Wi-Fi and try again."));
+    };
+    x.send(f);
+  }
+
+  window.addEventListener("beforeunload", function (e) {
+    if (pending > 0) { e.preventDefault(); e.returnValue = ""; return ""; }
+  });
+
+  // ---- drop files anywhere (computers) ----
+
+  var dragDepth = 0;
+  function hasFiles(e) {
+    var t = e.dataTransfer && e.dataTransfer.types;
+    if (!t) return false;
+    for (var i = 0; i < t.length; i++) if (t[i] === "Files") return true;
+    return false;
+  }
+  document.addEventListener("dragenter", function (e) { if (hasFiles(e)) { dragDepth++; $("drop").className = "on"; e.preventDefault(); } });
+  document.addEventListener("dragover", function (e) { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener("dragleave", function () { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop").className = ""; });
+  document.addEventListener("drop", function (e) {
+    dragDepth = 0;
+    $("drop").className = "";
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    var dropped = e.dataTransfer.files;
+    for (var i = 0; i < dropped.length; i++) if (dropped[i].size > 0 || dropped[i].type) add(dropped[i]); // skips folders
+    pump();
+  });
+
+  // ---- invite: this page's link as a QR code (drawn by the host), a copy button and an optional short link ----
+
+  var link = location.protocol + "//" + location.host + "/?t=" + token;
+  $("link").textContent = link;
+  $("qr").src = api("/qr.svg");
+
+  function copyText(text, b, idle) {
+    function done(ok) {
+      b.textContent = ok ? T("Copied") : T("Select it and copy");
+      setTimeout(function () { b.textContent = idle; }, 1800);
+    }
+    try {
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); return; }
+    } catch (e) {}
+    var t = document.createElement("textarea");
+    t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t);
+    t.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(t);
+    done(ok);
+  }
+  $("copy").onclick = function () { copyText(link, $("copy"), T("Copy link")); };
+
+  // "Need a short link?": the host makes a six-character code that opens the same session for 10 minutes.
+  var shortCode = "", shortUntil = 0, shortTimer = null;
+  function shortFull() { return location.protocol + "//" + location.host + "/j/" + shortCode; }
+  function paintShort() {
+    var u = $("short-url");
+    while (u.firstChild) u.removeChild(u.firstChild);
+    if (shortCode) {
+      u.appendChild(el("span", "short-host", location.host + "/j/"));
+      u.appendChild(el("strong", "short-code", shortCode));
+    }
+    var left = Math.max(0, Math.round((shortUntil - Date.now()) / 1000));
+    var live = !!shortCode && left > 0;
+    if (shortCode && !live) { shortCode = ""; while (u.firstChild) u.removeChild(u.firstChild); }
+    $("short-copy").className = live ? "btn primary" : "btn primary hidden";
+    $("short-new").className = !live && shortUntil ? "btn primary" : "btn hidden";
+    if (live) $("short-left").textContent = T("Works for {0} more, for anyone on this Wi-Fi.", Math.floor(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + (left % 60));
+    else if (shortUntil) { $("short-left").textContent = T("That short link has expired."); if (shortTimer) { clearInterval(shortTimer); shortTimer = null; } }
+  }
+  function askShort() {
+    $("short-left").textContent = T("Making a short link…");
+    var x = new XMLHttpRequest();
+    x.open("POST", api("/api/short") + who(), true);
+    x.timeout = 8000;
+    x.onload = function () {
+      try {
+        var r = JSON.parse(x.responseText);
+        if (x.status !== 200 || !r.code) throw new Error("no code");
+        shortCode = r.code;
+        shortUntil = Date.now() + r.ttl * 1000;
+        paintShort();
+        if (!shortTimer) shortTimer = setInterval(paintShort, 1000);
+      } catch (e) { $("short-left").textContent = T("Couldn't make a short link. Try again."); $("short-new").className = "btn primary"; }
+    };
+    x.onerror = x.ontimeout = function () { $("short-left").textContent = T("Couldn't reach {0}. Try again.", host); $("short-new").className = "btn primary"; };
+    x.send("");
+  }
+  $("short-ask").onclick = function () {
+    var open = $("short-box").className.indexOf("hidden") >= 0;
+    $("short-box").className = open ? "shortbox" : "shortbox hidden";
+    this.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && !shortCode) askShort();
+  };
+  $("short-new").onclick = function () { $("short-new").className = "btn hidden"; askShort(); };
+  $("short-copy").onclick = function () { copyText(shortFull(), $("short-copy"), T("Copy short link")); };
+
+  poll();
+})();
+</script>
+</body>
+</html>

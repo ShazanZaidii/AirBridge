@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- Self-check for the Windows screen-mirror source's protocol side (docs/protocol.md 8.7) with a fake screen and a fake encoder.
+	     Pure logic, runs on any OS: dotnet run (project AirBridge.MirrorTests) (exit code 0 = all passed). -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net8.0</TargetFramework>
+		<RollForward>Major</RollForward>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+	</PropertyGroup>
+	<ItemGroup>
+		<Compile Include="../TestShared/Words.cs" Link="Shared/Words.cs" />
+		<Compile Include="../AirBridge/Input/MirrorSourceCore.cs" Link="Shared/MirrorSourceCore.cs" />
+		<Compile Include="../AirBridge/Input/CaptureThread.cs" Link="Shared/CaptureThread.cs" />
+		<Compile Include="../AirBridge/Input/VideoPixels.cs" Link="Shared/VideoPixels.cs" />
+		<Compile Include="../AirBridge/Input/H264Stream.cs" Link="Shared/H264Stream.cs" />
+		<Compile Include="../AirBridge/Phone/Scrcpy.cs" Link="Shared/Scrcpy.cs" />
+	</ItemGroup>
+</Project>

@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<UseWPF>true</UseWPF>
+		<ApplicationIcon>icon.ico</ApplicationIcon>
+		<!-- DPI awareness and asInvoker; no package identity line (Phone/PackageIdentity.cs explains why). -->
+		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<Version>3.6.4</Version>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+		<Platforms>x86;x64;ARM64</Platforms>
+		<RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+	</PropertyGroup>
+
+	<!-- Small and light, so it runs on an old or low-memory PC next to everything else. -->
+	<PropertyGroup>
+		<!-- Never InvariantGlobalization here: WPF makes real cultures itself ("en" for its font tables, the keyboard
+		     layout's for text boxes) and throws without them. The app's own text stays invariant: Input/DpiBootstrap.cs. -->
+		<!-- no background GC thread, no profile-guided re-JIT: fewer threads and less heap held back -->
+		<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+		<ServerGarbageCollector>false</ServerGarbageCollector>
+		<TieredPGO>false</TieredPGO>
+		<!-- only English resources of the packages (the app has its own) -->
+		<SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+		<GenerateDocumentationFile>false</GenerateDocumentationFile>
+		<DebugType>none</DebugType>
+		<!-- precompiled code starts faster and JITs less, which also saves memory (published builds) -->
+		<PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+		<!-- The one-file build would otherwise recompile all of .NET and WPF into one 137 MB image that every start has to
+		     unpack into memory; this way the files stay Microsoft's own and only what is used gets loaded. -->
+		<PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+	</PropertyGroup>
+	<ItemGroup>
+		<!-- The Windows API projection is 25 MB of which AirBridge calls a sliver: precompiling it more than doubles it. -->
+		<PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+	</ItemGroup>
+	<ItemGroup>
+		<!-- the GC returns memory to Windows sooner instead of keeping a large free heap -->
+		<RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+		<RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="icon.ico">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+		<Resource Include="icon.ico" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- the browser page: identical to the phone's and the Mac's -->
+		<EmbeddedResource Include="icon.ico" LogicalName="icon.ico" />
+		<EmbeddedResource Include="Words.json" LogicalName="Words.json" />
+		<EmbeddedResource Include="Languages.json" LogicalName="Languages.json" />
+		<EmbeddedResource Include="AirWeb\airweb.html" LogicalName="airweb.html" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
+		<PackageReference Include="Makaretu.Dns.Multicast" Version="0.27.0" />
+		<PackageReference Include="QRCoder" Version="1.8.0" />
+		<PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
+	</ItemGroup>
+
+	<!-- The one-file download (tools/build_release_exe.sh): everything that has to sit next to AirBridge.exe travels inside
+	     it and is unpacked on install (Install.cs). ExtrasDir is a folder laid out like the install folder. -->
+	<ItemGroup Condition="'$(ExtrasDir)' != ''">
+		<EmbeddedResource Include="$(ExtrasDir)/**/*" LogicalName="extra/%(RecursiveDir)%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Pro mirroring (8.9): the scrcpy server pushed to the phone, with its license. -->
+		<None Include="ProMirror\scrcpy-server-v5.0.1" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="ProMirror\scrcpy-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="ProMirror\ACKNOWLEDGEMENTS.txt" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+</Project>

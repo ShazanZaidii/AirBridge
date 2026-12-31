@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!-- Self-check for this PC's screen time (docs/protocol.md 15): splitting time by hour and day, the message, saving.
+	     Pure logic, runs on any OS: dotnet run (project AirBridge.ScreenTimeTests) (exit code 0 = all passed). -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net8.0</TargetFramework>
+		<RollForward>Major</RollForward>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+	</PropertyGroup>
+	<ItemGroup>
+		<Compile Include="../TestShared/Words.cs" Link="Shared/Words.cs" />
+		<Compile Include="../AirBridge/Net/ScreenTimeCore.cs" Link="Shared/ScreenTimeCore.cs" />
+		<!-- the Windows 11 widgets' data (AirBridge side) and their cards (AirBridge.Widgets side) -->
+		<Compile Include="../AirBridge/Net/DeviceBatteryCore.cs" Link="Shared/DeviceBatteryCore.cs" />
+		<Compile Include="../AirBridge/Phone/WidgetData.cs" Link="Shared/WidgetData.cs" />
+		<Compile Include="../AirBridge.Widgets/Templates.cs" Link="Shared/Templates.cs" />
+	</ItemGroup>
+</Project>
